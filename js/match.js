@@ -1,5 +1,5 @@
 /* 一局六题：选题、轮换、累计、存取，纯状态函数。
-   整局 = { id, mode, seed, games }，games 是逐题的裁判局面，最后一个是当前题。
+   整局 = { id, mode, level, seed, games }，games 是逐题的裁判局面，最后一个是当前题。
    选题只由种子决定，同种子即同一套题。单人局里机器只拿 J.view 副本。 */
 (function (root) {
   'use strict';
@@ -9,6 +9,9 @@
   const E = T.editor || require('./editor.js');
   const J = T.judge || require('./judge.js');
   const A = T.ai || require('./ai.js');
+  /* 难度：标准每版都能放八个；进阶逐版放宽，首版不能一口气说完。AI 出题也守同样的上限 */
+  const LEVELS = { normal: [8, 8, 8], hard: [3, 5, 8] };
+  const isLevel = x => Object.prototype.hasOwnProperty.call(LEVELS, x);
   const SIZE = 6, PASS = 12, MAX = SIZE * J.POINTS[0], VERSION = 1;
 
   /* 六题取自六个不同题组 */
@@ -19,13 +22,13 @@
       return { words: GROUPS[g].words, target: GROUPS[g].words[A.draw(seed, 200 + i, 6)] };
     });
   }
-  const open = (id, seed, round) => {
+  const open = (id, seed, round, level) => {
     const q = plan(seed)[round];
-    return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round);
+    return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, LEVELS[level]);
   };
-  function create({ id, mode, seed }) {
-    if (mode !== 'solo' && mode !== 'duo') throw new Error('没有这种模式');
-    return drive({ id, mode, seed: seed >>> 0, games: [open(id, seed >>> 0, 0)] });
+  function create({ id, mode, seed, level = 'normal' }) {
+    if ((mode !== 'solo' && mode !== 'duo') || !isLevel(level)) throw new Error('没有这种模式');
+    return drive({ id, mode, level, seed: seed >>> 0, games: [open(id, seed >>> 0, 0, level)] });
   }
 
   const round = m => m.games.length - 1;
@@ -50,7 +53,7 @@
   function drive(m) {
     while (actor(m) === 'ai') {
       const g = current(m), seat = SEAT[g.phase], v = J.view(g, seat);
-      const move = seat === 'author' ? { type: 'publish', groups: A.author(v).groups } : { type: 'guess', word: A.guess(v).word };
+      const move = seat === 'author' ? { type: 'publish', groups: A.author(v, m.level).groups } : { type: 'guess', word: A.guess(v).word };
       const r = J.act(g, Object.assign({ id: g.id, seq: g.seq, seat }, move));
       if (r.error) throw new Error(r.error);
       m = Object.assign({}, m, { games: [...m.games.slice(0, -1), r.state] });
@@ -60,7 +63,7 @@
   /* from 是点按时的题号，连点或过期时不会跳题 */
   function next(m, from) {
     if (from !== round(m) || current(m).phase !== 'done' || over(m)) return { state: m, error: '现在不能进入下一题' };
-    return { state: drive(Object.assign({}, m, { games: [...m.games, open(m.id, m.seed, m.games.length)] })) };
+    return { state: drive(Object.assign({}, m, { games: [...m.games, open(m.id, m.seed, m.games.length, m.level)] })) };
   }
 
   /* 总分每次从各题记录推出，不另存 */
@@ -69,12 +72,12 @@
 
   // —— 存取：只存真实发生的动作，读取时由裁判重放，对不上就作废 ——
   const pack = (m, draft) => ({
-    v: VERSION, id: m.id, mode: m.mode, seed: m.seed, draft: draft || null,
+    v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, draft: draft || null,
     games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp }))
   });
 
-  function replay(id, seed, r, saved) {
-    let g = open(id, seed, r);
+  function replay(id, seed, r, saved, level) {
+    let g = open(id, seed, r, level);
     const step = (seat, a) => {
       const x = J.act(g, Object.assign({ id: g.id, seq: g.seq, seat }, a));
       if (x.error) throw new Error(x.error);
@@ -90,25 +93,35 @@
     return g;
   }
   /* 草稿可以未完成，但每格必须合法 */
-  function legalDraft(d) {
+  function legalDraft(d, cap) {
     return Array.isArray(d) && d.length === E.GROUPS && d.every(r => Array.isArray(r) && r.length === E.SLOTS &&
       r.every((id, s) => id === null || (Object.prototype.hasOwnProperty.call(ICONS, id) && ICONS[id].kind === E.slotKind(s))) &&
-      new Set(r.filter(Boolean)).size === r.filter(Boolean).length) && d.flat().filter(Boolean).length <= E.MAX_ICONS;
+      new Set(r.filter(Boolean)).size === r.filter(Boolean).length) && d.flat().filter(Boolean).length <= cap;
   }
   /* 返回 { match, draft }；内容损坏或与现有题库不符时返回 null */
   function unpack(data) {
     try {
-      const { v, id, mode, seed, games, draft } = data;
-      if (v !== VERSION || typeof id !== 'string' || !['solo', 'duo'].includes(mode) || seed !== seed >>> 0) return null;
+      const { v, id, mode, seed, games, draft, level = 'normal' } = data; // 没有难度的旧存档按标准读
+      if (v !== VERSION || typeof id !== 'string' || !['solo', 'duo'].includes(mode) || !isLevel(level) || seed !== seed >>> 0) return null;
       if (!games.length || games.length > SIZE) return null;
-      const list = games.map((g, r) => replay(id, seed, r, g));
+      const list = games.map((g, r) => replay(id, seed, r, g, level));
       if (list.slice(0, -1).some(g => g.phase !== 'done')) return null;
-      const match = drive({ id, mode, seed, games: list });
-      return { match, draft: actor(match) && current(match).phase === 'edit' && legalDraft(draft) ? draft : null };
+      const match = drive({ id, mode, level, seed, games: list });
+      return { match, draft: actor(match) && current(match).phase === 'edit' && legalDraft(draft, view(match, 'author').cap) ? draft : null };
     } catch (e) { return null; }
   }
 
-  const api = { SIZE, PASS, MAX, plan, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  /* 选新种子：从若干候选里挑和近期谜底重复最少的一套，越近的重复越要避开。recent 旧在前 */
+  function fresh(recent, random, tries = 60) {
+    let best = null;
+    for (let i = 0; i < tries && !(best && !best.cost); i++) {
+      const seed = Math.floor(random() * 1e9), cost = plan(seed).reduce((t, q) => t + recent.lastIndexOf(q.target) + 1, 0);
+      if (!best || cost < best.cost) best = { seed, cost };
+    }
+    return best.seed;
+  }
+
+  const api = { LEVELS, fresh, SIZE, PASS, MAX, plan, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -1,5 +1,5 @@
 /* 线索编辑器：纯状态函数，不碰界面，也不知道谜底。
-   状态 = { groups: 3×[物类, 属性, 属性, 属性], active: {g,s}|null, past, future }
+   状态 = { groups: 3×[物类, 属性, 属性, 属性], active: {g,s}|null, max: 本版图标上限, past, future }
    格子位置固定，移除后不左移，避免连点误删相邻图标。 */
 (function (root) {
   'use strict';
@@ -7,16 +7,16 @@
   const MAX_ICONS = 8, GROUPS = 3, SLOTS = 4;
 
   const blank = () => Array.from({ length: GROUPS }, () => Array(SLOTS).fill(null));
-  const create = () => ({ groups: blank(), active: { g: 0, s: 0 }, past: [], future: [] });
+  const create = (max = MAX_ICONS) => ({ groups: blank(), active: { g: 0, s: 0 }, max, past: [], future: [] });
   /* 以已发布的一版为起点继续改；历史清空，因此撤销不会越过发布 */
-  const from = groups => ({ groups: groups.map(r => r.slice()), active: null, past: [], future: [] });
+  const from = (groups, max = MAX_ICONS) => ({ groups: groups.map(r => r.slice()), active: null, max, past: [], future: [] });
   const count = st => st.groups.flat().filter(Boolean).length;
   const slotKind = s => (s === 0 ? 'class' : 'attr');
   const fail = (state, error) => ({ state, error });
   const inRange = (g, s) => Number.isInteger(g) && Number.isInteger(s) && g >= 0 && g < GROUPS && s >= 0 && s < SLOTS;
 
   function commit(st, groups, active) {
-    return { groups, active, past: st.past.concat({ groups: st.groups, active: st.active }), future: [] };
+    return { groups, active, max: st.max, past: st.past.concat({ groups: st.groups, active: st.active }), future: [] };
   }
   function withCell(groups, g, s, value) {
     return groups.map((row, i) => (i === g ? row.map((v, j) => (j === s ? value : v)) : row));
@@ -36,7 +36,7 @@
     if (st.groups[g][s]) return '这一格已有图标，先点它移除';
     if (icon.kind !== slotKind(s)) return s === 0 ? '这一格要放物类图标' : '这一格要放属性图标';
     if (icon.kind === 'attr' && st.groups[g].includes(id)) return `第 ${g + 1} 组已有「${icon.name}」`;
-    if (count(st) >= MAX_ICONS) return `最多放 ${MAX_ICONS} 个图标`;
+    if (count(st) >= st.max) return `${st.max < MAX_ICONS ? '这一版' : ''}最多放 ${st.max} 个图标`;
     return '';
   }
 

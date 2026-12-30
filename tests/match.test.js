@@ -82,6 +82,37 @@ test('每一步存取后局面完全相同，续玩结果也相同', () => {
   }
 });
 
+test('进阶局：上限由裁判把关，存取保留难度，旧存档按标准读', () => {
+  let m = M.create({ id: 'x', mode: 'duo', seed: 3, level: 'hard' });
+  const cls = require('../js/words.js').BOOK[M.view(m, 'author').target].cls, n = null, none = [n, n, n, n];
+  assert.equal(M.view(m, 'author').cap, 3);
+  assert.match(send(m, { type: 'publish', groups: [[cls, 'bw', 'red', 'big'], none, none] }).error, /最多 3 个图标，现在有 4 个/);
+  m = ok(send(m, { type: 'publish', groups: [[cls, 'bw', 'red', n], none, none] }));
+  m = ok(send(m, { type: 'guess', word: M.plan(3)[0].words.find(w => w !== M.plan(3)[0].target) }));
+  assert.equal(M.view(m, 'author').cap, 5);
+  const wide = [[cls, 'bw', 'red', 'big'], ['plant', 'slim', n, n], none];
+  assert.match(send(m, { type: 'publish', groups: wide }).error, /最多 5 个/);
+  assert.equal(M.unpack(clone(M.pack(m, wide))).draft, null, '超限草稿不恢复');
+  for (let seed = 0; seed < 20; seed++) {
+    let s = M.create({ id: 'x', mode: 'solo', seed, level: 'hard' });
+    for (;;) { assert.deepEqual(M.unpack(clone(M.pack(s, null))).match, s); if (M.over(s)) break; s = M.actor(s) ? step(s) : ok(M.next(s, M.round(s))); }
+  }
+  const old = clone(M.pack(M.create({ id: 'x', mode: 'solo', seed: 3 }))); delete old.level;
+  assert.equal(M.unpack(old).match.level, 'normal');
+  assert.equal(M.unpack({ ...old, level: 'toString' }), null);
+});
+
+test('选新种子：避开近三局的谜底', () => {
+  let s = 7; const random = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
+  let recent = [], hits = 0;
+  for (let i = 0; i < 200; i++) {
+    const t = M.plan(M.fresh(recent, random)).map(q => q.target);
+    if (i >= 3) hits += t.filter(w => recent.includes(w)).length;
+    recent = [...recent, ...t].slice(-18);
+  }
+  assert.ok(hits <= 60, `197 局共 1182 题，近三局重复 ${hits} 题`); console.log('近三局重复题数', hits, '/ 1182');
+});
+
 test('放弃的题也能恢复', () => {
   let m = giveUp(M.create({ id: 'x', mode: 'duo', seed: 3 }));
   m = giveUp(step(ok(M.next(m, 0)))); // 第二题发布后由猜者放弃

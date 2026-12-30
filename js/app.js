@@ -8,7 +8,7 @@
   // 首局种子：网址加 ?seed=数字 可重现；其余随机
   const asked = new URLSearchParams(location.search).get('seed');
   let nextSeed = /^\d{1,9}$/.test(asked || '') ? +asked : null;
-  const newSeed = () => { const s = nextSeed === null ? Math.floor(Math.random() * 1e9) : nextSeed; nextSeed = null; return s; };
+  const newSeed = () => { const s = nextSeed === null ? M.fresh(record.recent, Math.random) : nextSeed; nextSeed = null; return s; };
 
   let match = null; // 含谜底，只交给 M 的函数；界面一律经 M.view 取数
   let screen = 'home', choice = null;
@@ -179,7 +179,7 @@
     $('undo').setAttribute('aria-disabled', !st.past.length);
     $('redo').setAttribute('aria-disabled', !st.future.length);
     $('clear').setAttribute('aria-disabled', !E.count(st));
-    $('check').textContent = `发布 ${E.count(st)}/${E.MAX_ICONS}`;
+    $('check').textContent = `发布 ${E.count(st)}/${st.max}`;
   }
 
   // —— 按钮 ——
@@ -193,7 +193,7 @@
     `<b>${c.no}</b>` + [c.cls, ...c.attrs].map(id => `<figure>${svg(id)}<figcaption>${ICONS[id].name}</figcaption></figure>`).join(''));
 
   $('check').onclick = () => {
-    const errors = J.publishErrors(st.groups, M.view(match, 'author').lastGroups);
+    const { lastGroups, cap } = M.view(match, 'author'), errors = J.publishErrors(st.groups, lastGroups, cap);
     if (errors.length) {
       return openSheet('还不能发布', [make('ul', {}, errors.map(e => `<li>${e}</li>`).join(''))], [['继续修改', null, true]]);
     }
@@ -203,17 +203,56 @@
   };
 
   // —— 存档 ——
-  const KEY = 'tubiao-fanyishe:match';
-  let canSave = true, away = false; // away：玩家主动回了首页
+  const KEY = 'tubiao-fanyishe:match', RECORD = 'tubiao-fanyishe:record';
+  const TAB = Math.random().toString(36).slice(2); // 本标签页的记号，用来认出别的标签页写的存档
+  let canSave = true, away = false, rerun = false; // away：玩家主动回了首页；rerun：重玩过的题，不计最好成绩
+  let lastText = null; // 本页最后读到或写下的存档
   const store = fn => { try { return fn(localStorage); } catch (e) { return undefined; } };
   function save() {
     if (!match || !canSave) return;
-    const text = JSON.stringify(Object.assign(M.pack(match, st.groups), { away }));
-    if (store(s => { s.setItem(KEY, text); return true; })) return;
+    const now = store(s => s.getItem(KEY));
+    if (now && now !== lastText) return show('stale'); // 别的标签页走得更新，不覆盖它
+    const text = JSON.stringify(Object.assign(M.pack(match, st.groups), { away, rerun, tab: TAB }));
+    if (store(s => { s.setItem(KEY, text); return true; })) { lastText = text; return; }
     canSave = false;
     store(s => s.removeItem(KEY)); // 旧进度已过时，不留着误导
     toast('存不下进度，本局无法续玩，可以继续玩');
   }
+
+  /* 读出最近的存档，成功返回 true */
+  function restore() {
+    lastText = store(s => s.getItem(KEY)) || null;
+    const data = lastText && store(() => JSON.parse(lastText)), saved = data && M.unpack(data);
+    if (!saved) return false;
+    match = saved.match;
+    away = !!data.away;
+    rerun = !!data.rerun;
+    draft(saved.draft);
+    return true;
+  }
+  /* 别的标签页存了新进度：首页直接换成新的，其余画面停下，由玩家决定在哪边继续 */
+  window.addEventListener('storage', e => {
+    if (e.key !== KEY || !e.newValue || !canSave || screen === 'stale') return;
+    if (sheet.open) sheet.close();
+    if (screen !== 'home') return show('stale');
+    restore();
+    show('home');
+  });
+  $('takeover').onclick = () => {
+    if (!restore()) { match = null; return show('home'); }
+    away = false;
+    if (M.over(match)) show('final'); else enter();
+    save();
+  };
+
+  /* 跨局记录：上次的难度、近期谜底、各模式最好成绩。读不到或损坏时从空白开始 */
+  const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'] };
+  const record = (() => {
+    const r = store(s => JSON.parse(s.getItem(RECORD))) || {};
+    return { level: r.level === 'hard' ? 'hard' : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
+  })();
+  const keep = () => store(s => s.setItem(RECORD, JSON.stringify(record)));
+  const bestOf = mode => { const n = record.best[mode + '-' + record.level]; return Number.isInteger(n) ? ` · 最好 ${n} 分` : ''; };
 
   // —— 对局流程 ——
   const NAME = { a: '甲', b: '乙', ai: 'AI ' };
@@ -238,8 +277,8 @@
   }
   /* 编辑区从最近发布的一版或给定草稿开始，并选中主组空格 */
   function draft(groups) {
-    const from = groups || M.view(match, 'author').lastGroups;
-    st = from ? E.from(from) : E.create();
+    const { lastGroups, cap } = M.view(match, 'author'), from = groups || lastGroups;
+    st = from ? E.from(from, cap) : E.create(cap);
     const free = st.groups[0].indexOf(null);
     if (from && free >= 0) st = E.select(st, 0, free).state;
     tab = !st.active || st.active.s === 0 ? 'class' : 'color';
@@ -254,7 +293,7 @@
     show(v.phase === 'guess' ? 'guess' : v.guesses.length ? 'cover' : 'edit');
   }
 
-  const SCREENS = ['home', 'edit', 'cover', 'guess', 'done', 'final'];
+  const SCREENS = ['home', 'edit', 'cover', 'guess', 'done', 'final', 'stale'];
   function show(name) {
     screen = name;
     $('toast').classList.remove('on');
@@ -263,10 +302,10 @@
     veiled = false;
     SCREENS.forEach(s => document.querySelectorAll('.v-' + s).forEach(el => { el.hidden = s !== name; }));
     ['clues', 'choices', 'ledger', 'cover-why', 'board'].forEach(id => $(id).replaceChildren());
-    $('bar').hidden = name === 'home';
+    $('bar').hidden = name === 'home' || name === 'stale';
     render();
     if (name === 'home') drawHome();
-    else {
+    else if (name !== 'stale') {
       const v = M.view(match, 'guesser'); // 公开信息；编辑画面的谜底由 render 另取
       const what = { edit: '出题', cover: solo() ? 'AI 猜错了' : '换人', guess: '猜题', done: '结算' }[name];
       $('status').textContent = name === 'final' ? '总成绩' : `第 ${M.round(match) + 1}/${M.SIZE} 题 · ${what} · 共 ${M.total(match)} 分`;
@@ -284,10 +323,18 @@
     $('resume').hidden = !match;
     if (match) $('resume').textContent = M.over(match) ? `看上一局成绩（${M.total(match)} 分）` : `继续${solo() ? '一人' : '两人'}局，第 ${M.round(match) + 1} 题`;
     $('solo').classList.toggle('primary', !match);
+    $('solo-text').textContent = '和 AI 搭档，轮流出题和猜' + bestOf('solo');
+    $('duo-text').textContent = '共用一台手机，换人时遮住谜底' + bestOf('duo');
+    $('level-text').textContent = LEVEL[record.level][1];
+    $('levels').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === record.level));
   }
-  function begin(mode, seed) {
-    match = M.create({ id: Date.now().toString(36), mode, seed });
+  $('levels').querySelectorAll('button').forEach(b => { b.onclick = () => { record.level = b.dataset.level; keep(); drawHome(); }; });
+  function begin(mode, seed, level = record.level, again = false) {
+    match = M.create({ id: Date.now().toString(36), mode, seed, level });
     away = false;
+    rerun = again;
+    record.recent = [...record.recent, ...M.plan(seed).map(q => q.target)].slice(-3 * M.SIZE); // 近三局的谜底，下次选题避开
+    keep();
     draft();
     enter();
     save();
@@ -434,6 +481,8 @@
   function drawFinal() {
     const sum = M.total(match), pass = sum >= M.PASS;
     $('final-title').textContent = `${pass ? '过关' : '没过关'}：${sum} / ${M.MAX} 分`;
+    const key = match.mode + '-' + match.level;
+    if (!rerun && !(record.best[key] >= sum)) { record.best[key] = sum; keep(); }
     $('final-text').textContent = (pass ? `过关线是 ${M.PASS} 分。` : `离过关还差 ${M.PASS - sum} 分。`) + '点一题可看依据。';
     $('board').replaceChildren(...M.results(match).map((x, r) => {
       const v = M.view(match, 'guesser', r), role = M.roles(match, r), name = k => (solo() ? (role[k] === 'ai' ? 'AI ' : '你') : NAME[role[k]]);
@@ -443,10 +492,10 @@
         box.append(...ledger(v, r));
         openSheet(`第 ${r + 1} 题：得 ${x.points} 分`, [box], [['关闭', null, true]]);
       } }, `<b>${r + 1}</b><span>${v.target}</span><small>${name('author')}出题，${end}</small><i>${x.points} 分</i>`);
-    }), make('p', { className: 'seed', textContent: `本局种子 ${match.seed}` }));
+    }), make('p', { className: 'seed', textContent: `${LEVEL[match.level][0]}难度 · 本局种子 ${match.seed}` }));
   }
-  $('again').onclick = () => begin(match.mode, match.seed);
-  $('fresh').onclick = () => begin(match.mode, newSeed());
+  $('again').onclick = () => begin(match.mode, match.seed, match.level, true);
+  $('fresh').onclick = () => begin(match.mode, newSeed(), match.level);
 
   // —— 菜单与玩法 ——
   $('menu').onclick = () => {
@@ -464,22 +513,32 @@
     `每题最多猜三次，依次猜中得 3、2、1 分。总分 ${M.PASS} 过关，满分 ${M.MAX}。`,
     '出题：先点空格，再点下方图标。主组必须有一个物类，副组写相关事物，例如它吃什么、住哪里。',
     '每组最多三个不同属性，全部图标最多八个。点已放的图标可移除。',
+    '进阶难度下，三版线索依次最多 3、5、8 个图标，双方都一样。',
     '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',
     'AI 按图标算分：主组物类对上加 4，副组物类对上加 2、对不上减 2，属性对上加 2、对不上减 1。分最高的就是它的答案，同分抽签。',
     '长按图标可看它的多种意思。'
   ].map(x => `<li>${x}</li>`).join(''))], [['知道了', null, true]]);
 
+  // —— 例子：熊猫题，点着走一遍 ——
+  const DEMO = [{ no: 1, cls: 'animal', attrs: ['bw'] }, { no: 2, cls: 'plant', attrs: ['slim'] }];
+  const say = t => make('p', { textContent: t });
+  function demo(step, note) {
+    const pick = fn => ['斑马', '熊猫', '老虎'].map(w => [w, () => fn(w)]);
+    if (step === 1) openSheet('例子：这是什么动物？', [clueRow(DEMO[0]), say('第 1 组是主组，说的是谜底本身：动物，黑白。点一个你觉得对的。')],
+      pick(w => demo(2, w === '老虎' ? '老虎不是黑白的。熊猫和斑马才说得通，可到底是哪个？' : `「${w}」说得通，可${w === '熊猫' ? '斑马' : '熊猫'}也黑白相间，还分不清。`)));
+    else if (step === 2) openSheet('例子：补一组线索', [say(note), ...DEMO.map(clueRow), say('第 2 组是副组，说的是和谜底有关的东西：细长的植物。现在是哪个？')],
+      pick(w => (w === '熊猫' ? demo(3) : demo(2, `不是「${w}」。想想谁离不开细长的植物？`))));
+    else openSheet('对，是熊猫', [...DEMO.map(clueRow), say('细长的植物是竹子。「细长」只形容同组的植物，不是说熊猫细长。'), say('你出题时也这样想：先说它是什么、什么样，再用副组说它吃什么、住哪里、和什么一起出现。')], [['知道了', null, true]]);
+  }
+  $('demo').onclick = () => demo(1);
+
   // —— 启动：有没玩完的局就接着玩，主动回过首页的停在首页 ——
   canSave = !!store(s => { s.setItem(KEY + ':t', '1'); s.removeItem(KEY + ':t'); return true; });
-  const raw = store(s => s.getItem(KEY)), data = raw && store(() => JSON.parse(raw)), saved = data && M.unpack(data);
-  if (saved) {
-    match = saved.match;
-    away = !!data.away;
-    draft(saved.draft);
-  } else drawGrid();
+  const saved = restore();
+  if (!saved) drawGrid();
   if (!saved || away) show('home');
   else if (M.over(match)) show('final');
   else enter();
-  if (raw && !saved) toast('上一局的存档已失效，请开新局');
+  if (lastText && !saved) toast('上一局的存档已失效，请开新局');
   screenGuard = 0; // 首屏前面没有画面，不必防穿透
 })();

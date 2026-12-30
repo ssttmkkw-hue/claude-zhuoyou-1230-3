@@ -11,10 +11,11 @@
   const copy = o => JSON.parse(JSON.stringify(o));
   const fail = (state, error) => ({ state, error });
 
-  /* seed 是公开的抽签种子，与谜底无关 */
-  function create(id, words, target, seed = 0) {
+  /* seed 是公开的抽签种子，与谜底无关。caps 是三版线索各自的图标上限 */
+  const FREE = POINTS.map(() => E.MAX_ICONS);
+  function create(id, words, target, seed = 0, caps = FREE) {
     if (words.length !== 6 || new Set(words).size !== 6 || !words.includes(target)) throw new Error('题目数据有误');
-    return freeze({ id, seed: seed >>> 0, seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null });
+    return freeze({ id, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null });
   }
 
   /* 分数只由猜测记录推出，不单独累加，因此不会重复结算 */
@@ -27,10 +28,12 @@
   }
 
   const wellFormed = g => Array.isArray(g) && g.length === E.GROUPS && g.every(r => Array.isArray(r) && r.length === E.SLOTS);
+  const wide = groups => groups.flat().filter(Boolean).length;
   /* 此刻不能发布的原因；空数组表示可以 */
-  function publishErrors(groups, lastGroups) {
+  function publishErrors(groups, lastGroups, cap = E.MAX_ICONS) {
     if (!wellFormed(groups)) return ['线索格式有误'];
     const errors = E.validate(groups);
+    if (wide(groups) > cap && cap < E.MAX_ICONS) errors.push(`这一版最多 ${cap} 个图标，现在有 ${wide(groups)} 个`);
     if (!errors.length && lastGroups && !E.changed(lastGroups, groups)) errors.push('线索和上一版相同。至少改动一组的内容，只换顺序不算');
     return errors;
   }
@@ -45,7 +48,7 @@
       Object.assign(next, { phase: 'done', gaveUp: a.seat });
     } else if (a.type === 'publish' && st.phase === 'edit') {
       const last = st.versions[st.versions.length - 1];
-      const errors = publishErrors(a.groups, last);
+      const errors = publishErrors(a.groups, last, st.caps[st.versions.length]);
       if (errors.length) return fail(st, errors[0]);
       Object.assign(next, { phase: 'guess', versions: [...st.versions, copy(a.groups)] });
     } else if (a.type === 'guess' && st.phase === 'guess') {
@@ -64,6 +67,7 @@
       id: st.id, seed: st.seed, seq: st.seq, phase: st.phase, words: st.words, guesses: st.guesses,
       snapshots: st.versions.map(E.snapshot),
       left: MAX_GUESSES - st.guesses.length,
+      cap: st.caps[Math.min(st.versions.length, st.caps.length - 1)],
       worth: POINTS[st.guesses.length] || 0
     };
     if (seat === 'author' || done) v.target = st.target;

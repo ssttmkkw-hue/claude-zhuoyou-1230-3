@@ -93,7 +93,7 @@ try {
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
 
   const text = sel => ev(`document.querySelector(${J(sel)}).textContent`);
-  const screen = () => ev(`['home','cover','guess','done','final'].find(i=>!document.getElementById(i).hidden)||'edit'`);
+  const screen = () => ev(`['home','cover','guess','done','final','stale'].find(i=>!document.getElementById(i).hidden)||'edit'`);
   const go = async sel => { await settle(); await tap(sel); };
   const publish = async () => { await tap('#check'); assert.equal(await title(), '发布这版线索？'); await tap('#sheet-actions button:last-child'); };
   const clueIcons = () => ev(`[...document.querySelectorAll('#clues [data-icon]')].map(b=>b.dataset.icon).join()`);
@@ -101,9 +101,13 @@ try {
   const giveUp = async () => { await go('#menu'); await tap('#sheet-actions button:nth-child(2)'); assert.equal(await title(), '放弃这一题？'); await tap('#sheet-actions button:last-child'); assert.equal(await screen(), 'done'); };
   const skipToSecond = async () => { await giveUp(); await go('#go'); assert.equal(await screen(), 'guess'); await settle(); };
 
+  // 只跑名称含某段文字的项目：ONLY=文字 node tests/browser.mjs
+  const ONLY = process.env.ONLY || '';
   const check = async (name, fn) => {
-    try { await load(); await fn(); console.log('通过', name); }
-    catch (e) { failed++; console.log('失败', name, '\n  ', e.message); }
+    if (!name.includes(ONLY)) return;
+    const t = Date.now(), took = () => `${((Date.now() - t) / 1000).toFixed(1)} 秒`;
+    try { await load(); await fn(); console.log('通过', name, took()); }
+    catch (e) { failed++; console.log('失败', name, took(), '\n  ', e.message); }
   };
   const audit = async where => {
     const r = await ev(`(()=>{const top=document.querySelector('dialog[open]')||document,W=innerWidth,H=innerHeight,g=document.getElementById('grid');
@@ -379,6 +383,62 @@ try {
   await check('连点「下一题」只前进一题', async () => {
     await giveUp(); await settle(); const p = await at('#go'); await tapAt(p); await tapAt(p); await tapAt(p);
     assert.match(await text('#status'), /第 2\/6 题/); assert.equal(await screen(), 'guess'); assert.match(await text('#guess-title'), /还能猜 3 次/);
+  });
+  // —— 第 5 轮：难度、例子、最好成绩与多标签页 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} 首页难度与例子：答错也能走完`, async () => {
+      await load(SEED, null); await audit('首页'); await shot(`${w}-home`);
+      assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1})()`), true, '首页内容溢出');
+      await tap('#demo'); await audit('例子一'); await shot(`${w}-demo1`); await tap('#sheet-actions button:nth-child(1)');
+      assert.match(await text('#sheet-content'), /「斑马」说得通，可熊猫也/); await audit('例子二'); await shot(`${w}-demo2`);
+      await tap('#sheet-actions button:nth-child(1)'); assert.match(await text('#sheet-content'), /不是「斑马」/);
+      await tap('#sheet-actions button:nth-child(2)'); assert.equal(await title(), '对，是熊猫'); await audit('例子三');
+      await tap('#sheet-actions button'); assert.equal(await screen(), 'home');
+    });
+    await check(`${w}×${h} 进阶：首版限三个图标，发布后放宽到五个，刷新后仍然有效`, async () => {
+      await load(SEED, null); await tap('#levels [data-level=hard]'); await audit('首页进阶'); assert.match(await text('#level-text'), /3、5、8/);
+      await tap('#duo'); await go('#take'); await settle();
+      await tap(icon('animal')); await settle(); await tap(icon('bw')); await tap(icon('spot')); await tap(icon('red'));
+      assert.match(await toastText(), /这一版最多放 3 个/); assert.equal(await text('#check'), '发布 3/3'); await audit('进阶编辑');
+      await open(); await go('#take'); await settle(); assert.equal(await text('#check'), '发布 3/3');
+      await publish(); await go('#take'); await guess('斑马'); await go('#take'); await settle(); assert.equal(await text('#check'), '发布 3/5');
+      await tap(icon('red')); assert.equal(await text('#check'), '发布 4/5');
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('最好成绩：打完一局后记下，重玩同一套不计，难度分开记', async () => {
+    const whole = async () => { for (let i = 0; i < 6; i++) { await settle(); if (await screen() === 'edit') await giveUp(); else await guess(target(SEED, i)); await go('#go'); } };
+    await whole(); assert.match(await text('#final-title'), /9 \/ 18/); await go('#home-go'); assert.match(await text('#solo-text'), /最好 9 分/); assert.doesNotMatch(await text('#duo-text'), /最好/);
+    await settle(); await audit('首页有成绩'); await tap('#levels [data-level=hard]'); assert.doesNotMatch(await text('#solo-text'), /最好/); await tap('#levels [data-level=normal]');
+    const rec = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record'))`);
+    assert.deepEqual((await rec()).recent, M.plan(SEED).map(q => q.target));
+    await go('#resume'); await go('#again'); // 重玩后把记录改成 0，打完应仍是 0
+    await ev(`(()=>{const k='tubiao-fanyishe:record',r=JSON.parse(localStorage.getItem(k));r.best={'solo-normal':0};localStorage.setItem(k,JSON.stringify(r))})()`);
+    await open(); await whole(); assert.equal((await rec()).best['solo-normal'], 0);
+    await ev(`localStorage.setItem('tubiao-fanyishe:record','[{')`); await open(); assert.equal(await screen(), 'final', '跨局记录损坏不影响对局');
+  });
+  await check('两个标签页：旧页立刻停下，不覆盖新进度，接手后续上', async () => {
+    await tap(icon('animal')); await settle();
+    const t = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(BASE)}`, { method: 'PUT' })).json();
+    const w2 = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => { w2.onopen = r; });
+    let n = 0; const ev2 = expression => new Promise(yes => { const id = ++n, f = m => { const d = JSON.parse(m.data); if (d.id === id) { w2.removeEventListener('message', f); yes(d.result.result.value); } }; w2.addEventListener('message', f); w2.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); });
+    const cell = `(document.querySelector('#slots .slot')||{dataset:{}}).dataset.icon`;
+    try {
+      for (let i = 0; i < 50 && await ev2(cell) !== 'animal'; i++) await sleep(100);
+      assert.equal(await ev2(cell), 'animal', '第二页读到同一局'); assert.equal(await screen(), 'edit', '只打开第二页不影响第一页');
+      await ev2(`document.querySelector('#grid [data-icon=bw]').click()`);
+      for (let i = 0; i < 30 && await ev(`document.getElementById('stale').hidden`); i++) await sleep(100);
+      assert.equal(await ev(`document.getElementById('stale').hidden`), false, '第一页应停下'); assert.equal(await pageHas('熊猫'), false);
+      await cdp('Page.bringToFront');
+      await settle(); await audit('多标签页'); await shot('320-stale');
+      await tap('#takeover'); assert.equal(await screen(), 'edit'); assert.equal(await grid(), 'animal,bw,,|,,,|,,,');
+      for (let i = 0; i < 30 && await ev2(`document.getElementById('stale').hidden`); i++) await sleep(100);
+      assert.equal(await ev2(`document.getElementById('stale').hidden`), false, '第二页随之停下');
+      // 事件没送到时，保存前的核对也能挡住覆盖
+      const other = await ev(`(()=>{const k='tubiao-fanyishe:match',d=JSON.parse(localStorage.getItem(k));d.tab='x';const s=JSON.stringify(d);localStorage.setItem(k,s);return s})()`);
+      await settle(); await tap(slot(0, 1)); assert.equal(await ev(`document.getElementById('stale').hidden`), false); assert.equal(await ev(`localStorage.getItem('tubiao-fanyishe:match')`), other);
+    } finally { w2.close(); await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`); }
   });
   await check('断网后从发布玩到总成绩并重开', async () => {
     await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });

@@ -109,8 +109,25 @@
     return out;
   }
 
-  function author(v) {
+  // —— 进阶：前两版都留悬念，第三版才保证唯一领先 ——
+  const rivals = (name, groups, rest) => { const s = E.snapshot(groups), t = score(name, s).total; return rest.filter(x => x !== name && score(x, s).total >= t).length; };
+  /* 从这一版起，在第三版之前能否走到唯一领先 */
+  const reach = (w, groups, made, rest) => (made >= VERSIONS ? gap(w.name, groups, rest) > 0
+    : options(w, groups).some(g => reach(w, g, made + 1, rest)));
+  /* 前两版选并列候选最多的走法，首版至多三个，免得等于没说；第二版须比不改时更窄 */
+  function veiled(w, last, made, rest) {
+    if (made === VERSIONS - 1) return null;
+    const before = made ? rivals(w.name, last, rest) : 4;
+    const list = (made ? options(w, last) : w.attrs.map(a => base(w, a)))
+      .filter(g => reach(w, g, made + 1, rest))
+      .map(groups => ({ groups, n: rivals(w.name, groups, rest) })).filter(x => x.n > 0 && x.n < before);
+    return list.length ? list.reduce((a, b) => (b.n > a.n ? b : a)).groups : null;
+  }
+
+  function author(v, level) {
     const w = BOOK[v.target], made = v.snapshots.length, rest = remaining(v);
+    const shy = level === 'hard' && veiled(w, v.lastGroups, made, rest);
+    if (shy) return { groups: shy, source: 'veiled' };
     const plan = greedy(w, v.lastGroups, made, rest);
     if (plan) return { groups: plan[0], source: 'greedy' };
     const safe = reviewed(v.target);

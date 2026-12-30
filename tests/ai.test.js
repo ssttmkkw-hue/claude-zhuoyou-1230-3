@@ -6,6 +6,7 @@ const { ICONS } = require('../js/icons.js');
 const E = require('../js/editor.js');
 const J = require('../js/judge.js');
 const A = require('../js/ai.js');
+const M = require('../js/match.js');
 
 const n = null, none = [n, n, n, n], W = GROUPS[0].words;
 const snap = (...groups) => E.snapshot([...groups, none, none].slice(0, 3));
@@ -151,4 +152,26 @@ test('AI 两边对打：任意种子都能在三次内猜中', () => {
   });
   assert.equal(hist[0], 0);
   console.log('得分分布 [0,1,2,3]', hist);
+});
+
+/* 设计稿的递进要求：每个谜底三版快照逐版核对，结果写明最小分差 */
+test('进阶出题：遍历全部谜底与错猜顺序，守住 3、5、8 上限，前两版更含蓄，终版唯一领先', () => {
+  const caps = M.LEVELS.hard, wide = { normal: [0, 0], hard: [0, 0] };
+  everyTarget((words, t) => {
+    const others = words.filter(w => w !== t);
+    ['normal', 'hard'].forEach(level => others.forEach(a => others.filter(b => b !== a).forEach(b => {
+      let st = J.create(1, words, t, 0, M.LEVELS[level]), last = null;
+      [a, b, t].forEach((w, i) => {
+        const v = J.view(st, 'author'), { groups, source } = A.author(v, level);
+        assert.notEqual(source, 'best', t);
+        if (last) oneStep(last, groups, t);
+        const rest = words.filter(x => !v.guesses.some(g => g.word === x));
+        if (level === 'hard') assert.ok(groups.flat().filter(Boolean).length <= caps[i], `${t} 第 ${i + 1} 版超出上限`);
+        if (i < 2) wide[level][i] += rest.filter(x => A.score(x, E.snapshot(groups)).total >= A.score(t, E.snapshot(groups)).total).length;
+        else assert.ok(A.gap(t, groups, rest) > 0, t);
+        last = groups; st = guess(pub(st, groups), w);
+      });
+    })));
+  });
+  assert.ok(wide.hard[0] > wide.normal[0] && wide.hard[1] > wide.normal[1], JSON.stringify(wide));
 });
