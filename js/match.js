@@ -26,15 +26,16 @@
   /* party 聚会模式：三到六人轮流写谜底，其余人口头抢答，各人单独计分 */
   /* relay 接力翻译：三到六人，看词配图、看图写词轮流传下去，揭晓时看词怎么变。不分难度，不比分 */
   /* few 最少图标：一人出题，AI 猜，每版只有两个图标。AI 有把握才猜，并列时不抽签 */
-  const MODES = ['solo', 'duo', 'free', 'pair', 'party', 'relay', 'few'];
+  /* card 谜题卡片：一人写一个谜底、配一版图标，做成链接发给朋友。只有一题，不比分，不限时 */
+  const MODES = ['solo', 'duo', 'free', 'pair', 'party', 'relay', 'few', 'card'];
   const isCrowd = mode => mode === 'party' || mode === 'relay'; // 三人以上，按座位记名字
-  const noLevel = mode => mode === 'pair' || mode === 'relay' || mode === 'few';
+  const noLevel = mode => ['pair', 'relay', 'few', 'card'].includes(mode);
   const FEW = [2, 2, 2]; // 最少图标的上限，三版都一样
   const LIMITS = [0, 60, 30], PLAYERS = [3, 4, 5, 6], SEATS = ['a', 'b', 'c', 'd', 'e', 'f'];
-  const ownWord = m => m.mode === 'free' || isCrowd(m.mode); // 谜底由玩家自己写
+  const ownWord = m => m.mode === 'free' || m.mode === 'card' || isCrowd(m.mode); // 谜底由玩家自己写
   const hasRel = m => m.mode !== 'pair' && m.mode !== 'few'; // 这两种只有两三个图标，不写关系
   /* 一局几题。聚会模式三人每人出两题，四人以上每人一题 */
-  const size = m => (m.mode === 'relay' ? m.players : m.mode === 'party' ? (m.players === 3 ? 6 : m.players) : sizeOf(m.level)); // 接力每人起头一条
+  const size = m => (m.mode === 'card' ? 1 : m.mode === 'relay' ? m.players : m.mode === 'party' ? (m.players === 3 ? 6 : m.players) : sizeOf(m.level)); // 接力每人起头一条
   /* 第 r 条接力的各棒座位，每条换一个人起头。写词要收尾，所以总是双数棒：人数是单数时，最后一棒回到起头的人 */
   const relayOrder = (n, r) => Array.from({ length: n + n % 2 }, (_, i) => SEATS[(r + i) % n]);
   const legalPlayers = (mode, n) => (isCrowd(mode) ? PLAYERS.includes(n) : n === 0);
@@ -89,6 +90,7 @@
     const { id, seed, level, bank, mode, deck, deal, close } = m;
     if (mode === 'party') return J.party(`${id}/${round + 1}`, SEATS.slice(0, m.players).filter(x => x !== roles(m, round).author), seed + round, LEVELS[level]);
     if (mode === 'relay') return J.relay(`${id}/${round + 1}`, relayOrder(m.players, round), seed + round);
+    if (mode === 'card') return J.card(`${id}/${round + 1}`, seed + round);
     if (mode === 'free') return J.compose(`${id}/${round + 1}`, seed + round, LEVELS[level]);
     if (mode === 'pair') { const q = pairPlan(seed, deal)[round]; return J.twin(`${id}/${round + 1}`, q.target, q.topic, seed + round); }
     if (mode === 'few') { const q = fewPlan(seed, bank)[round]; return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, FEW, false, true); }
@@ -101,6 +103,7 @@
   function create({ id, mode, seed, take = 0, level = 'normal', bank = GROUPS.length, deck = 'all', close = canClose(mode, level), deal = mode === 'pair' ? I.DEAL : 0, taught = {}, limit = 0, players = 0, names = [] }) {
     if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players) || !isDeck(deck, mode, bank) || !legalDeal(mode, deal) || !isTake(take) || (close && !canClose(mode, level))) throw new Error('没有这种模式');
     if (noLevel(mode)) level = 'normal';
+    if (mode === 'card') limit = 0;
     if (mode === 'few') taught = {}; // 和朋友比分，AI 要一样，不带教过的联想
     const m = { id, mode, level, seed: seed >>> 0, take, bank, deck, close: !!close, deal, taught: A.tidy(taught), limit, players, names: callNames(names, players) };
     return drive({ ...m, games: [open(m, 0)] });
@@ -116,6 +119,7 @@
       return at % 2 ? { author: next, guesser: list[at] } : { author: list[at], guesser: next };
     }
     if (m.mode === 'few') return { author: 'a', guesser: 'ai' };
+    if (m.mode === 'card') return { author: 'a', guesser: 'friend' };
     const second = m.mode === 'solo' ? 'ai' : 'b';
     return r % 2 ? { author: second, guesser: 'a' } : { author: 'a', guesser: second };
   }

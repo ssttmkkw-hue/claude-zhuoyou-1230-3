@@ -91,7 +91,7 @@ try {
   const tapAt = async p => { await down(p); await up(); await sleep(30); };
   // 弹层刚出现时按钮有连点保护，先等它结束
   // 首页分两层，点之前先走到它在的那一层；写成 '#levels ...' 的按开头认
-  const PAGE = { '#solo': '1', '#quiz': '1', '#few': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#relay': '3', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
+  const PAGE = { '#solo': '1', '#quiz': '1', '#few': '1', '#card': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#relay': '3', '#packs': '2', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
   const lobby = async sel => {
     const id = sel.split(' ')[0], now = await ev(`(()=>{const h=document.getElementById('home');return h.hidden?null:h.dataset.lobby})()`);
     if (now === null || now === 'invite' || !(id in PAGE || ANY.includes(id)) || await ev(`!!document.querySelector(${J(sel)})?.offsetParent`)) return;
@@ -756,7 +756,7 @@ try {
       const top = () => ev(`[...document.querySelectorAll('#home button')].filter(b=>b.offsetParent).map(b=>b.id||b.dataset.who).join()`);
       await load(SEED, null); assert.equal(await top(), 'learn,1,2,3,daily,demo,profile-go,home-help'); await audit('新玩家首页'); await shot(`${w}-home15-new`);
       await tap('#learn'); assert.match(await title(), /新手教学 1\/3/); await tapAt({ x: w / 2, y: 20 }); await settle();
-      await tap('#who [data-who="1"]'); assert.equal(await seen(), 'solo,few,quiz'); assert.equal(await text('#home-title'), '单人游戏'); assert.equal(await ev('document.activeElement.id'), 'home-title'); await audit('单人'); await shot(`${w}-home15-1`);
+      await tap('#who [data-who="1"]'); assert.equal(await seen(), 'solo,few,quiz,card'); assert.equal(await text('#home-title'), '单人游戏'); assert.equal(await ev('document.activeElement.id'), 'home-title'); await audit('单人'); await shot(`${w}-home15-1`);
       await tap('#back'); assert.equal(await ev('document.activeElement.dataset.who'), '1'); await tap('#who [data-who="2"]'); assert.equal(await seen(), 'duo,free,pair'); await audit('双人'); await shot(`${w}-home15-2`);
       await tap('#back'); await tap('#who [data-who="3"]'); assert.equal(await seen(), 'party,relay'); assert.match(await text('#home-text'), /三到六人/); await audit('聚会'); await shot(`${w}-home15-3`);
       await tap('#deck'); await settle(); await audit('题包'); await shot(`${w}-deck`); await tap('[data-deck=nature]'); assert.equal(await isOpen(), false); assert.equal(await text('#deck'), '题包：自然'); await settle();
@@ -1017,6 +1017,44 @@ try {
     await load(SEED, null); await cdp('Page.navigate', { url: `${BASE}?six=few-${BANK}-${SEED}` }); await sleep(1200); await audit('最少图标受邀'); await shot('320-few-invite'); assert.equal(await ev(`[...document.querySelectorAll('.modes button')].filter(b=>b.offsetParent).map(b=>b.id).join()`), 'few'); assert.match(await text('#home-text'), /只能用两个图标/);
     await tapAt(await at('#few')); assert.equal(await text('#target'), few[0].target); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     try { await settle(); await audit('宽屏最少图标'); await shot('1280-few'); } finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
+  });
+  // —— 第 18 轮：谜题卡片、我的词 ——
+  const R18 = createRequire(import.meta.url)('../js/riddle.js'), box = () => ev(`document.querySelector('#sheet textarea').value`), actions = () => ev(`[...document.querySelectorAll('#sheet-actions button')].map(b=>b.textContent).join()`);
+  const riddleAt = async code => { await ev('window.__old=1'); await cdp('Page.navigate', { url: `${BASE}?ask=${code}` }); for (let i = 0; i < 50; i++) { await sleep(60); if (await ev(`!window.__old&&document.readyState==='complete'&&!!document.querySelector('#grid button')`).catch(() => false)) break; } await settle(); };
+  const picReady = async () => { for (let i = 0; i < 40 && !(await ev(`(document.querySelector('.card-pic')||{}).naturalWidth>1&&document.getElementById('save-pic').getAttribute('aria-disabled')==='false'`)); i++) await sleep(50); assert.equal(await ev(`document.querySelector('.card-pic').naturalWidth`), 720); };
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    const V = `${w}×${h}`;
+    await check(`${V} 谜题卡片：写词配图，做成图片和链接；朋友打开猜错、看谜底、认定同义，回复不含谜底`, async () => {
+      await load(SEED, null); await tap('#card'); assert.equal(await screen(), 'write'); await settle(); await audit('卡片写词'); await type('#pen', '糖葫芦串'); await tap('#topics button:nth-child(2)'); await go('#written'); assert.equal(await screen(), 'edit'); assert.match(await text('#free-hint'), /朋友会知道：吃喝，4 个字/); assert.match(await text('#status'), /谜题卡片 · 配图标/);
+      await lay('food', 'red', 'round'); await open(); assert.equal(await screen(), 'edit'); assert.equal(await grid(), 'food,red,round,|,,,|,,,'); await settle(); await audit('卡片配图'); await shot(`${w}-card-edit`); await go('#menu'); assert.equal(await actions(), '关闭,回首页'); await tap('#sheet-actions button');
+      await tap('#check'); assert.equal(await title(), '做成谜题卡片？'); await tap('#sheet-actions button:last-child'); assert.equal(await text('#done-title'), '谜题做好了'); await settle(); await audit('卡片做好'); await shot(`${w}-card-done`); await open(); assert.equal(await screen(), 'done');
+      await go('.ask-btn'); await picReady(); await settle(); await audit('发给朋友猜'); await shot(`${w}-card-share`); const msg = await box(), code = /\?ask=([\w-]+)$/.exec(msg)[1]; assert.ok(!msg.includes('糖葫芦')); assert.match(msg, /食物，红色，圆形\n吃喝，4 个字/); assert.equal(R18.decode(code).target, '糖葫芦串');
+      await tap('#sheet-actions button'); await go('#home-go').catch(async () => { await go('#menu'); await tap('#sheet-actions button:nth-child(2)'); }); await settle(); await audit('做完卡片的首页'); assert.match(await text('#resume'), /看做好的谜题/); assert.match(await text('#last'), /谜题卡片/);
+      await riddleAt(code); assert.equal(await title(), '朋友出了一道图标谜题'); assert.ok(!(await ev(`document.documentElement.outerHTML`)).includes('糖葫芦')); await audit('收到谜题'); await shot(`${w}-riddle`);
+      const say = async t => { await type('#riddle-pen', t); await go('#sheet-actions button:last-child'); }; await go('#sheet-actions button:last-child'); assert.match(await text('#riddle-say'), /先写/); await say('山楂'); assert.match(await text('#riddle-say'), /不是「山楂」.*还能猜 2 次/); await say('冰糖葫芦'); await go('#sheet-actions button:first-child');
+      assert.equal(await title(), '谜底是「糖葫芦串」'); assert.ok(!(await ev('location.href')).includes('ask=')); await audit('谜题揭晓'); await shot(`${w}-riddle-open`); await go('.rkeys button:nth-child(2)'); assert.equal(await title(), '猜中了，是「糖葫芦串」'); assert.match(await text('#riddle-say'), /第 2 次/);
+      await go('#sheet-actions button:nth-child(2)'); assert.match(await box(), /我第 2 次就猜中了/); assert.ok(!(await box()).includes('糖葫芦')); await tap('#sheet-actions button'); assert.equal(await screen(), 'home'); assert.equal(await ev(`document.getElementById('riddle').hidden`), true);
+    });
+    await check(`${V} 把打完的一题发给朋友猜：六个候选词，关掉后首页还能接着猜，猜中后自己也出一道`, async () => {
+      await load(SEED, 'duo'); await lay('animal', 'bw'); await publish(); await go('#take'); await guess('熊猫'); await settle(); await audit('结算里的发给朋友'); await shot(`${w}-ask`); await go('.ask-btn'); await picReady(); await shot(`${w}-ask-share`); const msg = await box(), code = /ask=([\w-]+)$/.exec(msg)[1]; assert.match(msg, /六个词里.*斑马/); assert.deepEqual(R18.decode(code).words, M.plan(SEED)[0].words);
+      await riddleAt(code); await audit('六选一'); await shot(`${w}-riddle-six`); await tap('#riddle-box [data-word=斑马]'); assert.match(await text('#riddle-say'), /不是「斑马」。还能猜 2 次/); await tapAt({ x: w / 2, y: 8 }); assert.equal(await isOpen(), false); await settle(); await audit('有谜题的首页'); await shot(`${w}-riddle-home`); assert.match(await text('#resume'), /继续两人局/);
+      await go('#riddle'); assert.equal(await ev(`document.querySelector('#riddle-box [data-word=斑马]').getAttribute('aria-disabled')`), 'true', '重开后接着猜'); await go('#riddle-box [data-word=熊猫]'); assert.equal(await title(), '猜中了，是「熊猫」'); await settle(); await audit('六选一猜中'); await go('#sheet-actions button:last-child'); assert.equal(await title(), '开始新的一局？'); await go('#sheet-actions button:last-child'); assert.equal(await screen(), 'write'); assert.match(await text('#status'), /谜题卡片/);
+    });
+    await check(`${V} 我的词：写一包，重名和空包有提示，出题时能抽，范围告诉对方，改名删除后不出错`, async () => {
+      await load(SEED, null); await tap('#who [data-who="2"]'); await settle(); await audit('双人页带我的词'); await shot(`${w}-packs-home`); await tap('#packs'); await go('#sheet-actions button:last-child'); await settle(); await audit('新写一包'); await go('#pack-save'); assert.match(await text('#sheet .fine'), /起个名字/);
+      await type('#pack-name', '<i>'); await type('#pack-words', '老王、小李\n一二三四五六七八九十一'); assert.match(await text('#sheet .fine'), /收下 2 个词，1 个超过 10 个字/); await shot(`${w}-pack-edit`); await go('#pack-save'); assert.equal(await title(), '我的词'); assert.match(await text('#sheet .decks'), /<i>2 个词：老王、小李/); await settle(); await audit('词包列表'); await tap('#sheet-actions button'); assert.match(await text('#packs'), /1 包/);
+      for (const n of ['二包名字', '三包名字', '四包名字']) { if (!(await isOpen())) await go('#packs'); await go('#sheet-actions button:last-child'); await type('#pack-name', n); await type('#pack-words', '词'); await go('#pack-save'); } assert.equal(await actions(), '关闭'); await settle(); await audit('四包'); await tap('#sheet-actions button');
+      await tap('#free'); await go('#take'); await settle(); await audit('写谜底带词包'); await tap('#topics button:nth-child(9)'); await shot(`${w}-packs-write`); await go('#idea'); assert.match(await ev(`document.getElementById('pen').value`), /^(老王|小李)$/); await go('#written'); assert.match(await text('#free-hint'), /对方会知道：<i>，2 个字/); await lay('person', 'old'); await publish(); await open(); await go('#take'); assert.match(await text('#reply-hint'), /提示：<i>，2 个字/);
+      await go('#menu'); await tap('#sheet-actions button:nth-child(3)'); await tap('#who [data-who="2"]'); await go('#packs'); await go('[data-pack="0"]'); await go('#sheet-actions button:nth-child(2)'); await go('#sheet-actions button:last-child'); assert.doesNotMatch(await text('#sheet .decks'), /老王/); await tap('#sheet-actions button'); assert.equal((await saved('record')).packs.length, 3);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('谜题链接不完整时说明；三组八图标的谜题在小屏放得下；每日挑战不给发', async () => {
+    await load(SEED, null); await riddleAt('abc'); assert.match(await toastText(), /链接不完整/); assert.equal(await isOpen(), false);
+    await riddleAt(R18.encode({ target: '一二三四五六七八九十', topic: '吃喝', words: [], snapshot: [{ no: 1, cls: 'food', attrs: ['red', 'hot', 'round'] }, { no: 2, cls: 'plant', attrs: ['slim'], rel: 'from' }, { no: 3, cls: 'person', attrs: [] }] })); await audit('满图标谜题'); await shot('320-riddle-full');
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 300, deviceScaleFactor: 2, mobile: true }); await at('#riddle-pen'); await at('#sheet-actions button:last-child'); await shot('320-riddle-keyboard'); await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+    await load(SEED, null); await tap('#daily'); await go('#sheet-actions button:last-child'); await lay('animal', 'bw').catch(() => {}); await publish(); while (await screen() !== 'done') { await go('#take'); await settle(); await giveUp(); } assert.equal(await ev(`document.querySelectorAll('.ask-btn').length`), 0);
   });
   await check('控制台无错误，全部请求在本站子路径内', async () => {
     assert.deepEqual(problems, []);

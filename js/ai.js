@@ -164,11 +164,18 @@
     const s = E.snapshot(groups);
     return score(target, s).total - Math.max(...rest.filter(w => w !== target).map(w => score(w, s).total));
   }
-  /* 只用两个图标就能让谜底唯一领先的全部说法：谜底的物类，加一个属性或一样相关事物。返回快照 */
+  /* 一种两图标说法有多顺：0 是词库里典型的，1 是说得通的，2 是较远的，3 是词库里没有、只因别的词更不像才领先的 */
+  function ease(target, s) {
+    const w = BOOK[target];
+    if (s[1]) return w.links.some(l => l.cls === s[1].cls) ? 0 : (w.weak || []).some(l => l.cls === s[1].cls) ? 1 : 3;
+    const [id] = s[0].attrs;
+    return w.attrs.includes(id) ? 0 : w.also.includes(id) ? 1 : w.far.includes(id) ? 2 : 3;
+  }
+  /* 只用两个图标就能让谜底唯一领先的全部说法：谜底的物类，加一个属性或一样相关事物。返回快照，顺口的在前，其次看领先多少 */
   function duets(target, words) {
     const cls = BOOK[target].cls, all = Object.keys(ICONS).map(id => (ICONS[id].kind === 'attr' ? [{ no: 1, cls, attrs: [id] }] : [{ no: 1, cls, attrs: [] }, { no: 2, cls: id, attrs: [] }]));
-    return all.map(s => { const t = score(target, s).total; return { s, lead: t - Math.max(...words.filter(w => w !== target).map(w => score(w, s).total)) }; })
-      .filter(x => x.lead > 0).sort((a, b) => b.lead - a.lead).map(x => x.s);
+    return all.map(s => { const t = score(target, s).total; return { s, ease: ease(target, s), lead: t - Math.max(...words.filter(w => w !== target).map(w => score(w, s).total)) }; })
+      .filter(x => x.lead > 0).sort((a, b) => a.ease - b.ease || b.lead - a.lead).map(x => x.s);
   }
   const row = (cls, attrs) => [cls, ...attrs, null, null, null].slice(0, E.SLOTS);
   const swap = (groups, g, r) => groups.map((old, i) => (i === g ? r : old));
@@ -293,7 +300,7 @@
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };
   }
 
-  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, duets, blur, trip, alike, rack, NEAR, tidy, teach, isTaught, missed };
+  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, duets, ease, blur, trip, alike, rack, NEAR, tidy, teach, isTaught, missed };
   root.TY = Object.assign(root.TY || {}, { ai: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

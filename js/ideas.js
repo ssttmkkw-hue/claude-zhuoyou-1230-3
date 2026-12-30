@@ -18,15 +18,18 @@
   const DEALS = [12, 24], DEAL = DEALS[DEALS.length - 1];
   const print = deal => [...TOPICS.map(t => t.name + t.words.slice(0, deal).join()).join()].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 1000003, 7);
   const PRINTS = Object.fromEntries(DEALS.map(n => [n, print(n)]));
-  const isTopic = x => x === ANY || TOPICS.some(t => t.name === x);
-  /* 随机抽一个，尽量避开 used；random 返回 0 到 1 */
-  function pick(topic, used, random) {
-    const all = TOPICS.filter(t => topic === ANY || t.name === topic).flatMap(t => t.words.map(word => ({ word, topic: t.name })));
+  /* 玩家自己的词包也能当范围，写作「我的·名字」，名字最多四个字。label 是给人看的说法 */
+  const OWN = '我的·', own = name => OWN + name, isOwn = x => typeof x === 'string' && x.startsWith(OWN) && x.slice(OWN.length).trim().length > 0 && [...x.slice(OWN.length)].length <= 4;
+  const label = x => (isOwn(x) ? x.slice(OWN.length) : x);
+  const isTopic = x => x === ANY || TOPICS.some(t => t.name === x) || isOwn(x);
+  /* 随机抽一个，尽量避开 used；random 返回 0 到 1。topic 是自己的词包时，词由 mine 给出 */
+  function pick(topic, used, random, mine) {
+    const all = mine ? mine.map(word => ({ word, topic })) : TOPICS.filter(t => topic === ANY || t.name === topic).flatMap(t => t.words.map(word => ({ word, topic: t.name })));
     const fresh = all.filter(x => !used.includes(x.word)), pool = fresh.length ? fresh : all;
     return pool[Math.floor(random() * pool.length)];
   }
 
-  const api = { ANY, TOPICS, DEALS, DEAL, PRINTS, isTopic, pick };
+  const api = { ANY, TOPICS, DEALS, DEAL, PRINTS, own, isOwn, label, isTopic, pick };
   root.TY = Object.assign(root.TY || {}, { ideas: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -5,6 +5,7 @@
    聚会模式也是自由出题，但猜的人口头抢答：出题者点最先喊对的人，没人猜中就补线索。
    默契挑战两人都知道词：edit（先配图的人）→ echo（后配图的人）→ done，按相同图标计分。
    最少图标（few）：猜的一方没把握时可以不猜，猜测记录里的 word 记作 NOBODY，照样用掉一次机会。
+   谜题卡片（card）：一个人写谜底、配图标，发布即完成，做成链接发给朋友猜，见 riddle.js。
    接力翻译：write（起头的人写词）→ edit（配图）→ tell（只看图标写词）→ edit → tell … → done。每一棒只看得到上一棒交来的东西。 */
 (function (root) {
   'use strict';
@@ -31,6 +32,7 @@
   /* 聚会模式：guessers 是除出题者外的各人代号。猜测记录里的 word 是猜中者的代号，NOBODY 表示没人猜中 */
   const NOBODY = 'none';
   const party = (id, guessers, seed = 0, caps = FREE) => freeze({ ...compose(id, seed, caps), party: [...guessers] });
+  const card = (id, seed = 0) => freeze({ ...compose(id, seed, [E.MAX_ICONS]), card: true });
   const tidyWord = x => (typeof x === 'string' ? x.normalize('NFKC').replace(/\s+/g, ' ').trim() : '');
   /* 比对时不管空格、标点和大小写 */
   const letters = x => tidyWord(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -99,6 +101,7 @@
     return r && st.late ? { ...r, late: true } : r; // 限时出题没来得及
   }
   function outcome(st) {
+    if (st.card) return st.gaveUp ? { points: 0, reason: 'giveup', by: st.gaveUp } : st.phase === 'done' ? { points: 0, reason: 'card' } : null;
     if (st.relay) { // 不比分，原样传到的记 1，用来数一局里传到了几条
       if (st.gaveUp) return { points: 0, reason: 'giveup', by: st.gaveUp, drift: drift(st) };
       if (st.phase !== 'done') return null;
@@ -172,7 +175,7 @@
       const last = st.versions[st.versions.length - 1];
       const errors = publishErrors(a.groups, last, st.caps[st.versions.length], !!st.rel);
       if (errors.length) return fail(st, errors[0]);
-      Object.assign(next, { phase: 'guess', versions: [...st.versions, copy(a.groups)] });
+      Object.assign(next, { phase: st.card ? 'done' : 'guess', versions: [...st.versions, copy(a.groups)] });
     } else if (a.type === 'guess' && st.phase === 'guess') {
       const skip = !!st.few && a.word === NOBODY; // 没把握，不猜
       if (!skip && !st.words.includes(a.word)) return fail(st, '候选词里没有这个词');
@@ -194,6 +197,7 @@
       worth: POINTS[st.guesses.length] || 0
     };
     if (st.free) Object.assign(v, { free: true, topic: st.topic, length: [...letters(st.target || '')].length }); // 范围和字数是公开提示
+    if (st.card) v.card = true;
     if (st.party) v.party = st.party;
     if (st.rel) v.rel = true; // 这一局能写关系
     if (st.few) v.few = true;
@@ -212,7 +216,7 @@
     return copy(v);
   }
 
-  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, party, relay, salvage, mark, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
+  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, card, party, relay, salvage, mark, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
   root.TY = Object.assign(root.TY || {}, { judge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
