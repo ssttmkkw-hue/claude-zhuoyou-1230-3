@@ -123,7 +123,7 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
 
     await check(`${V} 布局、热区与各弹层`, async () => {
-      for (const i of [1, 2, 3, 4, 5]) { await tap(`#tabs button:nth-child(${i})`); assert.ok(await audit('类别' + i) >= 110, '图标库过矮'); assert.equal(await ev(`(()=>{const g=document.getElementById('grid');return g.scrollHeight<=g.clientHeight})()`), true, '图标库要滚动：类别' + i); await shot(`${w}-tab${i}`); }
+      for (const i of [1, 2, 3, 4, 5, 6]) { await tap(`#tabs button:nth-child(${i})`); assert.ok(await audit('类别' + i) >= 110, '图标库过矮'); assert.equal(await ev(`(()=>{const g=document.getElementById('grid');return g.scrollHeight<=g.clientHeight})()`), true, '图标库要滚动：类别' + i); await shot(`${w}-tab${i}`); }
       await tap('#help'); await audit('玩法'); await shot(`${w}-help`);
       await tap('#sheet-actions button'); assert.equal(await isOpen(), false);
     });
@@ -466,7 +466,7 @@ try {
     await settle(); await tap(icon('bw')); await tap(slot(0, 1)); assert.equal(await said(), '已从第 1 组移除黑白，共 1 个图标'); await tap('#undo'); assert.equal(await said(), '已撤销，共 2 个图标');
     await tap('#check'); assert.equal(await ev(`document.querySelector('#sheet .clue').getAttribute('aria-label')`), '第 1 组：动物，黑白');
     await load(SEED, 'duo'); await tap(icon('animal')); await publish(); assert.equal(await focus(), 'cover-title'); assert.equal(await said(), ''); assert.equal(await pageHas('熊猫'), false);
-    await go('#take'); assert.equal(await focus(), 'guess-title'); assert.equal(await ev(`document.querySelector('#clues .crow').getAttribute('aria-label')`), '第 1 组，主组');
+    await go('#take'); assert.equal(await focus(), 'guess-title'); assert.equal(await ev(`document.querySelector('#clues .crow').getAttribute('aria-label')`), '第 1 组，谜底本身');
     await go('#confirm'); assert.match(await toastText(), /先选/); await sleep(2300); assert.equal(await toastText(), '', '过时提示要清掉');
     const bare = await ev(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&!(b.getAttribute('aria-label')||b.textContent).trim()).length`); assert.equal(bare, 0);
   });
@@ -509,6 +509,18 @@ try {
     });
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('下一步提示随进展变化；音效可关，刷新后仍关着；宽屏左右分栏', async () => {
+    assert.match(await text('#hint'), /第 1 组选一个物类/); await tap(icon('animal')); assert.match(await text('#hint'), /什么样/); await settle(); await tap(icon('bw')); assert.match(await text('#hint'), /可以发布了/);
+    await go('#menu'); assert.equal(await text('#sound'), '音效：开'); await audit('菜单'); await go('#sound'); assert.equal(await text('#sound'), '音效：关'); await tap('#sheet-actions button');
+    await open(); await go('#menu'); assert.equal(await text('#sound'), '音效：关'); await tap('#sheet-actions button');
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    try {
+      const box = s => ev(`(()=>{const r=document.querySelector(${J(s)}).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})()`);
+      await audit('宽屏出题'); await shot('1280-edit'); assert.ok((await box('.palette'))[0] >= (await box('#slots'))[2], '图标库应在右侧');
+      await load(SEED, 'duo'); await tap(icon('animal')); await publish(); await go('#take'); await audit('宽屏猜题'); await shot('1280-guess'); assert.ok((await box('#choices'))[0] >= (await box('#clues'))[2], '候选词应在右侧');
+      assert.equal(await text('#hint'), '');
+    } finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
+  });
   await check('断网后从发布玩到总成绩并重开', async () => {
     await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     try {

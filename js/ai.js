@@ -7,7 +7,7 @@
   const { BOOK } = T.words || require('./words.js');
   const { ICONS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
-  const P = { cls: 4, link: 2, noLink: -2, hit: 2, miss: -1 };
+  const P = { cls: 4, link: 2, noLink: -2, hit: 2, miss: -1, weak: 1, weakHit: 1 };
   const VERSIONS = 3;
 
   // —— 玩家教过的联想：{ 词: { attrs: [属性], links: { 物类: [属性] } } }，公开资料，只影响机器猜词 ——
@@ -28,7 +28,7 @@
   /* 词条加上教过的内容 */
   function known(name, taught) {
     const w = BOOK[name], t = taught && own(taught, name) ? taught[name] : null;
-    if (!t) return w;
+    if (!t) return w; // 教过的整组按主要相关事物算，不再是弱关联
     return Object.assign({}, w, { also: [...w.also, ...t.attrs], links: [
       ...w.links.map(l => (own(t.links, l.cls) ? Object.assign({}, l, { also: [...l.also, ...t.links[l.cls]] }) : l)),
       ...Object.keys(t.links).filter(c => !has(name, c)).map(cls => ({ cls, note: '', attrs: [], also: t.links[cls] }))] });
@@ -42,7 +42,7 @@
       const { parts } = score(name, snap, taught);
       snap.forEach(c => {
         const mine = parts.filter(p => p.no === c.no);
-        if (c.no > 1 && mine[0].delta === P.noLink) { if (!w.links.some(l => l.cls === c.cls)) add({ cls: c.cls, attrs: [...c.attrs].sort(), link: true }); }
+        if (c.no > 1 && (mine[0].delta === P.noLink || (mine[0].weak && mine.some(p => !p.delta)))) { if (!w.links.some(l => l.cls === c.cls)) add({ cls: c.cls, attrs: [...c.attrs].sort(), link: true }); }
         else mine.slice(1).filter(p => p.delta === P.miss).forEach(p => add({ cls: c.no > 1 ? c.cls : null, attrs: [p.id] }));
       });
     });
@@ -68,8 +68,11 @@
   const sum = parts => parts.reduce((t, p) => t + (p.delta || 0), 0);
   const attrParts = (clue, owner) => clue.attrs.map(id =>
     ({ no: clue.no, id, delta: owner.attrs.includes(id) || owner.also.includes(id) ? P.hit : P.miss }));
+  /* 弱关联：物类和属性各加一点，没列出的属性记 0，不倒扣 */
+  const weakParts = (clue, owner) => [{ no: clue.no, id: clue.cls, delta: P.weak, weak: true },
+    ...clue.attrs.map(id => ({ no: clue.no, id, delta: owner.attrs.includes(id) ? P.weakHit : 0 }))];
 
-  /* 副组与候选词的相关事物一对一配对，取总分最高的一种 */
+  /* 第 2、3 组与候选词的相关事物一对一配对，取总分最高的一种 */
   function pair(clues, links) {
     if (!clues.length) return [];
     const [c, ...rest] = clues;
@@ -77,7 +80,7 @@
     let best = [{ no: c.no, id: c.cls, delta: P.noLink }, ...c.attrs.map(id => ({ no: c.no, id, delta: null })), ...pair(rest, links)];
     links.forEach((l, i) => {
       if (l.cls !== c.cls) return;
-      const parts = [{ no: c.no, id: c.cls, delta: P.link }, ...attrParts(c, l), ...pair(rest, links.filter((_, j) => j !== i))];
+      const parts = [...(l.also ? [{ no: c.no, id: c.cls, delta: P.link }, ...attrParts(c, l)] : weakParts(c, l)), ...pair(rest, links.filter((_, j) => j !== i))];
       if (sum(parts) > sum(best)) best = parts;
     });
     return best;
@@ -86,7 +89,7 @@
   /* 一个词对一版线索的得分与逐图标明细，明细顺序与线索一致 */
   function score(name, snapshot, taught) {
     const w = known(name, taught), main = snapshot.find(c => c.no === 1), subs = snapshot.filter(c => c.no !== 1);
-    const parts = [{ no: 1, id: main.cls, delta: main.cls === w.cls ? P.cls : 0 }, ...attrParts(main, w), ...pair(subs, w.links)];
+    const parts = [{ no: 1, id: main.cls, delta: main.cls === w.cls ? P.cls : 0 }, ...attrParts(main, w), ...pair(subs, [...w.links, ...(w.weak || [])])];
     return { word: name, total: sum(parts), parts };
   }
 

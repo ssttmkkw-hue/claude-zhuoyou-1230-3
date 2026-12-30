@@ -195,3 +195,29 @@ test('教过的联想损坏时只丢掉坏的部分', () => {
   [null, 1, 'x', [], { constructor: { attrs: ['red'] }, 没有的词: { attrs: ['red'] } }, { 熊猫: null }, { 熊猫: { attrs: 'red', links: 3 } }].forEach(x => assert.deepEqual(A.tidy(x), {}));
   assert.deepEqual(A.tidy({ 熊猫: { attrs: ['red', 'red', 'toString', 'animal', 5], links: { bw: ['red'], place: ['cold', 'x'], constructor: [] } } }), { 熊猫: { attrs: ['red'], links: { place: ['cold'] } } });
 });
+
+/* —— 评审（2026-12-30）提到的场景 —— */
+test('评审场景：有声、方形器具的地点是电影院；水面与深处分得开轮船和潜水艇', () => {
+  const best = (words, ...g) => A.guess({ seed: 1, words, guesses: [], snapshots: [snap(...g)] }), of = w => GROUPS.find(g => g.words.includes(w)).words;
+  const cinema = best(of('电影院'), ['place', 'loud', n, n], ['tool', 'square', n, n]);
+  assert.deepEqual(cinema.tied, ['电影院']);
+  assert.deepEqual([total('电影院', ['place', 'loud', n, n], ['tool', 'square', n, n]), total('图书馆', ['place', 'loud', n, n], ['tool', 'square', n, n])], [8, 7]);
+  assert.deepEqual(best(of('轮船'), ['vehicle', 'water', 'surface', n]).tied, ['轮船']);
+  assert.deepEqual(best(of('轮船'), ['vehicle', 'water', 'under', n]).tied, ['潜水艇']);
+});
+
+test('弱关联：资料合法，每词至少四种相关事物，没列出的属性不倒扣，教会后按主要关联算', () => {
+  Object.values(BOOK).forEach(w => {
+    const cls = [...w.links, ...w.weak].map(l => l.cls);
+    assert.equal(new Set(cls).size, cls.length, w.name + ' 的相关事物重复');
+    assert.ok(cls.length >= 4, `${w.name} 只有 ${cls.length} 种相关事物`);
+    w.weak.forEach(l => { assert.equal(ICONS[l.cls].kind, 'class'); assert.ok(l.attrs.length && l.attrs.every(a => ICONS[a].kind === 'attr'), w.name + l.cls); });
+  });
+  const main = ['animal', n, n, n], red = ['person', 'watch', 'red', n], v = snap(main, red);
+  assert.equal(total('熊猫', main, red), 4 + 1 + 1 + 0);
+  const [x] = A.missed('熊猫', [v], {});
+  assert.deepEqual(x, { cls: 'person', attrs: ['red', 'watch'], link: true });
+  const t = A.teach({}, '熊猫', x);
+  assert.equal(A.score('熊猫', v, t).total, 4 + 2 + 2 + 2); assert.deepEqual(A.missed('熊猫', [v], t), []);
+  assert.deepEqual(A.missed('熊猫', [snap(main, ['person', 'watch', n, n])], {}), [], '全认得就不必教');
+});

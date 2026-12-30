@@ -2,7 +2,8 @@
    cls    主类
    attrs  常用属性，机器出题只用这些。每个都至少和同组另一词共有，所以第一版不会一眼看穿
    also   机器猜词时也认、但出题时不用的属性
-   links  最多两组相关事物（副组），同一词的主类不重复；note 只在结算后显示
+   links  最多两组主要的相关事物，同一词的物类不重复；note 只在结算后显示
+   weak   更多说得通的相关事物，只在机器猜词时用，见下方 MORE
    path   预审的三版递进线索：第一版的属性，再依次增加一个属性或一整组（写主类） */
 (function (root) {
   'use strict';
@@ -82,13 +83,13 @@
         [link('time', '冬天', 'cold', 'colorful glow quiet'), link('animal', '松鼠', 'small fast', 'soft')], 'green sharp time')
     ] },
     { id: 'place', name: '地点', items: [
-      word('place', '图书馆', 'quiet big many square slow', 'flat',
+      word('place', '图书馆', 'quiet big many square slow indoor', 'flat',
         [link('tool', '书本', 'square flat', 'many'), link('person', '读者', 'quiet', 'slow many')], 'quiet square tool'),
       word('place', '医院', 'quiet danger big square', 'many slow red glow',
         [link('vehicle', '救护车', 'fast loud', 'red glow danger'), link('person', '医护人员', 'fast', 'quiet many')], 'square danger vehicle'),
       word('place', '沙滩', 'hot flat many big', 'yellow water soft loud blue',
         [link('wear', '泳衣', 'small colorful', 'soft water'), link('sky', '太阳', 'hot glow', 'round yellow blue')], 'big hot wear'),
-      word('place', '电影院', 'loud big many square cold', 'dark glow',
+      word('place', '电影院', 'loud big many square cold indoor', 'dark glow',
         [link('food', '爆米花', 'many yellow', 'small soft loud'), link('feel', '又哭又笑', 'loud', 'pair many')], 'loud square food'),
       word('place', '雪山', 'cold up big danger', 'quiet slow bw hard glow sharp soft',
         [link('wear', '羽绒服', 'soft hot', 'big'), link('person', '登山的人', 'slow up', 'small danger')], 'up cold wear'),
@@ -104,9 +105,9 @@
         [link('vehicle', '火箭', 'up fast', 'hot loud big slim danger'), link('sky', '星空', 'dark glow', 'many big quiet')], 'up quiet sky'),
       word('person', '渔夫', 'water quiet slow', 'many cold up',
         [link('animal', '鱼', 'water many', 'fast small'), link('vehicle', '小渔船', 'small water', 'slow')], 'quiet slow animal'),
-      word('person', '魔术师', 'fast colorful dark glow', 'bw fly hollow quiet',
+      word('person', '魔术师', 'fast colorful dark glow watch', 'bw fly hollow quiet',
         [link('animal', '兔子或鸽子', 'bw small', 'soft fast fly'), link('tool', '扑克牌', 'flat square', 'bw red many')], 'dark colorful tool'),
-      word('person', '歌手', 'loud glow colorful', 'dark many hot electric',
+      word('person', '歌手', 'loud glow colorful watch', 'dark many hot electric',
         [link('tool', '话筒', 'loud small', 'electric slim round'), link('feel', '感动', 'hot', 'loud many quiet')], 'glow loud feel')
     ] },
     { id: 'sky', name: '天象', items: [
@@ -181,6 +182,94 @@
         [link('place', '鱼缸', 'clear round', 'water small'), link('plant', '水草', 'green curve', 'water soft')], 'slow colorful place')
     ] }
   ];
+
+  /* 第 7 轮增补：同一个词的更多合理联想，机器只在猜词时承认，出题不用。
+     格式「属性 属性 | 物类:属性 属性 | …」。首段并入 also；物类若已是上面的相关事物，属性并入那一组；
+     其余成为弱关联 weak：对上只加一点分，没列出的属性不倒扣 */
+  const MORE = {
+    熊猫: 'love | food:green slim | person:many watch love',
+    斑马: '| tool:stripe bw flat | food:green',
+    企鹅: 'love | sky:cold bw | food:water small | wear:bw',
+    长颈鹿: 'watch | food:green up | tool:slim up',
+    老虎: '| food:red many | feel:danger fast | plant:green big',
+    蜗牛: '| place:small hard hollow indoor | time:slow | feel:slow quiet',
+    西瓜: 'tasty | time:hot | tool:sharp hard | place:hot flat | feel:cold love',
+    香蕉: 'tasty smell | place:hot | person:fast | time:hot',
+    辣椒: 'tasty smell | feel:hot danger | tool:hot hollow | person:hot | place:hot indoor',
+    冰淇淋: 'tasty love | time:hot | tool:cold sharp | place:cold | person:small love | feel:love soft | food:sharp hollow',
+    面条: 'tasty smell | food:hot water | time:party slow | person:hot | place:hot indoor',
+    汤圆: 'tasty love party | time:party round cold glow | person:many love | feel:love soft | tool:hot hollow',
+    自行车: '| place:slim flat | feel:fast | time:slow',
+    飞机: 'store | place:big many flat | person:many fast up | tool:spin hot loud | feel:fast danger | time:fast',
+    轮船: 'surface store | person:many | sky:water fast | animal:water many | feel:spin | place:surface',
+    高铁: '| person:many | time:fast | feel:fast',
+    热气球: 'watch love | place:big quiet | person:small up | time:slow glow | feel:up quiet love',
+    潜水艇: 'under secret | person:quiet many | tool:watch slim up | feel:dark quiet | place:under secret | animal:under',
+    雨伞: '| person:slow pair | place:water | tool:slim hard | plant:round flat | feel:love quiet',
+    剪刀: '| tool:flat | place:indoor | plant:small green | time:red party | animal:hard pair',
+    闹钟: 'indoor | person:quiet slow | place:indoor quiet | animal:loud | tool:soft',
+    蜡烛: 'party | feel:quiet love secret | sky:dark | place:quiet indoor | tool:small hot | food:party tasty',
+    冰箱: 'store indoor | sky:cold bw | time:cold slow | plant:green | tool:cold square | food:tasty store | place:indoor',
+    风扇: 'indoor | feel:cold soft | place:indoor hot | vehicle:spin fast',
+    向日葵: 'watch | place:big yellow | time:hot | feel:up hot love | tool:flat colorful | animal:small fly | food:tasty',
+    仙人掌: 'store | sky:hot | feel:danger sharp | time:slow | tool:sharp small',
+    荷花: 'surface smell watch | time:hot | sky:water | food:hollow slim | feel:quiet love | place:surface',
+    玫瑰: 'love smell | person:love pair | food:smell | place:many | animal:small fly | tool:hollow clear | feel:love | time:love',
+    蒲公英: '| place:green big | person:small | time:hot green | tool:round up | feel:love secret',
+    松树: 'smell | place:cold up | food:small hard | sky:cold bw | tool:colorful glow party | time:party',
+    图书馆: 'read indoor store | feel:quiet | time:slow | tool:read | person:read',
+    医院: 'indoor smell | feel:danger slow | tool:sharp slim | wear:bw | food:small round | time:slow',
+    沙滩: 'surface | animal:small hard water | time:hot | person:many | food:cold round | tool:small hollow | feel:love hot | vehicle:water surface',
+    电影院: 'watch indoor music | tool:square big glow flat watch | person:many quiet watch | time:dark | food:tasty | feel:love',
+    雪山: 'watch | sky:cold bw soft | tool:sharp slim | feel:danger cold | time:cold | vehicle:fast slim',
+    游乐园: 'party love | tool:spin big up | vehicle:fast up curve spin | time:party | food:cold colorful tasty',
+    消防员: '| wear:hard red | place:hot danger | feel:danger love',
+    厨师: 'smell tasty | tool:sharp hot | place:hot indoor | plant:green | food:tasty smell',
+    宇航员: '| wear:bw big hard | place:quiet dark big | tool:up electric | feel:quiet up',
+    渔夫: 'surface | tool:slim curve | place:water quiet surface | wear:round | time:slow | sky:water cold | food:water tasty | vehicle:surface',
+    魔术师: 'secret watch | wear:bw up | place:many loud | feel:secret fast | person:many watch | tool:secret',
+    歌手: 'music watch | place:big many loud | wear:colorful glow | person:many loud | animal:fly small | tool:music | feel:love music',
+    彩虹: 'watch | sky:water | feel:up love | tool:colorful',
+    闪电: '| sky:dark water loud | tool:electric sharp | plant:big hot',
+    台风: '| sky:water | feel:danger loud | time:hot | plant:big | vehicle:danger',
+    月亮: 'watch love | person:up | animal:small bw | feel:quiet love | place:quiet | vehicle:up | sky:glow small many | food:tasty',
+    流星: 'watch | time:dark quiet | sky:glow many | person:quiet pair watch | feel:secret love',
+    大雪: 'watch | wear:hot soft | place:cold bw | vehicle:slow | feel:quiet | tool:flat | plant:green cold',
+    围巾: 'love | person:love | tool:slim | feel:hot love | sky:cold',
+    手套: '| time:cold | tool:hard | feel:hot love | animal:soft',
+    高跟鞋: 'party | place:flat indoor party | time:party',
+    草帽: '| person:slow hot | place:hot flat | time:hot',
+    雨靴: '| person:small | time:water',
+    墨镜: 'secret | person:secret glow | time:hot | feel:cold | tool:clear',
+    春节: 'party love tasty | person:many love | wear:red | feel:love hot | vehicle:many fast | animal:loud big | sky:glow loud | place:many | food:tasty | tool:party',
+    中秋节: 'party love watch tasty | person:many love | animal:small bw | feel:quiet love | place:quiet | tool:glow | sky:watch | food:tasty',
+    端午节: 'party surface tasty smell | plant:green smell | person:loud many | place:water | tool:loud round | vehicle:surface | food:tasty smell',
+    万圣节: 'party secret | food:small colorful | feel:danger dark | person:small | animal:fly dark | sky:dark | place:dark | wear:secret',
+    圣诞节: 'party love music secret | animal:fast | sky:cold | tool:square colorful small | vehicle:fast fly | wear:red soft | food:soft tasty | feel:love',
+    生日: 'party love music tasty | tool:glow slim square | person:many love | wear:sharp colorful | food:tasty party | feel:love secret',
+    钢琴: 'music indoor | feel:quiet soft | tool:many bw | person:music | place:music indoor',
+    大鼓: 'music party | person:hard hot | tool:slim pair | sky:loud | feel:loud hot | vehicle:slim fast | time:party',
+    吉他: 'music love | person:loud music | tool:slim many | time:dark | feel:love',
+    笛子: 'music | place:quiet up | person:slow small | feel:quiet',
+    小提琴: 'music | person:quiet pair music | place:big indoor music | plant:hard',
+    铃铛: 'music party | feel:loud | place:quiet | vehicle:small | time:party',
+    蝴蝶: 'love watch | animal:slow small soft | feel:love pair | wear:pair small | place:green | plant:smell',
+    蜜蜂: 'smell store | place:many hollow | person:many | feel:danger | tool:sharp small | time:hot | plant:smell | food:tasty',
+    萤火虫: 'watch love | sky:glow many small | tool:glow small | feel:quiet love | place:dark quiet',
+    水母: 'under watch | feel:danger | food:cold | sky:round | place:under',
+    章鱼: 'under secret | food:round hot tasty | person:many | place:under secret',
+    金鱼: 'watch indoor love | feel:love quiet | person:slow | food:small | tool:clear round | place:indoor'
+  };
+  const mix = (list, extra, but = []) => { extra.forEach(a => { if (!list.includes(a) && !but.includes(a)) list.push(a); }); };
+  GROUPS.forEach(g => g.items.forEach(w => {
+    const [own, ...rest] = (MORE[w.name] || '').split('|');
+    w.weak = [];
+    mix(w.also, L(own), w.attrs);
+    rest.forEach(part => {
+      const [cls, attrs] = part.trim().split(':'), strong = w.links.find(l => l.cls === cls);
+      if (strong) mix(strong.also, L(attrs), strong.attrs); else w.weak.push({ cls, attrs: L(attrs) });
+    });
+  }));
   GROUPS.forEach(g => { g.words = g.items.map(w => w.name); });
   const BOOK = Object.fromEntries(GROUPS.flatMap(g => g.items.map(w => [w.name, w])));
 

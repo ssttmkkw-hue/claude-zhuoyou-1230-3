@@ -71,10 +71,22 @@
   const undo = st => step(st, 'past', 'future', '没有可撤销的操作');
   const redo = st => step(st, 'future', 'past', '没有可重做的操作');
 
+  /* 下一步怎么做，一句话 */
+  function advice(st) {
+    const [main, ...subs] = st.groups, n = count(st), orphan = subs.findIndex(r => !r[0] && r.some(Boolean));
+    if (!main[0]) return '先说谜底是什么：给第 1 组选一个物类';
+    if (orphan >= 0) return `第 ${orphan + 2} 组说的是什么？补一个物类`;
+    if (!main.slice(1).some(Boolean)) return '再说它什么样：给第 1 组选一两个属性';
+    if (n >= st.max) return '这一版放满了，可以发布';
+    if (!subs.some(r => r[0])) return '可以发布了。想更清楚，点第 2 组加相关事物';
+    if (subs.some(r => r[0] && !r.slice(1).some(Boolean))) return '给相关事物也加个属性，会更好认';
+    return '可以发布了';
+  }
+
   /* 提交前检查；返回全部问题 */
   function validate(groups) {
     const errors = [];
-    if (!groups[0][0]) errors.push('第 1 组（主组）必须有一个物类图标');
+    if (!groups[0][0]) errors.push('第 1 组说的是谜底本身，必须有一个物类图标');
     groups.forEach((row, g) => {
       const attrs = row.slice(1).filter(Boolean);
       if (g > 0 && !row[0] && attrs.length) errors.push(`第 ${g + 1} 组有属性，还缺物类图标`);
@@ -97,7 +109,7 @@
   }
   const changed = (a, b) => contentKey(a) !== contentKey(b);
 
-  const api = { MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, whyNot, place, remove, clear, undo, redo, validate, snapshot, changed };
+  const api = { MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, whyNot, place, remove, clear, undo, redo, advice, validate, snapshot, changed };
   root.TY = Object.assign(root.TY || {}, { editor: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

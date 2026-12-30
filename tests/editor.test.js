@@ -66,7 +66,7 @@ test('撤销逐步回到空白，重做还原，新操作清掉重做', () => {
 
 test('检查：缺主类、孤立副属性、重复、超量', () => {
   const n = null;
-  assert.match(E.validate(E.create().groups)[0], /主组/);
+  assert.match(E.validate(E.create().groups)[0], /谜底本身/);
   assert.match(E.validate([['animal', n, n, n], [n, 'slim', n, n], [n, n, n, n]]).join(), /第 2 组.*缺物类/);
   assert.match(E.validate([['animal', 'bw', 'bw', n], [n, n, n, n], [n, n, n, n]]).join(), /重复/);
   assert.match(E.validate([['bw', n, n, n], [n, n, n, n], [n, n, n, n]]).join(), /放错/);
@@ -89,4 +89,15 @@ test('内容：图标字段完整且画面不重复，词义不含题库词', ()
     words.forEach(w => assert.ok(!(i.name + i.mean.join()).includes(w), `${i.id} 泄露 ${w}`));
   });
   GROUPS.forEach(g => assert.equal(new Set(g.words).size, 6));
+});
+
+test('下一步提示：随线索进展变化', () => {
+  const n = null, none = [n, n, n, n], say = (g, max) => E.advice({ groups: g, max: max || 8 });
+  assert.match(say([none, none, none]), /第 1 组选一个物类/);
+  assert.match(say([['animal', n, n, n], none, none]), /什么样/);
+  assert.match(say([['animal', 'bw', n, n], [n, 'slim', n, n], none]), /第 2 组.*补一个物类/);
+  assert.match(say([['animal', 'bw', n, n], none, none]), /可以发布了.*第 2 组/);
+  assert.match(say([['animal', 'bw', n, n], ['plant', n, n, n], none]), /也加个属性/);
+  assert.match(say([['animal', 'bw', 'red', n], none, none], 3), /放满/);
+  assert.equal(say([['animal', 'bw', n, n], ['plant', 'slim', n, n], none]), '可以发布了');
 });

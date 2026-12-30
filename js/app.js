@@ -136,9 +136,9 @@
   // —— 绘制 ——
   const cells = [];
   for (let g = 0; g < E.GROUPS; g++) {
-    const row = make('div', { className: 'row' }, `<b aria-hidden="true">${g + 1}<small>${g ? '副组' : '主组'}</small></b>`);
+    const row = make('div', { className: 'row' }, `<b aria-hidden="true">${g + 1}<small>${g ? '相关' : '谜底'}</small></b>`);
     row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', `第 ${g + 1} 组，${g ? '副组' : '主组'}`);
+    row.setAttribute('aria-label', `第 ${g + 1} 组，${g ? '相关事物' : '谜底本身'}`);
     cells.push(Array.from({ length: E.SLOTS }, (_, s) => {
       const b = make('button', { type: 'button', className: 'slot' + (s ? '' : ' cls'), onclick: () => tapSlot(g, s) });
       row.append(b);
@@ -191,6 +191,7 @@
     }));
     tabButtons.forEach((b, i) => b.setAttribute('aria-pressed', CATS[i].id === tab));
     $('grid').querySelectorAll('button').forEach(b => b.setAttribute('aria-disabled', !!E.whyNot(st, b.dataset.icon)));
+    $('hint').textContent = editing ? E.advice(st) : '';
     $('undo').setAttribute('aria-disabled', !st.past.length);
     $('redo').setAttribute('aria-disabled', !st.future.length);
     $('clear').setAttribute('aria-disabled', !E.count(st));
@@ -269,7 +270,7 @@
   const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], mid: ['熟练', '三版线索最多 4、6、8 个图标，AI 的首版更含蓄。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'] };
   const readRecord = () => {
     const r = store(s => JSON.parse(s.getItem(RECORD))) || {};
-    return { taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
+    return { mute: r.mute === true, taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
   };
   const record = readRecord();
   // 别的标签页改了跨局记录，跟着更新，免得之后用旧内容盖掉
@@ -277,6 +278,33 @@
   const keep = () => store(s => { s.setItem(RECORD, JSON.stringify(record)); return true; });
   const levelNow = () => (invite ? invite.level : record.level);
   const bestOf = mode => { const n = record.best[mode + '-' + levelNow()]; return Number.isInteger(n) ? ` · 最好 ${n} 分` : ''; };
+
+  // —— 音效：现场合成，不用音频文件。放不出声时安静地略过 ——
+  const TUNES = { win: [523, 659, 784], lose: [330, 262], wrong: [294, 262], pass: [440] };
+  let audio = null;
+  function chime(name) {
+    if (record.mute) return;
+    try {
+      audio = audio || new AudioContext();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      TUNES[name].forEach((hz, i) => {
+        const t = audio.currentTime + i * 0.11, o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'triangle';
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.12, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        o.connect(g).connect(audio.destination);
+        o.start(t);
+        o.stop(t + 0.24);
+      });
+    } catch (e) { /* 浏览器不支持 */ }
+  }
+  const soundButton = () => {
+    const b = make('button', { type: 'button', id: 'sound', onclick: () => { record.mute = !record.mute; keep(); draw(); chime('pass'); } });
+    const draw = () => { b.textContent = `音效：${record.mute ? '关' : '开'}`; b.setAttribute('aria-pressed', !record.mute); };
+    draw();
+    return b;
+  };
 
   // —— 对局流程 ——
   const NAME = { a: '甲', b: '乙', ai: 'AI ' };
@@ -296,6 +324,7 @@
     draft();
     enter();
     const v = M.view(match, 'guesser');
+    chime(v.phase === 'done' ? (v.result.reason === 'hit' ? 'win' : 'lose') : action.type === 'guess' || solo() ? 'wrong' : 'pass');
     if (solo() && byAi() && action.type === 'guess' && v.phase === 'guess') toast(`不是「${action.word}」，线索已增补`);
     save();
   }
@@ -325,6 +354,7 @@
     screenGuard = performance.now() + SWITCH_GUARD;
     setInfo(false);
     veiled = false;
+    $('app').dataset.screen = name;
     SCREENS.forEach(s => document.querySelectorAll('.v-' + s).forEach(el => { el.hidden = s !== name; }));
     ['clues', 'choices', 'ledger', 'cover-why', 'board'].forEach(id => $(id).replaceChildren());
     $('bar').hidden = name === 'home' || name === 'stale';
@@ -389,6 +419,7 @@
   $('home-go').onclick = goHome;
 
   // —— 解释：按公开词义资料重算某一版，逐图标对照两个词 ——
+  const level0 = ranking => ranking[0].total;
   function explain(v, i, target, r) {
     const { word, ok } = v.guesses[i];
     const { ranking } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) }, ofAi(r) ? match.taught : {});
@@ -396,7 +427,8 @@
     const other = ok ? ranking.find(x => x.word !== word) : ranking.find(x => x.word === target);
     const level = ranking.filter(x => x.total === mine.total).map(x => x.word);
     let say;
-    if (mine.total === other.total) say = `${level.map(w => `「${w}」`).join('')}同为 ${mine.total} 分，${ofAi(r) ? `AI 抽签选了「${word}」` : '这版线索确实分不清'}。`;
+    if (ofAi(r) && mine.total < level0(ranking)) say = `词库更新过，按现在的资料重算，和当时的结果不同。`;
+    else if (mine.total === other.total) say = `${level.map(w => `「${w}」`).join('')}同为 ${mine.total} 分，${ofAi(r) ? `AI 抽签选了「${word}」` : '这版线索确实分不清'}。`;
     else if (ofAi(r)) say = `在 AI 看来，「${word}」${mine.total} 分领先，「${other.word}」只有 ${other.total} 分。`;
     else say = `按词库资料，「${other.word}」有 ${other.total} 分，「${word}」是 ${mine.total} 分。`;
     const cell = d => (d === null ? '不计' : d > 0 ? '+' + d : d < 0 ? '−' + -d : '0');
@@ -419,7 +451,7 @@
   function teachBox(v) {
     const list = A.missed(v.target, v.snapshots, match.taught);
     if (!list.length) return [];
-    const box = make('section', { className: 'teach' }, `<h3>AI 没认出的联想</h3><p>你觉得说得通就教给它，从下一局起不再扣分。</p>`);
+    const box = make('section', { className: 'teach' }, `<h3>AI 没认出的联想</h3><p>你觉得说得通就教给它，从下一局起会加分。</p>`);
     box.append(...list.map(x => {
       const b = make('button', { type: 'button', onclick: () => {
         record.taught = A.teach(record.taught, v.target, x, !A.isTaught(record.taught, v.target, x));
@@ -459,7 +491,7 @@
       $('cover-title').textContent = `AI 猜「${wrong.word}」，不对`;
       $('cover-text').textContent = `还能再猜 ${v.left} 次。看看它是怎么算的，再改线索。`;
       const { target } = M.view(match, 'author'), lost = A.missed(target, v.snapshots.slice(-1), match.taught);
-      $('cover-why').replaceChildren(...(lost.length ? [make('p', { textContent: `AI 不知道${lost.map(x => teachText(target, x)).join('，')}，所以扣了分。本题结束后可以教它。` })] : []),
+      $('cover-why').replaceChildren(...(lost.length ? [make('p', { textContent: `AI 不知道${lost.map(x => teachText(target, x)).join('，')}，所以少算了分。本题结束后可以教它。` })] : []),
         ...explain(v, v.guesses.length - 1, target));
       $('cover-why').scrollTop = 0;
       $('take').textContent = '改线索';
@@ -485,11 +517,13 @@
 
   function drawGuess(v) {
     const now = v.snapshots[v.snapshots.length - 1], prev = v.snapshots[v.snapshots.length - 2];
+    $('clues').style.setProperty('--n', now.length); // 组数与最宽的一组决定卡片大小
+    $('clues').style.setProperty('--m', Math.max(2, ...now.map(c => 1 + c.attrs.length)));
     $('guess-title').textContent = `第 ${v.snapshots.length} 版线索，还能猜 ${v.left} 次，这次猜中得 ${v.worth} 分`;
     $('clues').replaceChildren(...now.map(c => {
-      const row = make('div', { className: 'crow' }, `<b aria-hidden="true">${c.no}<small>${c.no > 1 ? '副组' : '主组'}</small></b>`);
+      const row = make('div', { className: 'crow' }, `<b aria-hidden="true">${c.no}<small>${c.no > 1 ? '相关' : '谜底'}</small></b>`);
       row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', `第 ${c.no} 组，${c.no > 1 ? '副组' : '主组'}`);
+      row.setAttribute('aria-label', `第 ${c.no} 组，${c.no > 1 ? '相关事物' : '谜底本身'}`);
       const old = prev && prev.find(p => p.no === c.no);
       [c.cls, ...c.attrs].forEach((id, i) => {
         const fresh = prev && !(old && (i ? old.attrs.includes(id) : old.cls === id));
@@ -525,7 +559,7 @@
     ticket('guesser')({ type: 'guess', word: choice });
   };
 
-  /* AI 出题时，说明副组原本指什么 */
+  /* AI 出题时，说明相关事物原本指什么 */
   function notes(v, r) {
     if (!byAi(r)) return [];
     return v.snapshots[v.snapshots.length - 1].filter(c => c.no > 1)
@@ -549,6 +583,7 @@
   function drawDone(v) {
     const { points, reason } = v.result;
     $('done-title').textContent = reason === 'hit' ? `${ofAi() ? 'AI ' : ''}猜中了，得 ${points} 分` : reason === 'miss' ? '三次都没猜中，得 0 分' : '已放弃，得 0 分';
+    $('done').classList.toggle('hit', reason === 'hit');
     $('ledger').replaceChildren(...ledger(v));
     $('ledger').scrollTop = 0;
     $('go').textContent = M.over(match) ? '看总成绩' : '下一题';
@@ -626,18 +661,18 @@
       actions.splice(1, 0, ['放弃本题', () => openSheet('放弃这一题？', [make('p', { textContent: '本题记 0 分，并公布谜底。' })],
         [['取消', null, true], ['放弃', () => send({ type: 'giveup' })]])]);
     }
-    openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' })], actions);
+    openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), soundButton()], actions);
   };
 
   $('help').onclick = $('home-help').onclick = () => openSheet('玩法', [make('ol', {}, [
     '一局六题，两边轮流出题。出题者用图标描述谜底，搭档从六个候选词里猜。',
     `每题最多猜三次，依次猜中得 3、2、1 分。总分 ${M.PASS} 过关，满分 ${M.MAX}。`,
-    '出题：先点空格，再点下方图标。主组必须有一个物类，副组写相关事物，例如它吃什么、住哪里。',
+    '出题：先点空格，再点下方图标。第 1 组说谜底本身，必须有一个物类；第 2、3 组说相关事物，例如它吃什么、住哪里。',
     '每组最多三个不同属性，全部图标最多八个。点已放的图标可移除。',
     '熟练和进阶难度限制每版的图标数，依次最多 4、6、8 个和 3、5、8 个，双方都一样。',
     '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',
-    'AI 按图标算分：主组物类对上加 4，副组物类对上加 2、对不上减 2，属性对上加 2、对不上减 1。分最高的就是它的答案，同分抽签。',
-    '合理的联想被 AI 扣了分，可以在结算页教它，从下一局起生效。首页「AI 笔记」能查看和忘掉。',
+    'AI 按图标算分：第 1 组物类对上加 4；相关事物的物类对上加 2、对不上减 2；属性对上加 2、对不上减 1。较远的联想，物类和属性各加 1，不倒扣。分最高的就是它的答案，同分抽签。',
+    '合理的联想 AI 没认出来，可以在结算页教它，从下一局起生效。首页「AI 笔记」能查看和忘掉。',
     '长按图标可看它的多种意思。'
   ].map(x => `<li>${x}</li>`).join(''))], [['知道了', null, true]]);
 
@@ -646,11 +681,11 @@
   const say = t => make('p', { textContent: t });
   function demo(step, note) {
     const pick = fn => ['斑马', '熊猫', '老虎'].map(w => [w, () => fn(w)]);
-    if (step === 1) openSheet('例子：这是什么动物？', [clueRow(DEMO[0]), say('第 1 组是主组，说的是谜底本身：动物，黑白。点一个你觉得对的。')],
+    if (step === 1) openSheet('例子：这是什么动物？', [clueRow(DEMO[0]), say('第 1 组说的是谜底本身：动物，黑白。点一个你觉得对的。')],
       pick(w => demo(2, w === '老虎' ? '老虎不是黑白的。熊猫和斑马才说得通，可到底是哪个？' : `「${w}」说得通，可${w === '熊猫' ? '斑马' : '熊猫'}也黑白相间，还分不清。`)));
-    else if (step === 2) openSheet('例子：补一组线索', [say(note), ...DEMO.map(clueRow), say('第 2 组是副组，说的是和谜底有关的东西：细长的植物。现在是哪个？')],
+    else if (step === 2) openSheet('例子：补一组线索', [say(note), ...DEMO.map(clueRow), say('第 2 组说的是相关事物：细长的植物。现在是哪个？')],
       pick(w => (w === '熊猫' ? demo(3) : demo(2, `不是「${w}」。想想谁离不开细长的植物？`))));
-    else openSheet('对，是熊猫', [...DEMO.map(clueRow), say('细长的植物是竹子。「细长」只形容同组的植物，不是说熊猫细长。'), say('你出题时也这样想：先说它是什么、什么样，再用副组说它吃什么、住哪里、和什么一起出现。')], [['知道了', null, true]]);
+    else openSheet('对，是熊猫', [...DEMO.map(clueRow), say('细长的植物是竹子。「细长」只形容同组的植物，不是说熊猫细长。'), say('你出题时也这样想：先说它是什么、什么样，再用相关事物说它吃什么、住哪里、和什么一起出现。')], [['知道了', null, true]]);
   }
   $('demo').onclick = () => demo(1);
 

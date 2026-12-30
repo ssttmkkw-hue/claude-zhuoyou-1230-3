@@ -78,7 +78,7 @@ test('再发布必须有实质改动', () => {
     [base[1], base[0], base[2]] // 主组换了
   ];
   diff.forEach(groups => assert.equal(pub(st, groups).versions.length, 2));
-  bad(send(st, 'author', 'publish', { groups: [none, base[1], none] }), st, /主组/);
+  bad(send(st, 'author', 'publish', { groups: [none, base[1], none] }), st, /谜底本身/);
   bad(send(st, 'author', 'publish', { groups: 'x' }), st, /格式/);
   bad(send(st, 'author', 'publish', {}), st, /格式/);
 });
