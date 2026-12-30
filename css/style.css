@@ -142,12 +142,16 @@ nav button { padding: 0; font-size: 14px; }
 #home p { margin: 0 0 8px; }
 #warn { color: var(--mark); }
 #home button { min-height: 52px; }
-#solo, #duo, #free, #pair, #party, #daily { min-height: 68px !important; text-align: left; padding: 8px 14px; }
-#solo strong, #duo strong, #free strong, #pair strong, #party strong, #daily strong { display: block; font-size: 18px; }
+#home .modes button { min-height: 68px; text-align: left; padding: 8px 12px; }
+.modes strong { display: block; font-size: 18px; }
 #home small { font-size: 13px; color: var(--soft); }
 #home #level-text { font-size: 13px; color: var(--soft); margin: 0; }
-#home .modes button { padding: 8px 10px; }
-.pair.modes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.modes .wide, .modes:not(:has(button:not([hidden]) ~ button:not([hidden]))) button { grid-column: 1 / -1; }
+/* 几个人玩：连成一条的分段按钮，和下面的玩法分开 */
+#who { display: grid; grid-template-columns: repeat(3, 1fr); background: #e6e0cf; border-radius: 12px; padding: 3px; }
+#home #who button { min-height: 44px; border-color: transparent; background: none; box-shadow: none; }
+#home #who button[aria-pressed="true"] { background: var(--card); border-color: var(--teal); color: var(--teal); font-weight: 600; }
 .modes:not(:has(button:not([hidden]))) { display: none; }
 #levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #home #levels button, #home #decline { min-height: 44px; }
@@ -212,6 +216,26 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
   .slot svg, #grid svg { width: 34px; height: 34px; }
 }
 
+/* 选题包、聚会名字、战绩档案 */
+.decks { display: grid; gap: 6px; }
+.decks button { min-height: 52px; padding: 4px 12px; text-align: left; }
+.decks small { display: block; color: var(--soft); font-size: 13px; }
+.decks button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); }
+.names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 3px; }
+.names input { min-height: 44px; font-size: 16px; padding: 0 8px; text-align: center; }
+dialog.high { margin: 0 auto auto; border-radius: 0 0 16px 16px; }
+dialog.high .sheet-body { padding-top: max(16px, env(safe-area-inset-top)); }
+.stats { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.stats th, .stats td { padding: 5px 2px; text-align: center; font-weight: 400; border-bottom: 1px solid var(--line); }
+.stats thead th { font-size: 12px; color: var(--soft); }
+.stats th:first-child { text-align: left; }
+#profile h3 { margin: 14px 0 4px; }
+#profile h3:first-child { margin-top: 0; }
+#profile section { padding: 4px 0; }
+#profile section p { margin: 0; }
+#profile section small { float: right; color: var(--soft); }
+.fine { font-size: 13px; color: var(--soft); }
+
 #sound, #quick { width: 100%; margin-bottom: 8px; }
 
 #gone { margin: 0; font-size: 13px; color: var(--mark); }
@@ -231,12 +255,32 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
 .lkeys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
 .lkeys button { min-height: 56px; padding: 2px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; }
 
-/* 轻量动画：只提示换人、猜中和猜错 */
+/* 卡牌质感：纸面底纹、浅投影，图标按类别上淡色。类别另有分页名称，不靠颜色辨认 */
+body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparent 1.4px); background-size: 7px 7px; }
+[data-cat=class] { --tint: #e4eef0; } [data-cat=color] { --tint: #fbeee2; } [data-cat=shape] { --tint: #eceaf6; }
+[data-cat=sense] { --tint: #fdf2cf; } [data-cat=move] { --tint: #e5f1e1; } [data-cat=scene] { --tint: #f9e6ea; }
+#grid button, .slot.full, .crow button[data-icon] { background: var(--tint); }
+#grid button:active, .slot.full:active, .crow button[data-icon]:active { filter: brightness(.93); }
+#grid button[aria-disabled="true"] { background: transparent; box-shadow: none; }
+#grid button, .slot.full, .crow button, .modes button, #choices button, #board button { box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 2px 3px rgba(60, 48, 20, .14); }
+#choices button[aria-disabled="true"], .modes .primary { box-shadow: none; }
+
+/* 轻量动画：只提示放下图标、换人、猜中和猜错 */
+#burst { position: fixed; left: 50%; top: 90px; width: 0; height: 0; pointer-events: none; }
+#burst i { position: absolute; width: 9px; height: 9px; margin: -4px; border-radius: 2px; opacity: 0; background: var(--mark); }
+#burst i:nth-child(3n) { background: #e0a526; border-radius: 50%; }
+#burst i:nth-child(3n + 1) { background: var(--teal); }
 @media (prefers-reduced-motion: no-preference) {
+  .slot.drop svg { animation: drop .22s ease-out; }
+  .crow svg { animation: drop .28s ease-out backwards; }
+  .crow button:nth-of-type(2) svg { animation-delay: .06s; } .crow button:nth-of-type(3) svg { animation-delay: .12s; } .crow button:nth-of-type(n + 4) svg { animation-delay: .18s; }
+  #burst i { animation: burst .8s ease-out; }
   .hit h2 { animation: pop .45s ease-out; }
   #cover h2 { animation: nudge .35s ease-out; }
   .crow i { animation: pop .45s ease-out; }
 }
+@keyframes drop { 0% { transform: translateY(-14px) scale(1.25) rotate(-6deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes burst { 0% { transform: rotate(var(--a)) translateX(20px); opacity: 1; } 100% { transform: rotate(var(--a)) translateX(150px) scale(.4); opacity: 0; } }
 @keyframes pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: none; } }
 @keyframes nudge { 0% { transform: translateX(-10px); } 50% { transform: translateX(6px); } 100% { transform: none; } }
 
@@ -279,8 +323,9 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
   #app > #home { gap: 6px; overflow-y: auto; }
   #home h2 { font-size: 26px; }
   #home p { margin-bottom: 2px; }
+  #home #level-text { margin: 0; }
   #home button { min-height: 46px; }
-  #home .modes button { min-height: 52px !important; padding: 3px 10px; }
+  #home .modes button { min-height: 52px; padding: 3px 10px; }
   .rels .rel-line small { display: none; }
   .rels { gap: 4px; }
   .rels button { padding: 2px 8px; font-size: 14px; }

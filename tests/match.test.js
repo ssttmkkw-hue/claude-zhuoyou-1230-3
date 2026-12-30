@@ -200,7 +200,7 @@ test('本局回顾：只评真人出的题，取图标最少的猜中版；总�
 
 test('同题口令：往返一致，读出同一套六题；写错的口令不认', () => {
   const m = M.create({ id: 'x', mode: 'solo', seed: 123456789, level: 'mid', bank: 8 }), x = M.decode(M.code(m));
-  assert.deepEqual(x, { level: 'mid', bank: 8, seed: 123456789 });
+  assert.deepEqual(x, { level: 'mid', bank: 8, seed: 123456789, deck: 'all' });
   assert.deepEqual(M.plan(x.seed, x.bank), M.plan(123456789, 8));
   [null, '', 'mid-8', 'toString-8-1', 'mid-5-1', 'mid-99-1', 'mid-8--1', 'mid-8-9999999999', 'mid-8-1x'].forEach(t => assert.equal(M.decode(t), null, String(t)));
 });
@@ -392,4 +392,59 @@ test('每日挑战：同一天同题，相邻几天不同；连续天数跨月�
   const log = { '2026-12-29': 9, '2026-12-30': 0, '2026-12-31': 14 };
   assert.equal(M.streak(log, '2026-12-31'), 3); assert.equal(M.streak(log, '2027-01-01'), 3, '今天还没玩不算断'); assert.equal(M.streak(log, '2027-01-02'), 0);
   assert.equal(M.streak({ ...log, '2027-01-01': null }, '2027-01-01'), 3, '没玩完不算'); assert.equal(M.streak({ ...log, '2027-01-01': 6 }, '2027-01-01'), 4); assert.equal(M.streak({}, '2027-01-01'), 0);
+});
+
+/* —— 第 12 轮：题包、名字、战绩档案 —— */
+test('题包：每包六组不重叠，六题都出自所选题包；口令和存档带得上，旧题库和别的模式不能选', () => {
+  const { DECKS, DECK_BANK } = require('../js/words.js'), all = DECKS.flatMap(d => d.groups);
+  assert.deepEqual([...all].sort(), GROUPS.slice(0, DECK_BANK).map(g => g.id).sort());
+  DECKS.forEach(d => {
+    assert.equal(d.groups.length, 6);
+    const pool = GROUPS.filter(g => d.groups.includes(g.id)).flatMap(g => g.words), seen = new Set();
+    for (let s = 0; s < 500; s++) { const p = M.plan(s, undefined, d.id); assert.equal(new Set(p.map(q => q.words)).size, 6); p.forEach(q => { assert.ok(pool.includes(q.target)); seen.add(q.target); }); }
+    assert.equal(seen.size, 36);
+    let m = M.create({ id: 'x', mode: 'solo', seed: 77, level: 'mini', deck: d.id });
+    assert.deepEqual(M.decode(M.code(m)), { level: 'mini', bank: GROUPS.length, seed: 77, deck: d.id });
+    m = giveUp(m); m = ok(M.next(m, 0));
+    const back = M.unpack(clone(M.pack(m))).match; assert.deepEqual(back, m); assert.equal(back.games[1].target, M.plan(77, undefined, d.id)[1].target);
+  });
+  ['mid-15-3-nature', 'mid-18-3-all', 'mid-18-3-none', 'mid-18-3-', 'mid-18-3-toString'].forEach(x => assert.equal(M.decode(x), null, x));
+  assert.equal(M.decode('mid-15-3').deck, 'all');
+  ['free', 'pair', 'party'].forEach(mode => assert.throws(() => M.create({ id: 'x', mode, seed: 1, deck: 'life', players: mode === 'party' ? 3 : 0 })));
+  assert.throws(() => M.create({ id: 'x', mode: 'solo', seed: 1, deck: 'life', bank: 15 }));
+  const recent = []; let k = 1; const random = () => (k = (k * 48271) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2; i++) { const t = M.plan(M.fresh(recent, random, 60, 'solo', 'people'), undefined, 'people').map(q => q.target); assert.ok(!t.some(w => recent.includes(w))); recent.push(...t); }
+});
+
+test('聚会名字：没填的用座位称呼，太长截短，重名分得开；随存档保存，损坏时退回座位称呼', () => {
+  assert.deepEqual(M.callNames(['小明', ' ', '小明', '一二三四五'], 5), ['小明', '乙', '小明丙', '一二三四', '戊']);
+  assert.deepEqual(M.callNames(['乙', '', '乙'], 3), ['乙', '乙乙', '乙丙']);
+  assert.deepEqual(M.callNames([null, 3, {}], 3), ['甲', '乙', '丙']);
+  const m = M.create({ id: 'x', mode: 'party', seed: 1, players: 3, names: ['阿花', '', '小明'] }), data = clone(M.pack(m));
+  assert.deepEqual(m.names, ['阿花', '乙', '小明']); assert.deepEqual(M.unpack(data).match, m);
+  delete data.names; assert.deepEqual(M.unpack(data).match.names, ['甲', '乙', '丙']);
+  assert.deepEqual(M.create({ id: 'x', mode: 'solo', seed: 1, names: ['阿花'] }).names, []);
+});
+
+test('战绩档案：逐题数得对，同一局只记一次，坏记录丢掉，汇总按题数加权', () => {
+  const P = require('../js/profile.js'), day = '2026-12-30';
+  const whole = m => { while (true) { m = finish(m); if (M.over(m)) return m; m = ok(M.next(m, M.round(m))); } };
+  const m = whole(M.create({ id: 'a', mode: 'solo', seed: 9 })), x = P.digest(m, day), list = M.results(m), mine = list.filter((_, i) => !(i % 2));
+  assert.deepEqual(x.mine.slice(0, 3), [3, mine.filter(r => r.reason === 'hit').length, mine.filter(r => r.attempt === 1).length]);
+  assert.equal(x.theirs[0], 3); assert.equal(x.sum, M.total(m));
+  assert.equal(x.mine[3], mine.reduce((t, r, i) => t + (r.reason === 'hit' ? m.games[i * 2].versions[r.attempt - 1].flat().filter(Boolean).length : 0), 0));
+  assert.deepEqual(P.tidy(clone([x, x])), [x]); assert.equal(P.add([x], x).length, 1);
+  let q = M.create({ id: 'b', mode: 'duo', seed: 3 }); for (let i = 0; i < 6; i++) { q = giveUp(q); if (i < 5) q = ok(M.next(q, i)); }
+  const y = P.digest(q, day); assert.deepEqual([y.mine, y.theirs, y.best], [[6, 0, 0, 0], null, null]);
+  const pair = { id: 'c', mode: 'pair', level: 'normal', day, sum: 9, same: [6, 9] };
+  const bad = [null, 3, {}, { ...x, day: 'x' }, { ...x, mine: [3, 4, 0, 9] }, { ...x, theirs: null }, { ...x, mode: 'party' }, { ...x, level: 'constructor' }, { ...pair, same: [0, 0] }, { ...pair, same: [6, 19] }];
+  assert.deepEqual(P.tidy(bad), []); assert.deepEqual(P.tidy('x'), []);
+  assert.equal(P.tidy([{ ...x, best: { target: 'x', icons: 2, snapshot: [{ no: 1, cls: '<b>', attrs: [] }] } }])[0].best, null, '坏线索只丢线索');
+  const best = (target, icons) => ({ target, icons, snapshot: [{ no: 1, cls: 'animal', attrs: [] }] });
+  const log = P.tidy([{ ...x, id: '1', mine: [3, 1, 1, 2], best: best('甲', 3) }, { ...x, id: '2', mine: [2, 2, 0, 10], best: best('乙', 2) }, { ...x, id: '3', mine: [3, 0, 0, 0], best: best('甲', 2) }, y, pair]), s = P.summary(log);
+  assert.deepEqual(s.solo.mine, { n: 8, hit: 3 / 8, first: 1 / 8, icons: 4 }); assert.deepEqual(s.solo.top.map(t => [t.target, t.icons]), [['甲', 2], ['乙', 2]]);
+  assert.deepEqual(s.two.all, { n: 6, hit: 0, first: 0, icons: null }); assert.deepEqual(s.pair, { games: 1, each: 1.5, best: 9 });
+  assert.deepEqual(P.summary([]).solo.mine, { n: 0, hit: null, first: null, icons: null });
+  let many = []; for (let i = 0; i < P.KEEP + 5; i++) many = P.add(many, { ...pair, id: String(i) }); assert.deepEqual([many.length, many[0].id], [P.KEEP, '5']);
+  assert.deepEqual(P.tidy(clone(many)), P.tidy(many));
 });
