@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f4e5f">
 <title>图标翻译社</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
 <main id="app">
@@ -18,19 +18,24 @@
   </header>
 
   <section id="home" class="v-home" aria-label="开局">
+    <button id="back" type="button" hidden>‹ 返回首页</button>
     <h2 id="home-title" tabindex="-1">图标翻译社</h2>
-    <p id="home-text">用图标说出一个词，让搭档猜中。六题合作，满分 18，拿到 12 分过关。</p>
+    <p id="home-text"></p>
     <p id="warn" hidden>这个浏览器不能保存进度，刷新后本局无法续玩，但可以照常玩。</p>
+    <button id="learn" type="button" class="primary" hidden><strong>第一次玩？</strong><small>三小课，边点边学</small></button>
     <button id="resume" type="button" class="primary" hidden></button>
-    <div id="who" role="group" aria-label="几个人玩"><button type="button" data-who="1">一个人<small>搭档·每日</small></button><button type="button" data-who="2">两个人<small>猜词·自由·默契</small></button><button type="button" data-who="3">三人以上<small>聚会抢答</small></button></div>
-    <div class="modes" data-who="1"><button id="solo" type="button"><strong>人机搭档</strong><small id="solo-text"></small></button><button id="daily" type="button"><strong>每日挑战</strong><small id="daily-text"></small></button><button id="quiz" type="button" class="wide"><strong>认图标</strong><small id="quiz-text"></small></button></div>
-    <div class="modes" data-who="2"><button id="duo" type="button" class="wide"><strong>两人猜词</strong><small id="duo-text"></small></button><button id="free" type="button"><strong>自由出题</strong><small id="free-text"></small></button><button id="pair" type="button"><strong>默契挑战</strong><small id="pair-text"></small></button></div>
-    <div class="modes" data-who="3"><button id="party" type="button" class="wide"><strong>聚会</strong><small>三到六人，一部手机，看图标抢答</small></button></div>
-    <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="mid">熟练</button><button type="button" data-level="hard">进阶</button><button type="button" data-level="mini">极简</button></div>
-    <button id="decline" type="button" hidden>不玩这几题，随机开局</button>
-    <p id="level-text"></p>
-    <div class="pair trio"><button id="deck" type="button"></button><button id="limit" type="button"></button><button id="mate" type="button"></button></div>
-    <div class="pair trio"><button id="demo" type="button">新手教学</button><button id="home-help" type="button">玩法</button><button id="notes" type="button">AI 笔记</button><button id="profile-go" type="button">档案</button></div>
+    <button id="last" type="button" class="primary" hidden><strong></strong><small></small></button>
+    <div id="who" role="group" aria-label="选玩法"><button type="button" data-who="1"><strong>单人游戏</strong><small>和 AI 搭档，轮流出题和猜</small></button><button type="button" data-who="2"><strong>双人合作</strong><small>猜词、自由出题、默契挑战</small></button><button type="button" data-who="3"><strong>聚会模式</strong><small>三到六人，一部手机，看图标抢答</small></button></div>
+    <div id="front"><button id="daily" type="button"><strong>每日挑战</strong><small id="daily-text"></small></button><button id="demo" type="button">新手教学</button><button id="profile-go" type="button">个人档案</button><button id="home-help" type="button">玩法说明</button></div>
+    <div class="modes" data-who="1"><button id="solo" type="button" class="primary wide"><strong>人机搭档</strong><small id="solo-text"></small></button><button id="quiz" type="button" class="wide"><strong>认图标</strong><small id="quiz-text"></small></button></div>
+    <div class="modes" data-who="2"><button id="duo" type="button" class="primary wide"><strong>两人猜词</strong><small id="duo-text"></small></button><button id="free" type="button"><strong>自由出题</strong><small id="free-text"></small></button><button id="pair" type="button"><strong>默契挑战</strong><small id="pair-text"></small></button></div>
+    <div class="modes" data-who="3"><button id="party" type="button" class="primary wide"><strong>开始聚会</strong><small>先选人数、填名字</small></button></div>
+    <div id="setup">
+      <div id="levels" role="group" aria-label="难度"><button type="button" data-level="mini">极简</button><button type="button" data-level="normal">标准</button><button type="button" data-level="mid">熟练</button><button type="button" data-level="hard">进阶</button></div>
+      <p id="level-text"></p>
+      <div class="pair trio"><button id="deck" type="button"></button><button id="limit" type="button"></button><button id="mate" type="button"></button><button id="notes" type="button">AI 笔记</button></div>
+    </div>
+    <button id="decline" type="button" hidden>不玩这几题，回首页</button>
   </section>
 
   <section class="brief v-edit" aria-label="本题">
@@ -54,7 +59,7 @@
   <nav class="v-edit" aria-label="编辑操作">
     <button id="undo" type="button">撤销</button>
     <button id="redo" type="button">重做</button>
-    <button id="clear" type="button">清空</button>
+    <button id="find" type="button">找图标</button>
     <button id="info" type="button" aria-pressed="false">词义</button>
     <button id="check" type="button" class="primary">发布</button>
   </nav>
@@ -126,16 +131,16 @@
 </dialog>
 
 <noscript>请开启 JavaScript 后再玩。</noscript>
-<script src="js/icons.js?v=18"></script>
-<script src="js/words.js?v=18"></script>
-<script src="js/editor.js?v=18"></script>
-<script src="js/ideas.js?v=18"></script>
-<script src="js/judge.js?v=18"></script>
-<script src="js/ai.js?v=18"></script>
-<script src="js/match.js?v=18"></script>
-<script src="js/lesson.js?v=18"></script>
-<script src="js/profile.js?v=18"></script>
-<script src="js/quiz.js?v=18"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/icons.js?v=19"></script>
+<script src="js/words.js?v=19"></script>
+<script src="js/editor.js?v=19"></script>
+<script src="js/ideas.js?v=19"></script>
+<script src="js/judge.js?v=19"></script>
+<script src="js/ai.js?v=19"></script>
+<script src="js/match.js?v=19"></script>
+<script src="js/lesson.js?v=19"></script>
+<script src="js/profile.js?v=19"></script>
+<script src="js/quiz.js?v=19"></script>
+<script src="js/app.js?v=19"></script>
 </body>
 </html>

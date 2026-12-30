@@ -30,6 +30,8 @@ const target = (s, i) => M.plan(s)[i].target, range = [...Array(20000).keys()];
 const SEED = range.find(s => target(s, 0) === '熊猫' && target(s, 1) === '香蕉'), PANDAS = range.filter(s => target(s, 0) === '熊猫');
 // 首题是熊猫、发布这版线索后 AI 第一次会猜错的种子；加题或改 AI 后自动换一个
 const missSeed = groups => { const full = [0, 1, 2].map(i => Array.from({ length: 4 }, (_, k) => (groups[i] || [])[k] || null)); return PANDAS.find(seed => { const m = M.create({ id: 'x', mode: 'solo', seed }), v = M.view(m, 'author'), r = M.act(m, { id: v.id, seq: v.seq, seat: 'author', type: 'publish', groups: full }); assert.ok(!r.error, r.error); return M.view(r.state, 'author').guesses.length === 1 && !M.view(r.state, 'author').result; }); };
+// 第 1 题放弃后，第 2 题 AI 依次给出的线索；words 是已经猜错的词
+const aiClue = (seed, words = []) => { let m = M.create({ id: 'x', mode: 'solo', seed }); const v = () => M.view(m, 'guesser'), act = (seat, a) => { const r = M.act(m, { id: v().id, seq: v().seq, seat, ...a }); assert.ok(!r.error, r.error); m = r.state; }; act('author', { type: 'giveup' }); m = M.next(m, 0).state; words.forEach(word => act('guesser', { type: 'guess', word })); return v().snapshots.pop().flatMap(c => [c.cls, ...c.attrs]).join(); };
 const BANK = createRequire(import.meta.url)('../js/words.js').GROUPS.length; // 题组数写在口令里
 const FILES = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/(?:src|href)="(?:css|js)\//g).length; // 离线缓存还要加上首页自己
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -87,11 +89,18 @@ try {
   const up = () => cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const tapAt = async p => { await down(p); await up(); await sleep(30); };
   // 弹层刚出现时按钮有连点保护，先等它结束
-  // 首页按人数分页，点玩法前先切到它那一页
-  const PAGE = { '#solo': 1, '#daily': 1, '#quiz': 1, '#mate': 2, '#duo': 2, '#free': 2, '#pair': 2, '#party': 3 };
+  // 首页分两层，点之前先走到它在的那一层；写成 '#levels ...' 的按开头认
+  const PAGE = { '#solo': '1', '#quiz': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
+  const lobby = async sel => {
+    const id = sel.split(' ')[0], now = await ev(`(()=>{const h=document.getElementById('home');return h.hidden?null:h.dataset.lobby})()`);
+    if (now === null || now === 'invite' || !(id in PAGE || ANY.includes(id)) || await ev(`!!document.querySelector(${J(sel)})?.offsetParent`)) return;
+    const want = PAGE[id] ?? '1';
+    if (now) await tapAt(await at('#back'));
+    if (want) await tapAt(await at(`#who [data-who="${want}"]`));
+  };
   const tap = async sel => {
     if (sel.startsWith('#sheet-actions')) await sleep(380);
-    if (PAGE[sel] && await ev(`(()=>{const e=document.querySelector(${J(sel)}),w=document.getElementById('who');return !e.offsetParent&&!!w.offsetParent})()`)) await tapAt(await at(`#who [data-who="${PAGE[sel]}"]`));
+    await lobby(sel);
     return tapAt(await at(sel));
   };
   const slot = (g, s) => `#slots .row:nth-child(${g + 1}) .slot:nth-child(${s + 1} of .slot)`;
@@ -119,6 +128,7 @@ try {
   for (const d of ['Page', 'Runtime', 'Log', 'Network']) await cdp(d + '.enable');
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
 
+  const saved = k => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:${k}'))`);
   const text = sel => ev(`document.querySelector(${J(sel)}).textContent`);
   const screen = () => ev(`['home','cover','guess','write','judge','done','final','stale'].find(i=>!document.getElementById(i).hidden)||'edit'`);
   const go = async sel => { await settle(); await tap(sel); };
@@ -168,7 +178,7 @@ try {
       await tap('#undo'); assert.match(await toastText(), /没有可撤销/);
       for (let i = 0; i < 4; i++) await tap('#redo');
       assert.equal(await grid(), full);
-      await tap('#clear'); assert.equal(await grid(), ',,,|,,,|,,,'); await tap('#undo'); assert.equal(await grid(), full);
+      await tap('#menu'); await settle(); await audit('菜单里的清空'); await tap('#clear'); assert.equal(await isOpen(), false); assert.equal(await grid(), ',,,|,,,|,,,'); await tap('#undo'); assert.equal(await grid(), full);
       await tap('#check'); assert.match(await title(), /发布这版线索/); await audit('检查'); await shot(`${w}-check`);
       assert.ok(!(await ev(`document.getElementById('sheet').textContent`)).includes('熊猫'), '预览泄露谜底');
       await tap('#sheet-actions button:first-child');
@@ -257,12 +267,12 @@ try {
   await check('单人猜：三错得 0 分，线索逐版增补', async () => {
     await skipToSecond(); await audit('单人猜');
     assert.equal(await ev(`document.querySelectorAll('#clues button').length`), 2);
-    assert.equal(await clueIcons(), 'food,yellow'); await audit('单人猜');
-    await guess('面条'); assert.equal(await screen(), 'guess'); assert.equal(await clueIcons(), 'food,yellow,plant,big,green');
+    assert.equal(await clueIcons(), aiClue(SEED)); await audit('单人猜');
+    await guess('面条'); assert.equal(await screen(), 'guess'); assert.equal(await clueIcons(), aiClue(SEED, ['面条']));
     await guess('辣椒'); assert.match(await text('#guess-title'), /第 3 版.*1 次.*1 分/);
     await guess('西瓜'); assert.match(await text('#done-title'), /0 分/); assert.match(await text('#ledger'), /谜底是 香蕉/);
     assert.equal(await ev(`document.querySelectorAll('#ledger section').length`), 3);
-    assert.match(await text('#ledger'), /「香蕉」.*「面条」.*同为 6 分.*第 2 组想说的是：高大的蕉树/); await audit('误判解释'); await shot('320-human-miss');
+    assert.match(await text('#ledger'), /第 1 版：猜「面条」.*「香蕉」.*第 2 组想说的是：/); await audit('误判解释'); await shot('320-human-miss');
   });
   await check('单人猜：第三次猜中得 1 分；第一次猜中得 3 分', async () => {
     await skipToSecond(); await guess('面条'); await guess('辣椒'); await guess('香蕉'); assert.match(await text('#done-title'), /1 分/);
@@ -426,10 +436,10 @@ try {
     await check(`${w}×${h} 进阶：首版限三个图标，发布后放宽到五个，刷新后仍然有效`, async () => {
       await load(SEED, null); await tap('#levels [data-level=hard]'); await audit('首页进阶'); assert.match(await text('#level-text'), /3、5、8/);
       await tap('#duo'); await go('#take'); await settle();
-      await tap(icon('animal')); await settle(); await tap(icon('bw')); await tap(icon('spot')); await tap(icon('red'));
+      const rival = M.plan(SEED, undefined, 'all', true)[0].words.find(x => x !== '熊猫'); await tap(icon('animal')); await settle(); await tap(icon('bw')); await tap(icon('spot')); await tap(icon('red'));
       assert.match(await toastText(), /这一版最多放 3 个/); assert.equal(await text('#check'), '发布 3/3'); await audit('进阶编辑');
       await open(); await go('#take'); await settle(); assert.equal(await text('#check'), '发布 3/3');
-      await publish(); await go('#take'); await guess('斑马'); await go('#take'); await settle(); assert.equal(await text('#check'), '发布 3/5');
+      await publish(); await go('#take'); await guess(rival); await go('#take'); await settle(); assert.equal(await text('#check'), '发布 3/5');
       await tap(icon('red')); assert.equal(await text('#check'), '发布 4/5');
     });
   }
@@ -530,7 +540,7 @@ try {
       await visit(other, true); assert.equal(await screen(), 'home'); assert.equal(await ev(`document.getElementById('resume').hidden`), false); await audit('受邀且有旧局'); await shot(`${w}-invite-resume`);
       assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1})()`), true, '受邀首页溢出');
       await tap('#resume'); assert.equal(await grid(), 'animal,,,|,,,|,,,'); assert.equal(await ev('location.search'), '');
-      await visit(other, true); await tap('#decline'); assert.equal(await ev(`document.getElementById('levels').hidden`), false); assert.match(await text('#home-text'), /用图标说出/);
+      await visit(other, true); await tap('#decline'); assert.equal(await ev(`document.getElementById('who').hidden`), false); assert.match(await text('#home-text'), /用图标说出/);
       await visit(other, true); await tap('#solo'); await tap('#sheet-actions button:last-child'); assert.equal(await text('#target'), '熊猫'); assert.match(await text('#check'), /\/3$/);
       await visit(BASE + '?six=bad-1-1'); assert.equal(await screen(), 'home'); assert.match(await toastText(), /读不出来/);
     });
@@ -690,16 +700,16 @@ try {
   });
   await check('首页最挤的情形：有旧局，各模式都有最好成绩，仍不溢出', async () => {
     await load(SEED, 'solo'); await go('#menu'); await tap('#sheet-actions button:last-child'); await ev(`localStorage.setItem('tubiao-fanyishe:record',JSON.stringify({level:'mini',limit:60,best:{'solo-mini':12,'duo-mini':12,'free-mini':12,'pair-normal':18}}))`); await open();
-    assert.equal(await screen(), 'home'); assert.match(await text('#duo-text'), /最好 12/); await tap('#who [data-who="2"]'); await audit('最挤首页'); await shot('320-home-full'); assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1&&h.firstElementChild.getBoundingClientRect().top>=0})()`), true);
+    assert.equal(await screen(), 'home'); assert.match(await text('#duo-text'), /最好 12/); for (const w of ['', 1, 2, 3]) { if (w) await tap(`#who [data-who="${w}"]`); await audit('最挤首页' + w); await shot('320-home-full' + w); assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1&&[...h.children].find(e=>!e.hidden).getBoundingClientRect().top>=0})()`), true, '首页溢出' + w); if (w) await tap('#back'); }
   });
   // —— 第 11 轮：练习出题、一人局的关系、去掉的图标、每日挑战 ——
   const pick = id => tap(`#lesson [data-pick=${id}]`), lesson = () => text('#lesson-say');
   for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
-    await check(`${w}×${h} 练习出题：放错有解释，先猜错，补一组后猜中，接着开始一人局`, async () => {
+    await check(`${w}×${h} 练习出题：放错有解释，先猜错，补一组后猜中；接着学关系，学完开始极简局`, async () => {
       await load(SEED, null); await tap('#demo'); await go('#sheet-actions button:nth-child(2)'); await go('#sheet-actions button:nth-child(2)'); await go('#sheet-actions button:nth-child(2)');
       const fits = async where => { await audit(where); assert.equal(await ev(`(()=>{const c=document.getElementById('sheet-content');return c.scrollHeight<=c.clientHeight+1})()`), true, where + '要滚动'); };
-      assert.equal(await title(), '练习：你来出题'); await settle(); await fits('练习一'); await shot(`${w}-lesson1`);
+      assert.equal(await title(), '新手教学 2/3：你来出题'); await settle(); await fits('练习一'); await shot(`${w}-lesson1`);
       await tap('#sheet-actions button:last-child'); assert.equal(await isOpen(), true, '没放好不能猜'); await pick('food'); assert.match(await lesson(), /企鹅不是食物/); await pick('animal'); await pick('yellow'); assert.match(await lesson(), /说不上「黄色」/);
       await pick('bw'); await pick('soft'); await fits('练习二'); await tap('#sheet-actions button:last-child'); assert.match(await lesson(), /AI 猜「熊猫」，不对/); await fits('练习三'); await shot(`${w}-lesson2`);
       await pick('vehicle'); assert.match(await lesson(), /扯不上关系/); await pick('place'); await pick('hot'); assert.match(await lesson(), /对不上/); await pick('cold'); await fits('练习四');
@@ -708,7 +718,9 @@ try {
       await tap('#sheet-actions button:first-child'); assert.equal(await isOpen(), false); assert.equal(await screen(), 'home');
       await tap('#demo'); for (let i = 0; i < 3; i++) await go('#sheet-actions button:nth-child(2)'); await settle();
       for (const id of ['animal', 'slow']) await pick(id); await tap('#sheet-actions button:last-child'); for (const id of ['food', 'small']) await pick(id); await tap('#sheet-actions button:last-child'); assert.match(await lesson(), /对了/);
-      await tap('#sheet-actions button:last-child'); assert.equal(await isOpen(), false); assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), '熊猫');
+      await tap('#sheet-actions button:last-child'); assert.equal(await title(), '新手教学 3/3：写关系'); await settle(); await fits('关系课'); await shot(`${w}-lesson4`);
+      await tap('#sheet-actions button:nth-child(1)'); assert.match(await text('#sheet-content'), /斑马有条纹/); await settle(); await fits('关系课答错'); await tap('#sheet-actions button:nth-child(2)'); assert.equal(await title(), '学会了！'); await settle(); await fits('学会了');
+      await tap('#sheet-actions button:last-child'); assert.equal(await isOpen(), false); assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), '熊猫'); assert.match(await text('#check'), /\/3$/); assert.equal((await saved('record')).learned, true);
     });
     await check(`${w}×${h} 一人局写关系：AI 认得，算分表里看得到`, async () => {
       await lay('animal', 'red'); await tap(slot(1, 0)); await lay('plant'); await tap('#slots .row:nth-child(2) .rel'); await settle(); await audit('选关系'); assert.match(await text('#sheet'), /AI 也认/); await go('#sheet [data-rel=need]'); await publish();
@@ -739,17 +751,21 @@ try {
     const V = `${w}×${h}`;
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     const seen = () => ev(`[...document.querySelectorAll('.modes button')].filter(b=>b.offsetParent).map(b=>b.id).join()`);
-    await check(`${V} 首页按人数分页，刷新后记得；选题包后六题都出自它，朋友打开链接也一样`, async () => {
-      await load(SEED, null); assert.equal(await seen(), 'solo,daily,quiz'); await audit('一个人'); await shot(`${w}-home12-1`);
-      await tap('#who [data-who="2"]'); assert.equal(await seen(), 'duo,free,pair'); await audit('两个人'); await shot(`${w}-home12-2`);
-      await tap('#who [data-who="3"]'); assert.equal(await seen(), 'party'); assert.match(await text('#home-text'), /抢答/); await audit('三人以上'); await open(SEED); assert.equal(await seen(), 'party');
+    await check(`${V} 首页两层：三个大入口，返回接得住焦点，一键再来一局；选题包后六题都出自它，朋友打开链接也一样`, async () => {
+      const top = () => ev(`[...document.querySelectorAll('#home button')].filter(b=>b.offsetParent).map(b=>b.id||b.dataset.who).join()`);
+      await load(SEED, null); assert.equal(await top(), 'learn,1,2,3,daily,demo,profile-go,home-help'); await audit('新玩家首页'); await shot(`${w}-home15-new`);
+      await tap('#learn'); assert.match(await title(), /新手教学 1\/3/); await tapAt({ x: w / 2, y: 20 }); await settle();
+      await tap('#who [data-who="1"]'); assert.equal(await seen(), 'solo,quiz'); assert.equal(await text('#home-title'), '单人游戏'); assert.equal(await ev('document.activeElement.id'), 'home-title'); await audit('单人'); await shot(`${w}-home15-1`);
+      await tap('#back'); assert.equal(await ev('document.activeElement.dataset.who'), '1'); await tap('#who [data-who="2"]'); assert.equal(await seen(), 'duo,free,pair'); await audit('双人'); await shot(`${w}-home15-2`);
+      await tap('#back'); await tap('#who [data-who="3"]'); assert.equal(await seen(), 'party'); assert.match(await text('#home-text'), /抢答/); await audit('聚会'); await shot(`${w}-home15-3`);
       await tap('#deck'); await settle(); await audit('题包'); await shot(`${w}-deck`); await tap('[data-deck=nature]'); assert.equal(await isOpen(), false); assert.equal(await text('#deck'), '题包：自然'); await settle();
       await tap('#levels [data-level=mini]'); await tap('#solo'); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target);
       await open(SEED); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target, '刷新后仍是同一题');
       for (let i = 0; i < 4; i++) { await settle(); await giveUp(); await go('#go'); }
-      assert.match(await text('#board .seed'), /自然题包/); await go('#share'); const url = /six=(\S+)/.exec(await ev(`document.querySelector('#sheet textarea').value`))[1]; assert.match(url, /-nature$/);
+      assert.match(await text('#board .seed'), /自然题包/); await go('#home-go'); await settle(); assert.equal(await top(), 'resume,last,1,2,3,daily,demo,profile-go,home-help'); assert.equal(await text('#last'), '再来一局人机搭档极简 · 自然'); await audit('老玩家首页'); await shot(`${w}-home15-last`); await go('#resume'); await go('#share'); const url = /six=(\S+)/.exec(await ev(`document.querySelector('#sheet textarea').value`))[1]; assert.match(url, /-nature$/);
       await ev(`Storage.prototype.setItem=()=>{};localStorage.clear()`); await cdp('Page.navigate', { url: BASE + '?six=' + url }); await sleep(600);
       assert.match(await text('#home-text'), /「自然」题包/); assert.equal(await seen(), 'solo,duo'); await audit('受邀首页'); await shot(`${w}-invite12`); await tap('#duo'); await go('#take'); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target);
+      for (let i = 0; i < 4; i++) { if (i) { await go('#go'); await go('#take'); } await settle(); await giveUp(); } await go('#go'); await go('#home-go'); await go('#last'); assert.equal(await screen(), 'cover', '一键开局');
     });
     await check(`${V} 聚会填名字：交接、抢答、排名都用名字，标记当普通文字，换新题仍保留`, async () => {
       await load(SEED, null); await tap('#party'); await settle(); await audit('填名字'); await shot(`${w}-names`);
@@ -788,7 +804,6 @@ try {
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
   await check('每日挑战用按日期定的题库；默契挑战记词另放一份，旧链接仍是旧词表的六个词', async () => {
-    const saved = k => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:${k}'))`);
     await load(SEED, null); await tap('#daily'); await tap('#sheet-actions button:last-child'); const m = await saved('match'), day = m.daily; assert.equal(m.bank, M.dailyBank(day)); assert.equal(await text('#target'), M.plan(M.dailySeed(day), m.bank)[0].target);
     await load(SEED, 'pair'); assert.deepEqual((await saved('record')).pairs, M.pairPlan(SEED).map(q => q.target)); assert.deepEqual((await saved('record')).recent, []);
     await ev(`Storage.prototype.setItem=()=>{};localStorage.clear()`); await cdp('Page.navigate', { url: BASE + '?six=pair-727635-77' }); await sleep(800); await tap('#pair'); await go('#take');
@@ -797,9 +812,9 @@ try {
   // —— 第 14 轮：认图标、按搭档分开的档案、首页写明各人数的玩法 ——
   for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
-    const V = `${w}×${h}`, saved = k => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:${k}'))`);
+    const V = `${w}×${h}`;
     await check(`${V} 认图标：不露名字，认错当场对照，十个后列出没认出的，记录刷新还在`, async () => {
-      await load(SEED, null); assert.match(await text('#who'), /猜词·自由·默契/); await audit('首页一个人'); await shot(`${w}-home1`);
+      await load(SEED, null); assert.match(await text('#who'), /猜词、自由出题、默契挑战/); await audit('首页一个人'); await shot(`${w}-home1`);
       await tap('#quiz'); await settle(); await audit('认图标'); await shot(`${w}-quiz`);
       const Q = createRequire(import.meta.url)('../js/quiz.js'), art = await ev(`(()=>{const o={};for(const [id,x] of Object.entries(TY.quiz.ALL)){const d=document.createElement('div');d.innerHTML=TY.icons.svg(id);o[d.innerHTML]=id}return o})()`);
       let lost = [];
@@ -871,6 +886,47 @@ try {
     await ev(`caches.open('tubiao-fanyishe').then(c=>c.put(new URL('js/old.js?v=1',location.href).href,new Response('x')))`);
     await open(); await sleep(500);
     const list = await ev(`caches.open('tubiao-fanyishe').then(c=>c.keys()).then(k=>k.map(q=>q.url))`); assert.ok(!list.some(u => u.includes('old.js')), '旧文件应清掉'); assert.equal(list.length, FILES + 1);
+  });
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    const V = `${w}×${h}`;
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${V} 不点格子也能放：四下拼好两组；拖动换组、对调，拖出去不动，点按仍是移除`, async () => {
+      await tap(icon('animal')); await settle(); await tap(icon('bw')); await tap('#tabs button:nth-child(1)'); await tap(icon('plant')); await settle(); await tap('#tabs button:nth-child(3)'); await tap(icon('slim'));
+      assert.equal(await grid(), 'animal,bw,,|plant,slim,,|,,,');
+      const drag = async (a, b, hold) => { const p = await at(slot(...a)), q = Array.isArray(b) ? await at(slot(...b)) : b; await down(p); for (let i = 1; i <= 5; i++) await move({ x: p.x + (q.x - p.x) * i / 5, y: p.y + (q.y - p.y) * i / 5 }); if (hold) await hold(); await up(); await sleep(60); };
+      await drag([1, 1], [0, 2], async () => { assert.equal(await ev(`document.querySelectorAll('.ghost,.slot.over').length`), 2); await shot(`${w}-drag`); }); assert.equal(await grid(), 'animal,bw,slim,|plant,,,|,,,'); assert.equal(await isOpen(), false);
+      await tap('#undo'); assert.equal(await grid(), 'animal,bw,,|plant,slim,,|,,,');
+      await drag([0, 1], [1, 1]); assert.equal(await grid(), 'animal,slim,,|plant,bw,,|,,,'); await drag([0, 0], [1, 0]); assert.equal(await grid(), 'plant,slim,,|animal,bw,,|,,,');
+      await drag([0, 0], [1, 2]); assert.match(await toastText(), /只能拖到物类格/); await drag([0, 1], { x: w / 2, y: h - 20 }); assert.equal(await grid(), 'plant,slim,,|animal,bw,,|,,,'); assert.equal(await ev(`document.querySelectorAll('.ghost,.slot.over').length`), 0);
+      await tap(slot(0, 1)); assert.equal(await grid(), 'plant,,,|animal,bw,,|,,,'); await audit('拖动后');
+    });
+    await check(`${V} 找图标：按意思查、点一下放进去；没写字时列出最近发布过的；默契挑战不记`, async () => {
+      await tap('#find'); await settle(); await audit('找图标空'); assert.match(await text('#sheet .fine'), /下次好找/); const q = async t => { await ev(`(()=>{const e=document.getElementById('find-pen');e.value=${J(t)};e.dispatchEvent(new Event('input'))})()`); return ev(`[...document.querySelectorAll('[data-found]')].map(b=>b.dataset.found).join()`); };
+      assert.match(await q('冰'), /cold/); assert.match(await q('开心'), /joy/); assert.match(await q('竹子'), /plant/); assert.equal(await q('呜哩'), ''); assert.match(await text('#sheet .fine'), /没找到/);
+      await q('狗'); await tap('[data-found=animal]'); assert.equal(await isOpen(), false); assert.equal(await grid(), 'animal,,,|,,,|,,,'); await settle();
+      await tap('#find'); await settle(); await q('闪'); await audit('找图标'); await shot(`${w}-find`); await tap('[data-found=twinkle]'); assert.equal(await grid(), 'animal,twinkle,,|,,,|,,,'); await publish(); if (await screen() === 'cover') { await go('#take'); await settle(); await tap('#find'); assert.equal(await ev(`[...document.querySelectorAll('[data-found]')].map(b=>b.dataset.found).join()`), 'animal,twinkle'); }
+      await load(SEED, null); await tap('#pair'); await go('#take'); await settle(); await tap(icon('person')); await done3(); assert.deepEqual((await saved('record')).used, []);
+    });
+    await check(`${V} 进阶：候选词是相像的六个；猜错指出最容易误会的图标；结算有亮点，进出存档一致`, async () => {
+      const seed = range.find(s => M.plan(s)[0].target === '熊猫' && M.plan(s, undefined, 'all', true)[0].words.join() !== M.plan(s)[0].words.join()), q = M.plan(seed, undefined, 'all', true)[0], rival = q.words.find(x => x !== '熊猫');
+      await load(seed, null); await tap('#levels [data-level=hard]'); assert.match(await text('#level-text'), /候选词更像.*3、5、8/); await tap('#duo'); await go('#take');
+      assert.equal(await ev(`[...document.querySelectorAll('#words li')].map(b=>b.textContent).join()`), q.words.join()); await settle(); await audit('进阶候选'); await shot(`${w}-close`);
+      await tap(icon('animal')); await settle(); await tap(icon('bw')); await publish(); await go('#take'); await settle(); await audit('进阶猜词'); await guess(rival); await open(seed); await go('#take'); await settle(); await tap('#tabs button:nth-child(1)'); await tap(icon('plant')); await publish(); await go('#take'); await guess('熊猫');
+      for (let i = 1; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); } await go('#go'); assert.match(await text('#oops'), new RegExp(`第 1 题，「熊猫」被猜成「${rival}」`)); assert.match(await text('.facts'), /11%默契度0\/6一次就中3 个最少图标/); await settle(); await audit('亮点'); await shot(`${w}-facts`);
+      await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /six=close-/);
+    });
+  }
+  await check('最容易误会的图标：AI 局猜错时写在算分表上方', async () => {
+    const seed = missSeed([['animal', 'stripe']]); await load(seed); await tap(icon('animal')); await settle(); await tap(icon('stripe')); await publish(); assert.equal(await screen(), 'cover');
+    assert.match(await text('.trip'), /最容易误会的是第 1 组「条纹」：「(斑马|老虎)」\+2，「熊猫」−1/); await settle(); await audit('误会'); await shot('320-trip');
+  });
+  await check('宽屏 1920×1080：首页三栏、结算放宽，图标有悬停词义', async () => {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+    try {
+      await load(SEED, null); assert.ok(await ev(`document.getElementById('home').clientWidth>=800`)); await audit('宽屏首页'); await shot('1920-home');
+      const click = sel => ev(`document.querySelector(${J(sel)}).click()`); await click('#who [data-who="1"]'); await audit('宽屏单人'); await shot('1920-solo'); await click('#solo'); await audit('宽屏出题'); await shot('1920-edit');
+      if (await ev(`matchMedia('(hover: hover)').matches`)) assert.match(await ev(`document.querySelector('#grid button').title`), /生物/); await click('#menu'); await click('#sheet-actions button:nth-child(2)'); await click('#sheet-actions button:last-child'); await audit('宽屏结算'); await shot('1920-done');
+    } finally { await cdp('Emulation.setTouchEmulationEnabled', { enabled: true }); await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
   });
   await check('快速操作：默契挑战和自由出题也直接接手；关掉后恢复遮屏', async () => {
     const on = () => ev(`(()=>{const r=JSON.parse(localStorage.getItem('tubiao-fanyishe:record'))||{};r.quick=true;localStorage.setItem('tubiao-fanyishe:record',JSON.stringify(r))})()`);

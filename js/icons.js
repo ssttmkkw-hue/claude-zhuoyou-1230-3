@@ -108,6 +108,20 @@
     ICONS[id] = { id, cat, kind: cat === 'class' ? 'class' : 'attr', name, mean, art };
   });
 
+  /* 找图标时的近义说法，只用来查找，不参与算分 */
+  const TAGS = Object.fromEntries(`animal:生物 宠物 鸟 鱼 虫 猫 狗 野兽 昆虫 活的;plant:花 草 树 竹 叶 木头 森林 蔬菜;food:吃 喝 饭 菜 水果 零食 饮料 做饭;tool:工具 机器 用品 玩具 家具 电器 乐器 东西;place:房子 建筑 家 学校 地方 场所 城市;person:人 职业 朋友 孩子 老人 身体
+    vehicle:车 船 飞机 出行 旅行 运输 路;sky:天空 天气 云 雨 风 雪 太阳 星星 季节;time:日子 节日 早上 晚上 小时 等待 时候;wear:衣服 鞋 帽子 穿 戴 打扮;feel:情绪 感情 感觉 想法 害怕 生气;bw:黑色 熊猫色 反差 对比 棋
+    stripe:线 横纹 斑纹 排列;spot:点 点点 颗粒 籽 芝麻;red:火 血 喜庆 辣;green:草 叶子 新鲜 环保;yellow:金 金色 阳光 橙 成熟;blue:海 天空 冷色
+    pink:粉红 少女 甜;clear:玻璃 干净 看不见 冰;colorful:彩色 五颜六色 花 热闹;white:雪 空白 干净 纸;twinkle:闪 亮晶晶 星星 宝石 钻石;slim:长 细 瘦 杆 绳子 丝 线 棍
+    round:球 圆 轮子 圈 团圆 滚;sharp:尖 刺 锋利 针 刀 扎;big:大 高 重 巨大;small:小 轻 迷你 年幼 少;curve:弯 弧 曲线 钩 绕;square:方 盒子 屏幕 箱子 规矩
+    flat:平 薄 纸 片 盘子;hollow:空 洞 管子 筒 容器;pair:双 两个 一对 对称 搭档 重复;many:多 一群 人多 拥挤 很多;tail:尾巴 痕迹 飘带 尾;fast:快 急 跑 速度 赶
+    slow:慢 耐心 等 久;cold:冷 冰 冬天 凉 冻 雪;hot:热 火 烫 夏天 辣 温暖 太阳;water:水 湿 流 游泳 海 河 雨;fly:飞 翅膀 空中 自由 鸟;soft:软 棉 毛 温柔 弹 舒服
+    hard:硬 壳 石头 铁 结实 保护;glow:光 亮 灯 希望 太阳;dark:黑 夜 晚上 神秘 影子;electric:电 充电 电池 插电 刺激;spin:转 转圈 循环 晕;up:往上 爬 升 攀登 进步 高
+    loud:声音 响 吵 喊 说话 叫;quiet:静 睡 安静 专心 图书馆;danger:危险 警告 小心 受伤 可怕 毒;old:老 旧 传统 历史 过去 回忆 古代;joy:开心 高兴 快乐 笑 好运 惊喜;sad:难过 哭 伤心 孤单 离别 可惜
+    wish:愿望 想要 梦想 希望 未来 祈祷;fall:掉 落 下 滑 摔 跌倒;vanish:没了 不见 融化 短暂 用完 隐身;watch:看 眼睛 表演 风景 找 电影;read:字 书 写 学习 读 文字 记录;music:音乐 歌 唱 节奏 演奏 跳舞
+    smell:闻 香 臭 味道 鼻子;tasty:好吃 甜 馋 美食 享受;store:装 收 存 包 箱子 收集 携带;surface:浮 漂 岸边 海面 船;under:下面 地下 水底 埋 深 里面;indoor:屋里 家里 房间 室内 屋子
+    love:爱 喜欢 可爱 浪漫 关心 恋爱;secret:藏 躲 谜 秘密 悄悄 偷偷;party:庆祝 聚会 生日 热闹 过节 祝福`.split(/[;\n]/).map(x => x.trim().split(':')));
+
   /* 关系：写在相关事物的组号旁，说明谜底和它怎么连。它不是物类也不是属性，所以不放进 ICONS */
   const RELS = {};
   [
@@ -122,7 +136,7 @@
 
   const svg = id => '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[id] || RELS[id]).art + '</svg>';
 
-  const api = { CATS, ICONS, RELS, ORDER: LIST.map(x => x[0]), svg };
+  const api = { CATS, ICONS, RELS, ORDER: LIST.map(x => x[0]), TAGS, svg };
   root.TY = Object.assign(root.TY || {}, { icons: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -115,6 +115,32 @@
     return snapshot.map(c => c.no).filter(no => of(other, no) >= of(mine, no));
   }
 
+  /* 最容易误会的图标：给猜错的词加分、给谜底少加分最多的那个。差不出来（两个词都说得通）时为 null */
+  function trip(target, wrong, snapshot, taught) {
+    const [mine, other] = [target, wrong].map(w => score(w, snapshot, taught).parts), val = p => p.delta || 0;
+    const list = mine.map((p, i) => ({ no: p.no, id: p.id, target: val(p), wrong: val(other[i]) })), lead = x => x.wrong - x.target;
+    const worst = list.reduce((a, b) => (lead(b) > lead(a) ? b : a));
+    return lead(worst) > 0 ? worst : null;
+  }
+
+  // —— 相像的候选词：进阶难度用，从同一物类的全部词里挑，不限原来的题组 ——
+  const marks = w => new Set([...w.attrs, ...w.also, ...w.links.map(l => '/' + l.cls)]);
+  /* 两个词有多像，0 到 1：共有的属性和相关物类占多少 */
+  function alike(a, b) {
+    const x = marks(BOOK[a]), y = marks(BOOK[b]), both = [...x].filter(k => y.has(k)).length;
+    return 2 * both / (x.size + y.size);
+  }
+  const NEAREST = 6; // 从最像的六个里抽五个，同一个谜底不会总是同一排候选
+  /* 谜底加五个最像的词，次序打乱。pool 是能用的全部词 */
+  function rack(target, pool, seed) {
+    const near = pool.filter(w => w !== target && BOOK[w].cls === BOOK[target].cls).map((w, i) => ({ w, i, d: alike(target, w) }))
+      .sort((a, b) => b.d - a.d || a.i - b.i).slice(0, NEAREST).map(x => x.w);
+    if (near.length > 5) near.splice(draw(seed, 700, near.length), 1);
+    const all = [target, ...near], out = [];
+    while (all.length) out.push(all.splice(draw(seed, 710 + all.length, all.length), 1)[0]);
+    return out;
+  }
+
   /* 平分抽签：只由公开种子和第几猜决定 */
   function draw(seed, k, n) {
     let t = (seed ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0;
@@ -261,7 +287,7 @@
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };
   }
 
-  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, blur, NEAR, tidy, teach, isTaught, missed };
+  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, blur, trip, alike, rack, NEAR, tidy, teach, isTaught, missed };
   root.TY = Object.assign(root.TY || {}, { ai: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

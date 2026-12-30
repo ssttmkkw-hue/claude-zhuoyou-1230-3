@@ -36,15 +36,17 @@ function single(words, target, level, seed, author) {
   }
   return { points: J.settle(st.guesses, st.gaveUp).points, rivals };
 }
-const rows = Object.keys(M.LEVELS).map(level => {
+// 进阶的候选词换成相像的六个；另列一行用原题组，看换词的影响
+const POOL = GROUPS.flatMap(g => g.words), rows = [...Object.keys(M.LEVELS), 'hard-old'].map(name => {
+  const close = name === 'hard', level = name.split('-')[0];
   const ai = [], raw = [], ties = [[], []];
   GROUPS.forEach(g => g.words.forEach((t, k) => { for (let s = 0; s < 200; s++) {
-    const x = single(g.words, t, level, s, v => A.author(v, level)); ai.push(x.points);
+    const words = close ? A.rack(t, POOL, s) : g.words, x = single(words, t, level, s, v => A.author(v, level)); ai.push(x.points);
     x.rivals.slice(0, 2).forEach((n, i) => ties[i].push(n));
-    const rand = rng(s * 97 + k + 1); raw.push(single(g.words, t, level, s, v => novice(v, rand)).points);
+    const rand = rng(s * 97 + k + 1); raw.push(single(words, t, level, s, v => novice(v, rand)).points);
   } }));
-  const sums = Array.from({ length: 2000 }, (_, s) => M.plan(s).slice(0, M.sizeOf(level)).reduce((sum, q, r) => sum + single(q.words, q.target, level, s + r, v => A.author(v, level)).points, 0));
-  return { 难度: level, 首版并列: mean(ties[0]).toFixed(2), 次版并列: mean(ties[1]).toFixed(2), 单题均分: mean(ai).toFixed(2), 新手出题均分: mean(raw).toFixed(2), 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.passOf(level))))).toFixed(0) + '%' };
+  const sums = Array.from({ length: 2000 }, (_, s) => M.plan(s, undefined, 'all', close).slice(0, M.sizeOf(level)).reduce((sum, q, r) => sum + single(q.words, q.target, level, s + r, v => A.author(v, level)).points, 0));
+  return { 难度: name, 首版并列: mean(ties[0]).toFixed(2), 次版并列: mean(ties[1]).toFixed(2), 单题均分: mean(ai).toFixed(2), 新手出题均分: mean(raw).toFixed(2), 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.passOf(level))))).toFixed(0) + '%' };
 });
 console.table(rows);
 

@@ -351,3 +351,43 @@ test('易混词对：同组任意两词，双方都有至少两个属性、一�
   }));
   assert.deepEqual(bad, []);
 });
+
+/* —— 第 15 轮：进阶的相像候选词、误会来自哪个图标 —— */
+test('相像候选词：六词不重复、同物类、比原题组更像；任意抽法和错猜顺序，AI 三版守上限、终版唯一领先，每两词都分得开', () => {
+  const pool = GROUPS.flatMap(g => g.words), caps = M.LEVELS.hard, seen = new Set(), bad = [], like = { old: [], now: [] };
+  let games = 0;
+  GROUPS.forEach(g => g.words.forEach(t => {
+    const mean = ws => ws.filter(w => w !== t).reduce((s, w) => s + A.alike(t, w), 0) / 5;
+    for (let seed = 0; seed < 40; seed++) {
+      const words = A.rack(t, pool, seed), key = t + ':' + [...words].sort().join();
+      assert.equal(new Set(words).size, 6); assert.ok(words.includes(t)); words.forEach(w => assert.equal(BOOK[w].cls, BOOK[t].cls));
+      if (seen.has(key)) continue; // 次序不影响算分
+      seen.add(key); like.old.push(mean(g.words)); like.now.push(mean(words));
+      const others = words.filter(w => w !== t);
+      others.forEach(r => [[t, r], [r, t]].forEach(([x, y]) => {
+        const w = BOOK[x], lead = gs => { const s = E.snapshot(gs); return A.score(x, s).total - A.score(y, s).total; };
+        const ways = [...w.attrs, ...w.also].filter(a => lead([[w.cls, a, n, n], none, none]) >= 2).length + w.links.filter(l => [...l.attrs, ...l.also].some(b => lead([[w.cls, n, n, n], [l.cls, b, n, n], none]) >= 2)).length;
+        if (ways < 2) bad.push(`${x}≠${y}`); // 一个属性或一组相关事物算一种说法
+      }));
+      others.forEach(p => others.filter(q => q !== p).forEach(q => {
+        let st = J.create(1, words, t, seed, caps, true);
+        [p, q, t].forEach((w, i) => {
+          const v = J.view(st, 'author'), { groups } = A.author(v, 'hard');
+          assert.ok(groups.flat().filter(Boolean).length <= caps[i], `${t} 第 ${i + 1} 版超出上限`);
+          if (i === 2 && A.gap(t, groups, words.filter(x => x !== p && x !== q)) <= 0) bad.push(`${t} ${words} 错猜 ${p}、${q}`);
+          st = guess(pub(st, groups), w);
+        });
+        games++;
+      }));
+    }
+  }));
+  assert.deepEqual([...new Set(bad)], []);
+  const avg = l => l.reduce((a, b) => a + b, 0) / l.length; assert.ok(avg(like.now) > avg(like.old) + 0.05, `${avg(like.old)} ${avg(like.now)}`);
+  console.log(`候选相像度 ${avg(like.old).toFixed(2)} → ${avg(like.now).toFixed(2)}，${seen.size} 种候选，${games} 局`);
+});
+
+test('误会来自哪个图标：取差距最大的；两词都说得通时没有', () => {
+  const s = (...g) => E.snapshot([...g, none, none].slice(0, 3));
+  assert.deepEqual(A.trip('熊猫', '老虎', s(['animal', 'soft', 'stripe', n])), { no: 1, id: 'stripe', target: -1, wrong: 2 });
+  assert.equal(A.trip('熊猫', '斑马', s(['animal', 'bw', n, n])), null);
+});

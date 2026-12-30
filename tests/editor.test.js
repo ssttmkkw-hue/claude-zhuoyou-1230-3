@@ -20,21 +20,37 @@ test('放置后自动前进，点已放图标原位移除', () => {
   bad(E.remove(st, 0, 1), st, /空/);
 });
 
-test('非法放置不改变状态', () => {
+test('点图标自动归位：属性进最近动过的组，物类进还没有物类的组；放不下才报错', () => {
   let st = E.create();
-  bad(E.place(st, 'bw'), st, /物类/);
   bad(E.place(st, 'toString'), st, /没有这个图标/);
   bad(E.select(st, 3, 0), st, /没有这个格子/);
-  st = ok(E.place(st, 'animal'));
-  bad(E.place(st, 'plant'), st, /属性/);
-  st = ok(E.place(st, 'bw'));
-  bad(E.place(st, 'bw'), st, /已有/);
-  st = put(st, 1, 1, 'bw'); // 不同组可用同一属性
+  st = ok(E.place(st, 'bw')); assert.deepEqual(st.groups[0], [null, 'bw', null, null], '先点属性也行');
+  st = ok(E.place(st, 'animal')); assert.deepEqual(st.groups[0], ['animal', 'bw', null, null]);
+  bad(E.place(st, 'bw'), st, /第 1 组已有/);
+  st = ok(E.place(st, 'plant')); assert.deepEqual([st.groups[1][0], st.last], ['plant', 1]); // 第 1 组有物类了，自动开第 2 组
+  st = ok(E.place(st, 'bw')); assert.deepEqual(st.groups[1], ['plant', 'bw', null, null]); // 不同组可用同一属性
   st = put(st, 0, 2, 'soft'); st = put(st, 0, 3, 'big');
   assert.equal(st.active, null);
-  bad(E.place(st, 'red'), st, /先点/);
-  st = ok(E.select(st, 0, 0));
-  bad(E.place(st, 'food'), st, /已有图标/);
+  bad(E.place(st, 'red'), st, /第 1 组的属性放满了/);
+  st = ok(E.place(st, 'food')); assert.equal(st.groups[2][0], 'food');
+  bad(E.place(st, 'place'), st, /三组都有物类/);
+  assert.equal(E.whyNot(st, 'red'), '');
+  assert.deepEqual(E.resolve(ok(E.select(st, 1, 3)), 'red'), { g: 1, s: 3 }, '选了格子就听玩家的');
+  st = ok(E.undo(st)); assert.equal(ok(E.place(ok(E.select(st, 2, 1)), 'red')).groups[2][1], 'red');
+});
+
+test('拖动：换格、跨组、对调都算一步可撤销；种类不对或重复不动', () => {
+  const at = (g, s) => ({ g, s });
+  let st = E.create(); ['animal', 'bw', 'soft', 'plant', 'slim'].forEach(id => { st = ok(E.place(st, id)); });
+  const n = st.past.length, a = ok(E.move(st, at(1, 1), at(0, 3)));
+  assert.deepEqual(a.groups.slice(0, 2), [['animal', 'bw', 'soft', 'slim'], ['plant', null, null, null]]); assert.equal(a.past.length, n + 1);
+  assert.deepEqual(ok(E.undo(a)).groups, st.groups);
+  assert.deepEqual(ok(E.move(st, at(0, 1), at(1, 1))).groups.slice(0, 2), [['animal', 'slim', 'soft', null], ['plant', 'bw', null, null]]);
+  assert.deepEqual(ok(E.move(st, at(0, 0), at(1, 0))).groups.map(r => r[0]), ['plant', 'animal', null]);
+  assert.equal(ok(E.move(st, at(0, 1), at(0, 1))), st);
+  bad(E.move(st, at(0, 0), at(1, 2)), st, /物类格/); bad(E.move(st, at(0, 1), at(2, 0)), st, /属性格/); bad(E.move(st, at(2, 1), at(0, 1)), st, /空/); bad(E.move(st, at(0, 1), at(3, 1)), st, /空/);
+  const dup = put(st, 1, 2, 'bw'); bad(E.move(dup, at(0, 1), at(1, 3)), dup, /第 2 组已有/); bad(E.move(dup, at(1, 1), at(0, 1)), dup, /第 2 组已有/);
+  const rel = ok(E.relate(st, 1, 'need')); assert.equal(ok(E.move(rel, at(1, 0), at(2, 0))).groups[1][4], 'need', '关系留在原来的组');
 });
 
 test('总数上限为八', () => {

@@ -1,7 +1,9 @@
 // 运行：node --test tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GROUPS } = require('../js/words.js');
+const { GROUPS, BOOK } = require('../js/words.js');
+const { ICONS } = require('../js/icons.js');
+const E = require('../js/editor.js');
 const J = require('../js/judge.js');
 const A = require('../js/ai.js');
 const M = require('../js/match.js');
@@ -534,4 +536,62 @@ test('认图标的提醒：只报最近一次认错的，认对就消', () => {
   let seen = {}; assert.equal(Q.mixed(seen, 'clear'), null); assert.equal(Q.mixed({}, 'constructor'), null);
   seen = Q.note(seen, 'clear', 'white'); assert.equal(Q.mixed(seen, 'clear'), 'white');
   seen = Q.note(seen, 'clear', 'clear'); assert.equal(Q.mixed(seen, 'clear'), null);
+});
+
+/* —— 第 15 轮 —— */
+test('进阶换相像候选词：开局、存取、口令一致；旧存档、旧口令和别的难度仍是原来的六个词', () => {
+  const m = M.create({ id: 'x', mode: 'solo', seed: 41, level: 'hard' }), old = M.create({ id: 'x', mode: 'solo', seed: 41, level: 'hard', close: false });
+  assert.equal(m.close, true); assert.equal(m.games[0].target, old.games[0].target); assert.deepEqual(old.games[0].words, M.plan(41)[0].words);
+  assert.deepEqual(m.games[0].words, M.plan(41, undefined, 'all', true)[0].words);
+  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  const p = clone(M.pack(old)); delete p.close; assert.deepEqual(M.unpack(p).match, old); assert.equal(M.unpack({ ...p, close: 1 }), null); assert.equal(M.unpack({ ...p, close: true, level: 'mid' }), null);
+  const bank = GROUPS.length; assert.deepEqual([M.code(m), M.code(old)], [`close-${bank}-41`, `hard-${bank}-41`]);
+  assert.deepEqual(M.decode(M.code(m)), { level: 'hard', bank, seed: 41, deck: 'all', close: true }); assert.deepEqual(M.decode('hard-18-41-nature'), { level: 'hard', bank: 18, seed: 41, deck: 'nature' });
+  ['normal', 'mid', 'mini'].forEach(level => assert.equal(M.create({ id: 'x', mode: 'duo', seed: 1, level }).close, false)); ['free', 'pair', 'party'].forEach(mode => assert.equal(M.create({ id: 'x', mode, seed: 1, level: 'hard', players: mode === 'party' ? 3 : 0 }).close, false));
+  assert.throws(() => M.create({ id: 'x', mode: 'solo', seed: 1, level: 'mid', close: true }));
+  const pool18 = GROUPS.slice(0, 18).flatMap(g => g.words); for (let s = 0; s < 300; s++) M.plan(s, 18, 'all', true).forEach(q => q.words.forEach(w => assert.ok(pool18.includes(w), '旧题库的口令混进了新词')));
+});
+
+test('本局亮点：猜中几题、一次就中几题、误会挑差得最多的；没猜错时没有', () => {
+  const seed = [...Array(5000).keys()].find(s => M.plan(s)[0].target === '熊猫'), n = null, none = [n, n, n, n];
+  let m = M.create({ id: 'x', mode: 'duo', seed });
+  const pub = g => { m = ok(send(m, { type: 'publish', groups: g })); }, say = word => { m = ok(send(m, { type: 'guess', word })); };
+  pub([['animal', 'bw', n, n], none, none]); say('斑马'); assert.equal(M.story(m).oops.why, null);
+  pub([['animal', 'bw', 'stripe', n], none, none]); say('老虎'); pub([['animal', 'bw', n, n], ['plant', 'slim', n, n], none]); say('熊猫');
+  const s = M.story(m); assert.deepEqual([s.hits, s.first, s.oops.word, s.oops.why.id, s.oops.round], [1, 0, '老虎', 'stripe', 0]);
+  m = ok(M.next(m, 0)); pub([[BOOK[M.view(m, 'author').target].cls, n, n, n], none, none]); say(M.view(m, 'author').target); assert.deepEqual([M.story(m).hits, M.story(m).first], [2, 1]);
+});
+
+test('全模式随机整局：四种难度，猜对、猜错、超时、放弃、越权和重复动作混着来，每步都能存取，分数对得上', () => {
+  let seed = 7; const rand = k => { seed = (seed * 48271) % 2147483647; return seed % k; }, pick = l => l[rand(l.length)], ids = kind => Object.keys(ICONS).filter(i => ICONS[i].kind === kind), C = ids('class'), T = ids('attr');
+  const ends = {}; let steps = 0;
+  const mess = (cap, last) => { // 随机但合法的一版；和上一版一样就换一个
+    for (;;) {
+      const row = c => [c, ...Array(3).fill(null)], g = [row(pick(C)), row(null), row(null)]; let left = cap - 1;
+      if (rand(2) && left > 1) { g[1][0] = pick(C); left--; }
+      for (let i = 0; i < 4 && left; i++) { const r = g[g[1][0] ? rand(2) : 0], s = r.indexOf(null), t = pick(T); if (s > 0 && !r.includes(t)) { r[s] = t; left--; } }
+      if (!last || E.changed(last, g)) return g;
+    }
+  };
+  for (const mode of ['solo', 'duo', 'free', 'pair', 'party']) for (const level of Object.keys(M.LEVELS)) for (let k = 0; k < 25; k++) {
+    let m = M.create({ id: 'f', mode, level, seed: rand(1e6), take: rand(3), limit: pick(M.LIMITS), players: mode === 'party' ? pick(M.PLAYERS) : 0 }), last = null;
+    for (;;) {
+      steps++; assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+      if (last) assert.ok(M.act(m, last).error, '旧动作不能再生效');
+      if (!M.actor(m)) {
+        const res = M.results(m).pop(); ends[res.late ? 'late' : res.reason] = (ends[res.late ? 'late' : res.reason] || 0) + 1; assert.ok(res.points >= 0 && res.points <= 3);
+        if (M.over(m)) break;
+        const before = M.total(m), r = M.round(m); m = ok(M.next(m, r)); last = null; assert.ok(M.next(m, r).error, '连点不跳题'); assert.ok(M.total(m) >= before); continue;
+      }
+      const seat = M.seat(m), v = M.view(m, seat), base = { id: v.id, seq: v.seq, seat };
+      if (seat === 'guesser' && mode !== 'pair') assert.ok(!('target' in v) || v.target === undefined || v.target === null, '猜者看得到谜底');
+      assert.ok(M.act(m, { ...base, seat: seat === 'author' ? 'guesser' : 'author', type: 'giveup' }).error, '越权');
+      let a = { type: 'giveup', late: seat === 'author' && !!m.limit && !!rand(2) };
+      if (v.phase === 'judge') a = { type: 'judge', ok: !!rand(2) };
+      else if (rand(12)) a = v.phase === 'write' ? { type: 'write', word: pick(['雨衣', '月饼']), topic: require('../js/ideas.js').TOPICS[0].name } : v.phase === 'guess' ? { type: 'guess', word: mode === 'party' ? pick([...v.party, J.NOBODY]) : mode === 'free' ? pick(['雨衣', '月饼', '猫', '海', '山'].filter(w => !v.guesses.some(x => x.word === w))) : pick(v.words.filter(w => !v.guesses.some(x => x.word === w))) } : { type: 'publish', groups: mess(v.cap, v.lastGroups) };
+      last = { ...base, ...a }; m = ok(M.act(m, last));
+    }
+    assert.equal(M.total(m), M.results(m).reduce((s, x) => s + x.points, 0)); assert.equal(M.results(m).length, M.size(m)); M.story(m); M.recap(m);
+  }
+  ['hit', 'miss', 'giveup', 'late', 'pair'].forEach(x => assert.ok(ends[x] > 10, x)); console.log('随机整局 500 局', steps, '步', ends);
 });
