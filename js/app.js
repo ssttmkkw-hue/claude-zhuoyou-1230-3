@@ -316,11 +316,17 @@
   let canSave = true, away = false, rerun = false; // away：玩家主动回了首页；rerun：重玩过的题，不计最好成绩
   let lastText = null; // 本页最后读到或写下的存档
   const store = fn => { try { return fn(localStorage); } catch (e) { return undefined; } };
-  function save() {
+  /* 刷新时，旧页面离开前补记的计时可能晚于新页面启动才写入。局面没变就只是计时，不算别的标签页在玩 */
+  function onlyClock(text) {
+    const [now, old] = [text, lastText].map(t => store(() => JSON.parse(t)));
+    const core = x => JSON.stringify([x.id, x.games, x.draft]);
+    return !!(now && old && now.leaving && core(now) === core(old));
+  }
+  function save(leaving) {
     if (!match || !canSave) return;
     const now = store(s => s.getItem(KEY));
-    if (now && now !== lastText) return show('stale'); // 别的标签页走得更新，不覆盖它
-    const text = JSON.stringify(Object.assign(M.pack(match, st.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, tab: TAB }));
+    if (now && now !== lastText && !onlyClock(now)) return show('stale'); // 别的标签页走得更新，不覆盖它
+    const text = JSON.stringify(Object.assign(M.pack(match, st.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
     if (store(s => { s.setItem(KEY, text); return true; })) { lastText = text; return; }
     canSave = false;
     store(s => s.removeItem(KEY)); // 旧进度已过时，不留着误导
@@ -344,6 +350,7 @@
   /* 别的标签页存了新进度：首页直接换成新的，其余画面停下，由玩家决定在哪边继续 */
   window.addEventListener('storage', e => {
     if (e.key !== KEY || !e.newValue || !canSave || screen === 'stale') return;
+    if (screen !== 'home' && onlyClock(e.newValue)) { lastText = e.newValue; return; }
     if (sheet.open) sheet.close();
     if (screen !== 'home') return show('stale');
     restore();
@@ -653,7 +660,7 @@
     show('cover');
   }
   /* 限时出题随之暂停，剩余时间记进存档，刷新不会重新计时 */
-  const leave = () => { const ran = clock && clock.since !== null; cover(); pauseClock(); if (ran && screen !== 'stale') save(); }; // 没在计时的标签页不写存档，免得打断别的标签页
+  const leave = () => { const ran = clock && clock.since !== null; cover(); pauseClock(); if (ran && screen !== 'stale') save(true); }; // 没在计时的标签页不写存档，免得打断别的标签页
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else if (match) runClock(); });
   window.addEventListener('pagehide', leave);
   window.addEventListener('pageshow', () => { if (match) runClock(); });

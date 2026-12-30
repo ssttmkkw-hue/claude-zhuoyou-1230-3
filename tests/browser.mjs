@@ -650,6 +650,10 @@ try {
     await open(); const b = await seconds(); assert.ok(b <= a && b >= a - 3, `刷新后 ${b}`); assert.equal(await grid(), 'animal,,,|,,,|,,,');
     await ev(`Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))`); await skipTime(60000); assert.equal(await screen(), 'edit', '后台不走时');
     await ev(`delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))`); await sleep(260); assert.ok(await seconds() >= b - 3, '回来接着走');
+    // 旧页面离开前的存档晚到：只差计时就接着玩；局面变了或没有离开标记，才算别的标签页在玩
+    const late = edit => ev(`(()=>{const k='tubiao-fanyishe:match',d=JSON.parse(localStorage.getItem(k));delete d.leaving;d.tab='old';(${edit})(d);const t=JSON.stringify(d);localStorage.setItem(k,t);dispatchEvent(new StorageEvent('storage',{key:k,newValue:t}))})()`);
+    await late('d=>{d.leaving=true;d.clock.left-=5}'); assert.equal(await screen(), 'edit'); await tap('#undo'); assert.equal(await screen(), 'edit'); await tap('#redo'); assert.equal(await grid(), 'animal,,,|,,,|,,,');
+    for (const edit of ['d=>{d.leaving=true;d.draft[0][1]="bw"}', 'd=>{}']) { await late(edit); assert.equal(await screen(), 'stale'); await go('#takeover'); await settle(); assert.equal(await screen(), 'edit'); }
     await go('#menu'); await tap('#sheet-actions button:last-child'); await settle(); await skipTime(60000); assert.equal(await screen(), 'home'); await tap('#resume'); assert.ok(await seconds() >= b - 8);
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     try { await load(SEED, null); await tap('#party'); await go('#sheet-actions button:nth-child(2)'); await go('#take'); await type('#pen', '雨衣'); await go('#written'); await lay('tool'); await publish(); await go('#take'); await settle(); await audit('宽屏抢答'); await shot('1280-party-guess'); assert.ok(await ev(`document.getElementById('confirm').getBoundingClientRect().left>=document.getElementById('clues').getBoundingClientRect().right`), '确认按钮应在右栏'); }
