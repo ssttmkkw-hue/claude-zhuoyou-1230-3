@@ -10,15 +10,25 @@
 </head>
 <body>
 <main id="app">
-  <header>
+  <header id="bar" hidden>
     <h1>图标翻译社<small id="status"></small></h1>
     <button id="help" type="button">玩法</button>
-    <button id="next" type="button">换题</button>
+    <button id="menu" type="button">菜单</button>
   </header>
+
+  <section id="home" class="v-home" aria-label="开局">
+    <h2 id="home-title" tabindex="-1">图标翻译社</h2>
+    <p>用图标说出一个词，让搭档猜中。六题合作，满分 18，拿到 12 分过关。</p>
+    <p id="warn" hidden>这个浏览器不能保存进度，刷新后本局无法续玩，但可以照常玩。</p>
+    <button id="resume" type="button" class="primary" hidden></button>
+    <button id="solo" type="button"><strong>一人玩</strong><small>和 AI 搭档，轮流出题和猜</small></button>
+    <button id="duo" type="button"><strong>两人玩</strong><small>共用一台手机，换人时遮住谜底</small></button>
+    <button id="home-help" type="button">玩法</button>
+  </section>
 
   <section class="brief v-edit" aria-label="本题">
     <div class="target">
-      <span>谜底</span><strong id="target"></strong>
+      <span id="left"></span><strong id="target"></strong>
       <button id="veil" type="button" aria-pressed="false">遮住</button>
     </div>
     <ul id="words" aria-label="六个候选词"></ul>
@@ -55,8 +65,16 @@
 
   <section id="done" class="v-done" aria-label="本题结算" hidden>
     <h2 id="done-title" tabindex="-1"></h2>
-    <div id="ledger"></div>
-    <button id="go" type="button" class="primary">下一题</button>
+    <div id="ledger" class="ledger"></div>
+    <button id="go" type="button" class="primary"></button>
+  </section>
+
+  <section id="final" class="v-final" aria-label="总成绩" hidden>
+    <h2 id="final-title" tabindex="-1"></h2>
+    <p id="final-text"></p>
+    <div id="board"></div>
+    <button id="fresh" type="button" class="primary">换六题再来</button>
+    <div class="pair"><button id="again" type="button">重玩这六题</button><button id="home-go" type="button">回首页</button></div>
   </section>
 </main>
 
@@ -76,6 +94,7 @@
 <script src="js/editor.js"></script>
 <script src="js/judge.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/match.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

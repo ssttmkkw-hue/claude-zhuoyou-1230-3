@@ -1,7 +1,7 @@
 // 运行：node --test tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GROUPS, BOOK, SAMPLES } = require('../js/words.js');
+const { GROUPS, BOOK } = require('../js/words.js');
 const { ICONS } = require('../js/icons.js');
 const E = require('../js/editor.js');
 const J = require('../js/judge.js');
@@ -83,7 +83,9 @@ test('题库资料：六词一组、图标存在、分支不超过两组、常�
       w.attrs.forEach(a => assert.ok(g.items.some(x => x !== w && [...x.attrs, ...x.also].includes(a)), `${w.name} 的 ${a} 没有同组词共有`));
     });
   });
-  assert.equal(new Set(SAMPLES.map(String)).size, 12);
+  assert.ok(GROUPS.length >= 8 && Object.keys(ICONS).length >= 48, '内容数量');
+  const used = new Set(Object.values(BOOK).flatMap(w => [w.cls, ...w.attrs, ...w.also, ...w.links.flatMap(l => [l.cls, ...l.attrs, ...l.also])]));
+  assert.deepEqual(Object.keys(ICONS).filter(id => !used.has(id)), [], '每个图标都要有词用到，否则对 AI 必然扣分');
 });
 
 /* 相邻两版只多一个属性或一整组 */

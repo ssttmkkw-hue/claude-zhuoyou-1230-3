@@ -1,0 +1,119 @@
+// 运行：node --test tests/*.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { GROUPS } = require('../js/words.js');
+const J = require('../js/judge.js');
+const A = require('../js/ai.js');
+const M = require('../js/match.js');
+
+const clone = x => JSON.parse(JSON.stringify(x));
+const ok = r => { assert.equal(r.error, undefined); return r.state; };
+const seatOf = m => (M.view(m, 'guesser').phase === 'edit' ? 'author' : 'guesser');
+const send = (m, a) => { const v = M.view(m, 'guesser'); return M.act(m, { id: v.id, seq: v.seq, seat: seatOf(m), ...a }); };
+/* 用现成策略代替真人走一步 */
+const step = m => ok(send(m, seatOf(m) === 'author' ? { type: 'publish', groups: A.author(M.view(m, 'author')).groups } : { type: 'guess', word: A.guess(M.view(m, 'guesser')).word }));
+const finish = m => { while (M.actor(m)) m = step(m); return m; };
+const giveUp = m => ok(send(m, { type: 'giveup' }));
+
+test('选题：同种子相同，六题来自不同题组，各题组和词都会出现', () => {
+  const seen = new Set();
+  for (let s = 0; s < 3000; s++) {
+    const p = M.plan(s);
+    assert.deepEqual(M.plan(s), p);
+    assert.equal(new Set(p.map(q => q.words)).size, 6);
+    p.forEach(q => { assert.ok(q.words.includes(q.target)); seen.add(q.target); });
+  }
+  assert.equal(seen.size, GROUPS.length * 6);
+});
+
+test('六题恰好轮换三次出题；单人局由 AI 接乙的席位', () => {
+  for (const [mode, other] of [['solo', 'ai'], ['duo', 'b']]) {
+    let m = M.create({ id: 'x', mode, seed: 5 }); const authors = [];
+    for (let i = 0; i < 6; i++) {
+      const r = M.roles(m); authors.push(r.author);
+      assert.deepEqual([r.author, r.guesser].sort(), ['a', other].sort());
+      assert.equal(M.actor(m), mode === 'solo' ? 'a' : r.author, 'AI 的步骤会自动走完');
+      m = finish(m);
+      if (i < 5) m = ok(M.next(m, i));
+    }
+    assert.deepEqual(authors, ['a', other, 'a', other, 'a', other]);
+    assert.equal(M.over(m), true);
+    assert.match(M.next(m, 5).error, /不能/);
+  }
+});
+
+test('换题：未结算、连点和过期题号都无效', () => {
+  let m = M.create({ id: 'x', mode: 'duo', seed: 1 });
+  assert.equal(M.next(m, 0).state, m);
+  const two = ok(M.next(giveUp(m), 0));
+  assert.equal(M.round(two), 1);
+  assert.equal(M.next(giveUp(two), 0).error, '现在不能进入下一题');
+});
+
+test('上一题的动作不能用到下一题', () => {
+  const m = M.create({ id: 'x', mode: 'duo', seed: 1 }), v = M.view(m, 'author');
+  const two = ok(M.next(giveUp(m), 0));
+  assert.match(M.act(two, { id: v.id, seq: v.seq, seat: 'author', type: 'giveup' }).error, /处理过/);
+});
+
+test('总分等于各题之和：满分 18，全放弃为 0', () => {
+  let best = M.create({ id: 'x', mode: 'duo', seed: 9 }), zero = best;
+  for (let i = 0; i < 6; i++) {
+    best = ok(send(best, { type: 'publish', groups: A.author(M.view(best, 'author')).groups }));
+    best = ok(send(best, { type: 'guess', word: M.view(best, 'author').target }));
+    zero = giveUp(zero);
+    if (i < 5) { best = ok(M.next(best, i)); zero = ok(M.next(zero, i)); }
+  }
+  assert.deepEqual([M.total(best), M.total(zero), M.MAX, M.PASS], [18, 0, 18, 12]);
+});
+
+test('每一步存取后局面完全相同，续玩结果也相同', () => {
+  for (const mode of ['solo', 'duo']) {
+    for (let seed = 0; seed < 20; seed++) {
+      let m = M.create({ id: 'x', mode, seed });
+      for (;;) {
+        const back = M.unpack(clone(M.pack(m, null)));
+        assert.deepEqual(back.match, m);
+        assert.equal(M.total(back.match), M.total(m));
+        if (M.over(m)) break;
+        m = M.actor(m) ? step(back.match) : ok(M.next(back.match, M.round(m)));
+      }
+    }
+  }
+});
+
+test('放弃的题也能恢复', () => {
+  let m = giveUp(M.create({ id: 'x', mode: 'duo', seed: 3 }));
+  m = giveUp(step(ok(M.next(m, 0)))); // 第二题发布后由猜者放弃
+  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+});
+
+test('损坏、改动或不合法的存档一律作废，不抛错', () => {
+  const m = step(M.create({ id: 'x', mode: 'duo', seed: 3 })), good = clone(M.pack(m));
+  assert.ok(M.unpack(good));
+  const edits = [
+    d => { d.v = 99; }, d => { d.mode = 'x'; }, d => { d.seed = -1; }, d => { d.games = []; }, d => { delete d.games; },
+    d => { d.games[0].target = '不存在'; }, d => { d.games[0].versions = [[['bw', null, null, null]]]; },
+    d => { d.games[0].guesses = ['不存在']; }, d => { d.games[0].versions = []; d.games[0].guesses = [M.plan(3)[0].target]; },
+    d => { d.games.push(clone(d.games[0])); }, d => { d.games[0].gaveUp = 'author'; }
+  ];
+  edits.forEach((f, i) => { const d = clone(good); f(d); assert.equal(M.unpack(d), null, '第 ' + i + ' 种'); });
+  [null, 1, 'x', [], {}].forEach(x => assert.equal(M.unpack(x), null));
+});
+
+test('草稿随存档恢复；不合法的草稿丢弃但保留对局', () => {
+  const m = M.create({ id: 'x', mode: 'solo', seed: 3 }), n = null, none = [n, n, n, n];
+  const back = d => M.unpack(clone(M.pack(m, d))).draft;
+  const half = [['animal', n, 'bw', n], [n, 'slim', n, n], none];
+  assert.deepEqual(back(half), half);
+  [[['bw', n, n, n], none, none], [['animal', 'bw', 'bw', n], none, none], [['animal', 'toString', n, n], none, none], [none], 'x'].forEach(d => assert.equal(back(d), null));
+});
+
+test('单人局：猜题者看不到谜底，AI 猜题不受谜底影响', () => {
+  const m = ok(M.next(giveUp(M.create({ id: 'x', mode: 'solo', seed: 4 })), 0));
+  assert.equal('target' in M.view(m, 'guesser'), false);
+  // 同一题只换谜底，AI 首猜不变
+  const words = GROUPS[3].words, groups = [['vehicle', 'fast', null, null], [null, null, null, null], [null, null, null, null]];
+  const first = new Set(words.map(t => A.guess(J.view(J.act(J.create('g', words, t, 77), { id: 'g', seq: 0, seat: 'author', type: 'publish', groups }).state, 'guesser')).word));
+  assert.equal(first.size, 1);
+});
