@@ -161,6 +161,18 @@
   ].filter(Boolean);
 
   const base = (w, attr) => [row(w.cls, [attr]), row(null, []), row(null, [])];
+  // —— 换着说：同样合格的走法不止一种时，按公开种子挑一种；原题重玩时 take 递增，依次轮换 ——
+  const FLOOR = 3; // 唯一领先时，分差到这个数就算一样清楚
+  const turn = (list, v, take) => list[(draw(v.seed, 600 + v.snapshots.length, list.length) + take) % list.length];
+  /* 和标准走法 usual 一样窄、也走得到第三版唯一领先的全部走法。重玩时已经知道谜底，首版可以多并列一个 */
+  function peers(w, usual, last, made, rest, take) {
+    const most = rivals(w.name, usual, rest) + (take && !made ? 1 : 0), least = Math.min(gap(w.name, usual, rest), FLOOR);
+    return (made ? options(w, last) : w.attrs.map(a => base(w, a))).filter(g => {
+      const n = rivals(w.name, g, rest);
+      return n <= most && (n || gap(w.name, g, rest) >= least) && greedy(w, g, made + 1, rest);
+    });
+  }
+
   /* 第一版：选同分或更高的候选最少的属性 */
   function opening(w, rest) {
     const rivals = g => { const s = E.snapshot(g), t = score(w.name, s).total; return rest.filter(x => score(x, s).total >= t).length; };
@@ -196,24 +208,27 @@
   const reach = (w, groups, made, rest) => (made >= VERSIONS ? gap(w.name, groups, rest) > 0
     : options(w, groups).some(g => reach(w, g, made + 1, rest)));
   /* 前两版选并列候选最多的走法，首版至多三个，免得等于没说；第二版须比不改时更窄 */
-  function veiled(w, last, made, rest) {
+  function veiled(w, v, made, rest, take) {
+    const last = v.lastGroups;
     if (made === VERSIONS - 1) return null;
     const before = made ? rivals(w.name, last, rest) : 4;
     const list = (made ? options(w, last) : w.attrs.map(a => base(w, a)))
       .filter(g => reach(w, g, made + 1, rest))
       .map(groups => ({ groups, n: rivals(w.name, groups, rest) })).filter(x => x.n > 0 && x.n < before);
-    return list.length ? list.reduce((a, b) => (b.n > a.n ? b : a)).groups : null;
+    const most = Math.max(...list.map(x => x.n));
+    return list.length ? turn(list.filter(x => x.n >= most - (take && !made ? 1 : 0)), v, take).groups : null;
   }
 
   // —— 极简：每版都只有三个图标，放不下就换，不再逐版累加 ——
   const subsets = list => list.reduce((out, x) => out.concat(out.map(s => [...s, x])), [[]]);
-  function terse(w, v, cap, rest) {
+  function terse(w, v, cap, rest, take) {
     const none = row(null, []), used = v.snapshots.map(s => JSON.stringify(s));
     const best = attrs => {
       const all = subsets(attrs).filter(s => s.length < cap && s.length < E.SLOTS).flatMap(s => [[row(w.cls, s), none, none],
         ...w.links.flatMap(l => subsets(l.attrs).filter(t => s.length + t.length + 2 <= cap).map(t => [row(w.cls, s), row(l.cls, t), none]))])
         .filter(g => !used.includes(JSON.stringify(E.snapshot(g))) && (!v.lastGroups || E.changed(v.lastGroups, g)));
-      return all.reduce((a, b) => (gap(w.name, b, rest) > gap(w.name, a, rest) ? b : a));
+      const gaps = all.map(g => gap(w.name, g, rest)), least = Math.max(...gaps);
+      return turn(all.filter((_, i) => gaps[i] >= Math.min(least, FLOOR)), v, take);
     };
     const usual = best(w.attrs);
     return gap(w.name, usual, rest) > 0 ? usual : best([...w.attrs, ...w.also]); // 常用属性说不清时，才用只在猜词时承认的
@@ -234,13 +249,13 @@
 
   /* 各难度里哪几版要留悬念，下标从 0 起；没列出的版本按标准策略走 */
   const SHY = { mid: [0], hard: [0, 1] };
-  function author(v, level) {
+  function author(v, level, take = 0) {
     const w = BOOK[v.target], made = v.snapshots.length, rest = remaining(v);
-    if (level === 'mini' && made) return { groups: terse(w, v, v.cap, rest), source: 'terse' };
-    const shy = (SHY[level] || []).includes(made) && veiled(w, v.lastGroups, made, rest);
+    if (level === 'mini' && made) return { groups: terse(w, v, v.cap, rest, take), source: 'terse' };
+    const shy = (SHY[level] || []).includes(made) && veiled(w, v, made, rest, take);
     if (shy) return { groups: relate(w, v, shy, rest, true), source: 'veiled' };
     const plan = greedy(w, v.lastGroups, made, rest);
-    if (plan) return { groups: relate(w, v, plan[0], rest), source: 'greedy' };
+    if (plan) return { groups: relate(w, v, turn(peers(w, plan[0], v.lastGroups, made, rest, take), v, take), rest), source: 'greedy' };
     const kept = v.lastGroups || [], safe = reviewed(v.target).map(g => g && g.map((r, i) => (r[0] && kept[i] && kept[i][E.SLOTS] ? [...r, kept[i][E.SLOTS]] : r))); // 写过的关系照留
     if (!made || !E.changed(safe[made - 1], v.lastGroups)) return { groups: safe[made], source: 'reviewed' };
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };

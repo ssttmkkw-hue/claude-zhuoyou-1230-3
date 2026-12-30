@@ -516,3 +516,22 @@ test('认图标：十题不重复，四个选项含答案且同属一种，不�
   const all = {}; for (let i = 0, n = {}; i < 8; i++) { Q.create(n, random).list.forEach(x => { n = Q.note(n, x.id, x.id); all[x.id] = 1; }); } assert.equal(Object.keys(all).length, Q.TOTAL, '八轮就能见全');
   assert.deepEqual(Q.tidy(clone(log)), log); assert.deepEqual(Q.tidy({ 无: [1, 1, null], bw: [1, 2, null], red: 'x', big: [2, 1, 'toString'], toString: [1, 1, null] }), { big: [2, 1, null] }); [null, 1, 'x', []].forEach(x => assert.deepEqual(Q.tidy(x), {}));
 });
+
+test('重玩次数：进存档、只影响 AI 出题；旧存档按第一次算，坏的作废，口令不带', () => {
+  const first = take => M.create({ id: 'x', mode: 'solo', seed: 5, take });
+  const next = m => { const v = M.view(m, 'author'), r = M.act(m, { id: v.id, seq: v.seq, seat: 'author', type: 'giveup' }); assert.ok(!r.error, r.error); return M.next(r.state, 0).state; };
+  const a = next(first(0)), b = next(first(1));
+  assert.deepEqual(a.games.map(g => [g.target, g.words]), b.games.map(g => [g.target, g.words]));
+  assert.equal(M.code(a), M.code(b));
+  const p = JSON.parse(JSON.stringify(M.pack(b))); assert.deepEqual(M.unpack(p).match, b);
+  delete p.take; assert.equal(M.unpack(p).match.take, 0, '旧存档');
+  [-1, 1.5, '1', 1000].forEach(take => assert.equal(M.unpack({ ...p, take }), null));
+  assert.throws(() => first(-1));
+});
+
+test('认图标的提醒：只报最近一次认错的，认对就消', () => {
+  const Q = require('../js/quiz.js');
+  let seen = {}; assert.equal(Q.mixed(seen, 'clear'), null); assert.equal(Q.mixed({}, 'constructor'), null);
+  seen = Q.note(seen, 'clear', 'white'); assert.equal(Q.mixed(seen, 'clear'), 'white');
+  seen = Q.note(seen, 'clear', 'clear'); assert.equal(Q.mixed(seen, 'clear'), null);
+});

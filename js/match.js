@@ -1,9 +1,10 @@
 /* 一局六题：选题、轮换、累计、存取，纯状态函数。
-   整局 = { id, mode, level, seed, bank, deck, deal, taught, limit, players, names, games }，games 是逐题的裁判局面，最后一个是当前题。
+   整局 = { id, mode, level, seed, take, bank, deck, deal, taught, limit, players, names, games }，games 是逐题的裁判局面，最后一个是当前题。
    bank 是开局时的题组数，taught 是开局时玩家教过 AI 的联想，两者整局不变。
    limit 是每版线索的出题限时（秒），0 为不限，计时由界面做。players 是聚会模式的人数，其余模式为 0。
    deck 是题包，all 为不限，只有一人局和两人局能选。names 是聚会模式各座位的名字，其余模式为空。
    deal 是默契挑战用的词表版本（每种范围取前几个词），其余模式为 0。
+   take 是原题重玩的次数，AI 出题据此换一条线索路径；第一次玩为 0，所以同一条口令人人遇到同样的线索。
    选题由种子、题组数和题包决定，三者相同即同一套题。单人局里机器只拿 J.view 副本。 */
 (function (root) {
   'use strict';
@@ -74,10 +75,11 @@
   };
   const OLD_DEAL = 12; // 第 12 轮及以前的存档没记词表版本
   const legalDeal = (mode, n) => (mode === 'pair' ? I.DEALS.includes(n) : n === 0);
-  function create({ id, mode, seed, level = 'normal', bank = GROUPS.length, deck = 'all', deal = mode === 'pair' ? I.DEAL : 0, taught = {}, limit = 0, players = 0, names = [] }) {
-    if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players) || !isDeck(deck, mode, bank) || !legalDeal(mode, deal)) throw new Error('没有这种模式');
+  const isTake = n => Number.isInteger(n) && n >= 0 && n < 1000;
+  function create({ id, mode, seed, take = 0, level = 'normal', bank = GROUPS.length, deck = 'all', deal = mode === 'pair' ? I.DEAL : 0, taught = {}, limit = 0, players = 0, names = [] }) {
+    if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players) || !isDeck(deck, mode, bank) || !legalDeal(mode, deal) || !isTake(take)) throw new Error('没有这种模式');
     if (mode === 'pair') level = 'normal';
-    const m = { id, mode, level, seed: seed >>> 0, bank, deck, deal, taught: A.tidy(taught), limit, players, names: callNames(names, players) };
+    const m = { id, mode, level, seed: seed >>> 0, take, bank, deck, deal, taught: A.tidy(taught), limit, players, names: callNames(names, players) };
     return drive({ ...m, games: [open(m, 0)] });
   }
 
@@ -105,7 +107,7 @@
   function drive(m) {
     while (actor(m) === 'ai') {
       const g = current(m), seat = SEAT[g.phase], v = J.view(g, seat);
-      const move = seat === 'author' ? { type: 'publish', groups: A.author(v, m.level).groups } : { type: 'guess', word: A.guess(v, m.taught).word };
+      const move = seat === 'author' ? { type: 'publish', groups: A.author(v, m.level, m.take).groups } : { type: 'guess', word: A.guess(v, m.taught).word };
       const r = J.act(g, Object.assign({ id: g.id, seq: g.seq, seat }, move));
       if (r.error) throw new Error(r.error);
       m = Object.assign({}, m, { games: [...m.games.slice(0, -1), r.state] });
@@ -177,7 +179,7 @@
 
   // —— 存取：只存真实发生的动作，读取时由裁判重放，对不上就作废 ——
   const pack = (m, draft) => ({
-    v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, bank: m.bank, deck: m.deck, deal: m.deal, taught: m.taught, limit: m.limit, players: m.players, names: m.names, draft: draft || null,
+    v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, take: m.take, bank: m.bank, deck: m.deck, deal: m.deal, taught: m.taught, limit: m.limit, players: m.players, names: m.names, draft: draft || null,
     games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp, ...(g.late ? { late: true } : {}), ...(g.free ? { topic: g.topic, verdicts: g.guesses.map(x => x.ok) } : {}) }))
   });
 
@@ -208,12 +210,12 @@
   /* 返回 { match, draft }；内容损坏或与现有题库不符时返回 null */
   function unpack(data) {
     try {
-      const { v, id, mode, seed, games, draft, level = 'normal', bank = OLD_BANK, deck = 'all', deal = mode === 'pair' ? OLD_DEAL : 0, limit = 0, players = 0 } = data; // 没有难度的旧存档按标准读
+      const { v, id, mode, seed, games, draft, take = 0, level = 'normal', bank = OLD_BANK, deck = 'all', deal = mode === 'pair' ? OLD_DEAL : 0, limit = 0, players = 0 } = data; // 没有难度的旧存档按标准读
       if (v !== VERSION || typeof id !== 'string' || !MODES.includes(mode) || !isLevel(level) || seed !== seed >>> 0) return null;
-      if (!LIMITS.includes(limit) || !legalPlayers(mode, players)) return null;
+      if (!LIMITS.includes(limit) || !legalPlayers(mode, players) || !isTake(take)) return null;
       if (mode === 'pair' && level !== 'normal') return null;
       if (!Number.isInteger(bank) || bank < SIZE || bank > GROUPS.length || !isDeck(deck, mode, bank) || !legalDeal(mode, deal)) return null;
-      const m = { id, mode, level, seed, bank, deck, deal, taught: A.tidy(data.taught), limit, players, names: callNames(Array.isArray(data.names) ? data.names : [], players) };
+      const m = { id, mode, level, seed, take, bank, deck, deal, taught: A.tidy(data.taught), limit, players, names: callNames(Array.isArray(data.names) ? data.names : [], players) };
       if (!games.length || games.length > size(m)) return null;
       const list = games.map((g, r) => replay(m, r, g));
       if (list.slice(0, -1).some(g => g.phase !== 'done')) return null;

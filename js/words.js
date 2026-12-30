@@ -482,22 +482,25 @@
     blue: '飞机 轮船 潜水艇 高铁 医生 雨伞 雪山 水母 蝴蝶 海龟 寂寞 闪电 渔夫 宇航员 企鹅 台风 风扇 雨靴 快递员 洗衣机 草原 冰箱', pink: '蝴蝶 汤圆 围巾 手套 高跟鞋 生日 水母 雨伞 海星 沙发 吹风机 章鱼',
     clear: '墨镜 金鱼 台灯 洗衣机 电视机', colorful: '沙滩 灯笼 水母 折扇 自行车 汤圆 高跟鞋 玫瑰 蜡烛 大鼓 端午节 沙发 瀑布 草原', twinkle: '宇航员 魔术师 沙滩 春节 生日 警察 消防员 游乐园 海星 电视机 大雪 瀑布',
     round: '面条 剪刀 玫瑰 圣诞节 春节 火山 山洞 吹风机 蜜蜂 围巾 大雪', sharp: '企鹅 飞机 渔夫 医生 风筝 火山 圣诞节 端午节 镜子', big: '消防员 闪电 春节 灯笼 山洞 章鱼 花瓶', small: '花瓶 灯笼 折扇 章鱼 水母 海龟 雨靴 镜子', flat: '面条 画家 冰箱 电影院 手套 风扇',
-    hollow: '荷花 高铁 高跟鞋 火山 电影院 台灯', pair: '企鹅 玫瑰 象棋 暗恋 大鼓 沙发 海豚', many: '西瓜 金鱼 海豚 蝴蝶 冰箱 吉他 洗衣机 电视机 消防员 厨师 风筝 仙人掌 鲨鱼', slow: '小提琴 笛子 毛笔 蒲公英 荷花 风筝 折扇 沙滩 小岛 洗衣机',
+    hollow: '荷花 高铁 高跟鞋 火山 电影院 台灯', pair: '企鹅 玫瑰 暗恋 大鼓 沙发 海豚', many: '西瓜 金鱼 海豚 蝴蝶 冰箱 吉他 洗衣机 电视机 消防员 厨师 风筝 仙人掌 鲨鱼', slow: '小提琴 笛子 毛笔 蒲公英 荷花 风筝 折扇 沙滩 小岛 洗衣机',
     fast: '企鹅 金鱼 吉他 钢琴 彩虹 火山 医生', tail: '斑马 蒲公英', spin: '向日葵 蜗牛 雨伞 海豚 宇航员 飞机 灯笼 月亮', curve: '雨伞 鲸鱼 蒲公英',
-    cold: '雨伞 雨靴 围巾 手套 潜水艇 水母 鲸鱼 蜗牛', hot: '荷花 萤火虫 香蕉 草帽 墨镜 玫瑰 大鼓 斑马 长颈鹿 蜜蜂 电视机 台风', water: '吹风机 闪电 大雪 雪山 花瓶 毛笔 游乐园 画家', fly: '台风 流星 圣诞节 山洞',
+    cold: '雨伞 雨靴 围巾 手套 潜水艇 水母 鲸鱼 蜗牛', hot: '荷花 萤火虫 香蕉 草帽 墨镜 玫瑰 大鼓 斑马 长颈鹿 蜜蜂 电视机 台风', water: '吹风机 闪电 大雪 雪山 花瓶 游乐园 画家', fly: '台风 流星 圣诞节 山洞',
     soft: '月亮 向日葵 小提琴 吉他 想家 暗恋 海豚 彩虹', hard: '图书馆 医院 雨伞 折扇 宇航员 火山 小岛', glow: '沙滩 消防员 万圣节 沙漠 警察 台风', dark: '蜡烛 台灯 水母 章鱼 灯笼 春节 圣诞节 鲸鱼 暗恋 电视机 警察', electric: '灯笼 电影院 警察 游乐园 水母 快递员',
     up: '熊猫 蜗牛 萤火虫 蝴蝶 蜜蜂 闹钟 长颈鹿', loud: '圣诞节 草原 剪刀', quiet: '仙人掌 玫瑰 松树 向日葵 章鱼 雨伞 墨镜 灯笼 风筝 老师', danger: '热气球 轮船 自行车 吹风机 鲸鱼 大雪 渔夫 魔术师 台灯', old: '面条 汤圆 自行车 雨伞 镜子 鲨鱼 瀑布 厨师',
     joy: '沙滩 冰淇淋 热气球 中秋节 端午节 大鼓 吉他 铃铛 蝴蝶 西瓜 老师', sad: '小提琴 笛子 蜡烛 月亮 歌手 玫瑰 镜子', wish: '蜡烛 月亮 灯笼 蒲公英 热气球 医院 医生 海星 飞机', fall: '闪电 飞机 热气球 花瓶 风筝 台风 山洞', vanish: '玫瑰 万圣节 水母 小岛 暗恋 台风 月亮',
     watch: '墨镜 熊猫 老虎 企鹅 春节 端午节 灯笼 闹钟 玫瑰 小岛 象棋 宇航员 风筝 医生 图书馆 游乐园', read: '春节 灯笼 紧张 钢琴 暗恋 快递员 闹钟', music: '春节 游乐园 闹钟 鲸鱼 老师', smell: '蜡烛 毛笔 西瓜 冰淇淋 汤圆 螃蟹 花瓶 渔夫 鲨鱼 春节 想家', tasty: '章鱼 冰箱 万圣节 圣诞节 蜜蜂 渔夫 荷花 向日葵 想家 农民',
-    store: '高铁 渔夫 圣诞节 山洞 潜水艇', surface: '企鹅 水母 雨靴 瀑布', under: '鲨鱼 海龟 金鱼 螃蟹 火山', indoor: '象棋 毛笔 蜡烛 厨师 歌手 魔术师 小提琴 生日 春节 圣诞节 紧张 剪刀 想家',
+    store: '高铁 渔夫 圣诞节 山洞 潜水艇', surface: '企鹅 水母 雨靴 瀑布', under: '鲨鱼 海龟 金鱼 螃蟹 火山', indoor: '象棋 毛笔 蜡烛 厨师 歌手 魔术师 小提琴 生日 春节 圣诞节 紧张 剪刀',
     love: '向日葵 钢琴 小提琴 歌手 彩虹 流星 沙滩 花瓶 荷花 小岛 电影院 雨伞 镜子', secret: '月亮 水母 宇航员 生日 流星 蜗牛 海龟 螃蟹 玫瑰 鲸鱼 蜡烛', party: '吉他 歌手 魔术师 热气球 沙滩 玫瑰 西瓜 冰淇淋'
   };
   /* 第 14 轮起，新词的不典型属性按词列出，并入 FAR */
   Object.entries({
-    孔雀: 'loud party twinkle', 鹦鹉: 'blue watch up music', 猫头鹰: 'white old read', 公鸡: 'many watch danger hot', 鸽子: 'loud party store', 天鹅: 'round cold tail sad old',
+    孔雀: 'loud party twinkle', 鹦鹉: 'blue watch up music', 猫头鹰: 'white old read', 公鸡: 'many watch hot', 鸽子: 'loud party store', 天鹅: 'round cold tail sad old',
     积木: 'yellow read party', 气球: 'curve store many', 陀螺: 'watch danger curve', 魔方: 'joy secret flat watch', 布娃娃: 'sad watch', 遥控车: 'watch slow danger',
-    孙悟空: 'sharp glow secret small party', 嫦娥: 'big watch slim', 哪吒: 'round pink wish sad electric', 灰姑娘: 'glow vanish', 小红帽: 'sad secret tasty old', 美人鱼: 'fall soft small'
+    孙悟空: 'sharp glow secret small party', 嫦娥: 'big watch slim', 哪吒: 'round wish sad electric', 灰姑娘: 'glow vanish', 小红帽: 'sad secret tasty old', 美人鱼: 'fall soft small'
   }).forEach(([w, ids]) => L(ids).forEach(id => { FAR[id] = FAR[id] ? `${FAR[id]} ${w}` : w; }));
+  /* 第 15 轮：同组里原先只靠一个属性分得开的词，各补一个区分点，格式同 MORE。
+     香蕉皮会滑倒，礼服配白手套，毛笔蘸墨，象棋两人对下，想家想的是屋里，后悔像被刺了一下，公鸡好斗，春节烟花升空，哪吒是莲花化身 */
+  const EDGE = { 香蕉: 'fall', 手套: 'white', 毛笔: 'water', 象棋: 'pair', 想家: 'indoor', 后悔: 'sharp', 公鸡: 'danger', 春节: 'up', 哪吒: 'pink' };
   /* 第 11 轮：谜底和两组主要相关事物的关系，按 links 的顺序写，几种都说得通时用 / 隔开，- 是没有合适的。
      第一种供机器出题时写上，全部供机器猜词时承认 */
   const REL = Object.fromEntries(`熊猫 need at;斑马 at -;企鹅 at need;长颈鹿 need at;老虎 at need;蜗牛 at need/at;西瓜 from at/use;香蕉 from use;辣椒 from use/at;冰淇淋 from at/use;面条 from need;汤圆 like/at from/inside
@@ -518,7 +521,7 @@
   const mix = (list, extra, but = []) => { extra.forEach(a => { if (!list.includes(a) && !but.includes(a)) list.push(a); }); };
   GROUPS.forEach(g => g.items.forEach(w => {
     w.weak = [];
-    [MORE, MORE_NEW, MORE_LINK].forEach(book => {
+    [MORE, MORE_NEW, MORE_LINK, EDGE].forEach(book => {
       const [own, ...rest] = (book[w.name] || '').split('|');
       mix(w.also, L(own), w.attrs);
       rest.forEach(part => {

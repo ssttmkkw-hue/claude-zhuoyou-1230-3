@@ -49,7 +49,10 @@
   /* 最近一次认对了的有几个 */
   const known = seen => Object.values(tidy(seen)).filter(x => x[2] === null).length;
 
-  const api = { SIZE, TOTAL: IDS.length, ALL, tidy, create, over, now, picked, pick, next, note, missed, known };
+  /* 最近一次把它认成了谁；没认过或认对了为 null。出题时据此提醒 */
+  const mixed = (seen, id) => (seen && own(seen, id) ? seen[id][2] : null);
+
+  const api = { mixed, SIZE, TOTAL: IDS.length, ALL, tidy, create, over, now, picked, pick, next, note, missed, known };
   root.TY = Object.assign(root.TY || {}, { quiz: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -352,3 +352,10 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .qmiss .qcard { width: 52px; height: 52px; border-radius: 8px; }
 .qmiss .qcard svg { width: 36px; height: 36px; }
 .qmiss p { margin: 0 !important; }
+
+/* 第 15 轮：认错过的图标、快速操作 */
+#grid button { position: relative; }
+#grid button > i { position: absolute; top: 1px; right: 1px; min-width: 16px; font-size: 12px; line-height: 16px; font-style: normal; font-weight: 700; text-align: center; color: var(--mark); }
+.mixed { border-left: 3px solid var(--mark); padding-left: 8px; }
+#go small { display: block; font-size: 12px; font-weight: 400; line-height: 1.3; }
+#mate-name + #quick { margin-top: 8px; }

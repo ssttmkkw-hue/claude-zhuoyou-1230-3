@@ -306,3 +306,48 @@ test('改线索的位置：指出哪几组分不开谜底和猜错的词', () =>
   assert.deepEqual(A.blur('熊猫', '斑马', snap(['animal', 'soft', n, n], ['plant', 'slim', n, n])), []);
   assert.deepEqual(A.blur('熊猫', '斑马', snap(['animal', 'bw', n, n], ['place', 'big', n, n])), [1, 2]);
 });
+
+/* —— 第 15 轮：换着说、易混词对 —— */
+test('AI 换着说：同一题重玩时换路径，每条都守上限、终版唯一领先；同种子同次数结果不变', () => {
+  const some = {}, spread = {}, same = [];
+  Object.keys(M.LEVELS).forEach(level => { some[level] = 0; spread[level] = 0; });
+  everyTarget((words, t) => {
+    const others = words.filter(w => w !== t);
+    Object.entries(M.LEVELS).forEach(([level, caps]) => {
+      const run = (seed, take) => { // 前两次都猜错，走满三版
+        let st = J.create(1, words, t, seed, caps, true);
+        for (let i = 0; i < 3; i++) {
+          const v = J.view(st, 'author'), { groups, source } = A.author(v, level, take);
+          assert.notEqual(source, 'best', t);
+          assert.ok(groups.flat().filter(Boolean).length <= caps[i], `${t} ${level}`);
+          const rest = words.filter(x => !v.guesses.some(g => g.word === x));
+          if (!i) assert.ok(A.gap(t, groups, rest) <= 0 || level === 'mini', t);
+          if (i === 2) assert.ok(A.gap(t, groups, rest) > 0, `${t} ${level} ${take}`);
+          st = guess(pub(st, groups), i < 2 ? others[(seed + i) % 5] : t);
+        }
+        return JSON.stringify(st.versions);
+      };
+      const again = [0, 1, 2, 3].map(k => run(7, k));
+      assert.equal(run(7, 1), again[1]);
+      if (again[1] === again[0]) same.push(`${level} ${t}`);
+      const first = x => JSON.stringify(JSON.parse(x)[0]);
+      some[level] += first(again[1]) !== first(again[0]);
+      spread[level] += new Set(Array.from({ length: 12 }, (_, s) => run(s * 5, 0))).size;
+    });
+  });
+  const all = GROUPS.length * 6;
+  assert.ok(same.length <= all * 4 * 0.02, `重玩时三版线索全没变：${same.join('、')}`); // 个别词只有一条合格的走法
+  Object.keys(some).forEach(level => assert.ok(some[level] / all > 0.6, `${level} 重玩时首版换掉的只有 ${some[level]}/${all}`));
+  console.log('重玩时首版不同', some, '共', all, '；十二个种子平均几种走法', Object.fromEntries(Object.entries(spread).map(([k, n]) => [k, (n / all).toFixed(1)])));
+});
+
+test('易混词对：同组任意两词，双方都有至少两个属性、一组相关事物能单独把对方甩开', () => {
+  const bad = [];
+  everyTarget((words, t) => words.filter(r => r !== t).forEach(r => {
+    const w = BOOK[t], lead = g => { const s = E.snapshot(g); return A.score(t, s).total - A.score(r, s).total; };
+    const attrs = [...w.attrs, ...w.also].filter(a => lead([[w.cls, a, n, n], none, none]) >= 3);
+    const links = w.links.filter(l => [...l.attrs, ...l.also].some(b => lead([[w.cls, n, n, n], [l.cls, b, n, n], none]) >= 2));
+    if (attrs.length < 2 || !links.length) bad.push(`${t}≠${r}：${attrs.length} 个属性，${links.length} 组`);
+  }));
+  assert.deepEqual(bad, []);
+});
