@@ -322,16 +322,24 @@
   const WEEKS = [['2026-12-28', 8]];
   const utc = day => { const [y, m, d] = day.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; }; // 按日期数天，不受夏令时影响
   const weekOf = d => dayOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7));
-  const isWeek = x => isDay(x) && (utc(x) + 3) % 7 === 0;
-  function weekly(week, table = WEEKS) {
+  const weekday = day => (utc(day) + 3) % 7; // 周一为 0
+  const isWeek = x => isDay(x) && weekday(x) === 0;
+  /* 逢节的几周：周一 → [节日, 指定的主题]。没写主题的照常轮，只是说明里提一句。被换掉的主题这一轮就跳过，后面的次序不变。
+     和 WEEKS 一样，只能改还没开始的周。前后两周的主题不要重样，撞上了就把邻近那周也指定成别的，节日留空 */
+  const FEASTS = {
+    '2026-12-28': ['元旦'], '2027-02-01': ['春节', 'festive'], '2027-04-26': ['劳动节'], '2027-05-31': ['儿童节', 'childhood'],
+    '2027-06-07': ['端午', 'festive'], '2027-06-14': ['', 'oldtimes'], '2027-09-13': ['中秋', 'festive'], '2027-09-27': ['国庆', 'trip'], '2028-01-24': ['春节']
+  };
+  function weekly(week, table = WEEKS, feasts = FEASTS) {
     const [from, n] = table.filter(([x]) => x <= week).pop() || table[0], i = (utc(week) - utc(from)) / 7;
-    const theme = THEMES[((i % n) + n) % n];
-    return { theme, deck: theme.id, bank: theme.bank, level: DAILY, seed: A.draw(+week.replace(/-/g, ''), 501, 1e9) };
+    const [feast = '', id] = feasts[week] || [], theme = THEMES.find(t => t.id === id) || THEMES[((i % n) + n) % n];
+    return { theme, feast, deck: theme.id, bank: theme.bank, level: DAILY, seed: A.draw(+week.replace(/-/g, ''), 501, 1e9) };
   }
+  const shift = (day, n) => new Date((utc(day) + n) * 864e5).toISOString().slice(0, 10); // 往后数 n 天
   /* 最近几周，不含这一周，近的在前；玩法上线以前的不算 */
-  const pastWeeks = (week, n) => Array.from({ length: n }, (_, i) => new Date((utc(week) - 7 * (i + 1)) * 864e5).toISOString().slice(0, 10)).filter(x => x >= WEEKS[0][0]);
+  const pastWeeks = (week, n) => Array.from({ length: n }, (_, i) => shift(week, -7 * (i + 1))).filter(x => x >= WEEKS[0][0]);
 
-  const api = { WEEKS, weekOf, isWeek, weekly, pastWeeks, deckOf, callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { WEEKS, FEASTS, weekOf, isWeek, weekly, shift, weekday, pastWeeks, deckOf, callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

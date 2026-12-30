@@ -463,3 +463,33 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .swaps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .swaps button { padding: 4px 8px; }
 .swaps button:only-child { grid-column: 1 / -1; }
+
+/* 第 21 轮：玩法说明分段折叠、每日和每周成绩的月历 */
+.folds h3 { margin: 12px 0 2px; font-size: 13px; color: var(--soft); }
+.folds h3:first-child { margin-top: 0; }
+.folds details { border-bottom: 1px solid var(--line); }
+.folds summary { display: flex; align-items: center; gap: 8px; min-height: 46px; font-weight: 600; cursor: pointer; list-style: none; }
+.folds summary::-webkit-details-marker { display: none; }
+.folds summary::before { content: '＋'; width: 1em; color: var(--mark); }
+.folds details[open] > summary::before { content: '－'; }
+#sheet-content .folds ul { margin: 0 0 10px; padding-left: 1.6em; }
+.folds li + li { margin-top: 4px; }
+#history { display: block; width: 100%; min-height: 52px; margin-bottom: 8px; padding: 4px 12px; text-align: left; }
+#history small { display: block; font-size: 13px; color: var(--soft); }
+.month { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.month button { width: 48px; font-size: 20px; }
+.month button:disabled { opacity: .35; }
+.cal { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; text-align: center; font-variant-numeric: tabular-nums; }
+.cal th { font-size: 12px; font-weight: 400; color: var(--soft); }
+.cal td { height: 38px; padding: 1px 0; vertical-align: top; border: 1.5px solid transparent; border-radius: 6px; line-height: 1.15; }
+.cal small { display: block; font-size: 11px; color: var(--soft); }
+.cal b { font-size: 15px; }
+.cal td.pass { border-color: var(--mark); background: var(--mark-bg); }
+.cal td.fail, .cal td.open { border: 1.5px dashed var(--soft); }
+.cal td.today small { font-weight: 700; color: inherit; text-decoration: underline; }
+.read { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#month h3 { margin: 10px 0 0; font-size: 15px; }
+#sheet-content .weeks { list-style: none; margin: 4px 0; padding: 0; }
+.weeks li { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.weeks small { color: var(--soft); font-size: 13px; }
+.weeks span { margin-left: auto; font-size: 14px; }

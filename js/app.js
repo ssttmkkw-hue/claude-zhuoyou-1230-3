@@ -525,7 +525,7 @@
   /* 快速操作：发布和选候选词都点一下就算；两人局看完结算，下一位直接接着出题，不再单独停一屏 */
   const QUICK = '快速操作：发布、选词点一下就算，不再确认；两人局看完结算，下一位直接接着出题。';
   const quickButton = () => {
-    const b = make('button', { type: 'button', id: 'quick', onclick: () => { record.quick = !record.quick; keep(); draw(); if (screen === 'guess') drawChoice(); if (screen === 'done') drawGo(); } });
+    const b = make('button', { type: 'button', id: 'quick', onclick: () => { record.quick = !record.quick; keep(); draw(); if (screen === 'guess') drawChoice(); if (screen === 'done') result.drawGo(); } });
     const draw = () => { b.textContent = `快速操作：${record.quick ? '开' : '关'}`; b.setAttribute('aria-pressed', record.quick); };
     draw();
     return b;
@@ -608,8 +608,8 @@
       if (name === 'write') drawWrite();
       if (name === 'judge') drawJudge(v);
       if (name === 'guess') drawGuess(v);
-      if (name === 'done') drawDone(v);
-      if (name === 'final') drawFinal();
+      if (name === 'done') result.draw(v);
+      if (name === 'final') final.draw();
     }
     fitKeyboard();
     $(name + '-title').focus();
@@ -662,74 +662,6 @@
   const goHome = () => { away = true; home.leave(); save(); show('home'); };
   $('home-go').onclick = goHome;
 
-  // —— 解释：按公开词义资料重算某一版，逐图标对照两个词 ——
-  const level0 = ranking => ranking[0].total;
-  function explain(v, i, target, r) {
-    const { word, ok } = v.guesses[i];
-    const { ranking } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) }, ofAi(r) ? match.taught : {});
-    const unsure = word === J.NOBODY, mine = unsure ? ranking.find(x => x.word !== target) : ranking.find(x => x.word === word);
-    const other = ok ? ranking.find(x => x.word !== word) : ranking.find(x => x.word === target);
-    const level = ranking.filter(x => x.total === mine.total).map(x => x.word);
-    let say;
-    if (unsure) say = `${ranking.filter(x => x.total === ranking[0].total).map(x => `「${x.word}」`).join('')}同为 ${ranking[0].total} 分，AI 没把握，就没猜。`;
-    else if (ofAi(r) && mine.total < level0(ranking)) say = `词库更新过，按现在的资料重算，和当时的结果不同。`;
-    else if (mine.total === other.total) say = `${level.map(w => `「${w}」`).join('')}同为 ${mine.total} 分，${ofAi(r) ? `AI 抽签选了「${word}」` : '这版线索确实分不清'}。`;
-    else if (ofAi(r)) say = `在 AI 看来，「${word}」${mine.total} 分领先，「${other.word}」只有 ${other.total} 分。`;
-    else say = `按词库资料，「${other.word}」有 ${other.total} 分，「${word}」是 ${mine.total} 分。`;
-    const wrong = !ok && !unsure && A.trip(target, word, v.snapshots[i], ofAi(r) ? match.taught : {});
-    const near = mine.parts.some((p, k) => p.near || other.parts[k].near); // 只是意思相近的，说明为什么是 0
-    const cell = d => (d === null ? '不计' : d > 0 ? '+' + d : d < 0 ? '−' + -d : '0');
-    const table = make('table', { className: 'why' }, `<thead><tr><th scope="col">图标</th><th scope="col">${mine.word}</th><th scope="col">${other.word}</th></tr></thead><tbody>` +
-      mine.parts.map((p, k) => {
-        const q = other.parts[k], sub = k > 0 && mine.parts[k - 1].no === p.no;
-        return `<tr class="${p.delta === q.delta ? '' : 'diff'}${sub ? '' : ' head'}"><th scope="row"><b>${sub ? '' : p.no}</b>${svg(p.id)}${anyName(p.id)}</th><td>${cell(p.delta)}</td><td>${cell(q.delta)}</td></tr>`;
-      }).join('') + `</tbody><tfoot><tr><th scope="row">合计</th><td>${mine.total}</td><td>${other.total}</td></tr></tfoot>`);
-    return [make('p', { textContent: say }), ...(wrong ? [make('p', { className: 'trip', textContent: `最容易误会的是第 ${wrong.no} 组「${anyName(wrong.id)}」：「${word}」${cell(wrong.wrong)}，「${target}」${cell(wrong.target)}。` })] : []), table, ...(near ? [make('p', { className: 'fine', textContent: '意思相近的图标，例如「发光」和「闪烁」，对不上也不扣分。' })] : [])];
-  }
-
-  // —— 教 AI：合理但词库没收录的联想，题目结束后由玩家认可，从下一局起生效 ——
-  const teachText = (word, x) => {
-    const attrs = x.attrs.map(a => `「${ICONS[a].name}」`).join('');
-    if (!x.cls) return `${word}可以是${attrs}`;
-    const cls = ICONS[x.cls].name, link = BOOK[word].links.find(l => l.cls === x.cls);
-    if (x.link || !link) return `${word}和${attrs ? attrs + '的' : ''}${cls}有关`;
-    return `和${word}有关的${cls}可以是${attrs}`;
-  };
-  function teachBox(v) {
-    const list = A.missed(v.target, v.snapshots, match.taught);
-    if (!list.length) return [];
-    const box = make('section', { className: 'teach' }, `<h3>AI 没认出的联想</h3><p>你觉得说得通就教给它，从下一局起会加分。</p>`);
-    box.append(...list.map(x => {
-      const b = make('button', { type: 'button', onclick: () => {
-        record.taught = A.teach(record.taught, v.target, x, !A.isTaught(record.taught, v.target, x));
-        if (!keep()) toast('存不下，关掉网页后就会忘记');
-        draw();
-      } });
-      const draw = () => {
-        const on = A.isTaught(record.taught, v.target, x);
-        b.innerHTML = `${svg(x.attrs[0] && !x.link ? x.attrs[0] : x.cls)}<span>${teachText(v.target, x)}</span><b>${on ? '✓ 已教' : '教它'}</b>`;
-        b.setAttribute('aria-pressed', on);
-      };
-      draw();
-      return b;
-    }));
-    return [box];
-  }
-  /* 笔记：列出教过的全部联想，点一条就忘掉 */
-  function notebook() {
-    const items = Object.entries(record.taught).flatMap(([word, t]) => [
-      ...t.attrs.map(a => [word, { cls: null, attrs: [a] }]),
-      ...Object.entries(t.links).flatMap(([cls, attrs]) => (BOOK[word].links.some(l => l.cls === cls) ? attrs.map(a => [word, { cls, attrs: [a] }]) : [[word, { cls, attrs, link: true }]]))]);
-    const box = make('div', { className: 'teach' });
-    box.append(...items.map(([word, x]) => make('button', { type: 'button', onclick: () => {
-      record.taught = A.teach(record.taught, word, x, false);
-      keep();
-      notebook();
-    } }, `<span>${teachText(word, x)}</span><b>忘掉</b>`)));
-    openSheet('AI 笔记', [make('p', { textContent: items.length ? `你教过 AI ${items.length} 条联想，从新的一局起生效。教错了可以让它忘掉。`
-      : '还没有教过。一人局里，你出的题结束后，结算页会列出 AI 没认出的联想，觉得说得通就可以教它。' }), box], [['关闭', null, true]]);
-  }
-  $('notes').onclick = notebook;
 
   function drawCover(v) {
     const wrong = v.guesses[v.guesses.length - 1], role = M.roles(match);
@@ -738,8 +670,8 @@
       $('cover-title').textContent = wrong.word === J.NOBODY ? 'AI 分不清，没有猜' : `AI 猜「${wrong.word}」，不对`;
       $('cover-text').textContent = `还能再猜 ${v.left} 次。看看它是怎么算的，再${v.few ? '换图标' : '改线索'}。`;
       const { target } = M.view(match, 'author'), lost = A.missed(target, v.snapshots.slice(-1), match.taught);
-      $('cover-why').replaceChildren(...(lost.length ? [make('p', { textContent: `AI 不知道${lost.map(x => teachText(target, x)).join('，')}，所以少算了分。${v.few ? '换个更直接的说法。' : '本题结束后可以教它。'}` })] : []),
-        ...explain(v, v.guesses.length - 1, target));
+      $('cover-why').replaceChildren(...(lost.length ? [make('p', { textContent: `AI 不知道${lost.map(x => result.teachText(target, x)).join('，')}，所以少算了分。${v.few ? '换个更直接的说法。' : '本题结束后可以教它。'}` })] : []),
+        ...result.explain(v, v.guesses.length - 1, target));
       $('cover-why').scrollTop = 0;
       $('take').textContent = v.few ? '换图标' : '改线索';
       return;
@@ -941,123 +873,18 @@
     ticket('guesser')({ type: 'guess', word: choice });
   };
 
-  /* AI 出题时，说明相关事物原本指什么 */
-  function notes(v, r) {
-    if (!byAi(r)) return [];
-    return v.snapshots[v.snapshots.length - 1].filter(c => c.no > 1)
-      .map(c => make('p', { textContent: `第 ${c.no} 组想说的是：${BOOK[v.target].links.find(l => l.cls === c.cls).note}` }));
-  }
-  /* 最少图标：列出别的两图标说法。最多几条，玩家用过的不重复列 */
-  const DUETS = 4;
-  function duetBox(v) {
-    const id = s => s.flatMap(c => [c.no, c.cls, ...c.attrs]).join(), used = v.snapshots.map(id), all = A.duets(v.target, v.words).filter(s => A.ease(v.target, s) < 3), list = all.filter(s => !used.includes(id(s)));
-    if (!list.length) return all.length ? [say('这个词只有你用的这一种两图标说法。')] : [];
-    const box = make('section', { className: 'duets' }, `<h3>${v.result.reason === 'hit' ? '还能这样说' : '可以这样说'}</h3><p>说得通、AI 也听得懂的两图标说法共 ${all.length} 种${list.length > DUETS ? `，列出最顺口的 ${DUETS} 种` : ''}。</p>`), row = make('div', { className: 'duet-row' });
-    row.append(...list.slice(0, DUETS).map(s => { const k = s[1] ? s[1].cls : s[0].attrs[0], el = make('figure', {}, `${svg(k)}<figcaption>${s[1] ? '相关' : ''}${ICONS[k].name}</figcaption>`); return el; }));
-    box.append(row);
-    return [box];
-  }
-  /* 某一题的完整依据，结算页和总成绩页共用 */
-  function ledger(v, r) {
-    if (v.pair) return twinLedger(v, r);
-    if (v.relay) return relayLedger(v, r === undefined ? M.round(match) : r);
-    if (v.card) return riddles.ledger(v);
-    const { reason, attempt, by, points } = v.result;
-    const lines = v.party && v.guesses.map(g => (g.ok ? `${NAME[g.word]}猜中` : '没人猜中'));
-    const why = v.party && reason === 'hit' ? `${NAME[v.guesses[attempt - 1].word]}看到第 ${attempt} 版猜中，和出题的${NAME[M.roles(match, r).author]}各得 ${points} 分。三版依次值 ${J.POINTS.join('、')} 分。`
-      : v.party && reason === 'miss' ? '三版都没人猜中，不得分。' : reason === 'hit' ? `第 ${attempt} 次猜中得 ${points} 分。三次依次值 ${J.POINTS.join('、')} 分。`
-      : reason === 'miss' ? '三次猜测都不对，不得分。' : `${solo() ? '你' : NAME[M.roles(match, r)[by]]}${v.result.late ? '没赶上限时' : '放弃'}，不得分。`;
-    return [
-      make('p', {}, v.target === null ? '没有写谜底' : `谜底是 <strong>${esc(v.target)}</strong>`), make('p', { textContent: why }), ...riddles.buttons(v), ...(v.few ? duetBox(v) : ofAi(r) ? teachBox(v) : []),
-      ...v.snapshots.map((snap, i) => {
-        const g = v.guesses[i], box = make('section', {}, `<h3>第 ${i + 1} 版：${lines && g ? esc(lines[i]) : g && g.word === J.NOBODY ? 'AI 分不清，没有猜' : g ? `猜「${esc(g.word)}」${g.ok ? (v.free && J.letters(g.word) !== J.letters(v.target) ? '✓ 出题者判对' : '✓ 正确') : '✕ 不对'}` : '没有猜'}</h3>`);
-        box.append(...snap.map(c => clueRow(c)));
-        if (g && solo() && !(byAi(r) && g.ok)) box.append(...explain(v, i, v.target, r));
-        return box;
-      }), ...notes(v, r)];
-  }
-
-  /* 默契挑战：两份配图上下对照，标出一样的，再给一个聊天话头 */
-  function twinLedger(v, r) {
-    const { reason, points, same, by } = v.result, role = M.roles(match, r), who = [NAME[role.author], NAME[role.guesser]];
-    const out = [make('p', {}, `词是 <strong>${v.target}</strong>`), make('p', { textContent: reason === 'giveup' ? `${NAME[role[by]]}${v.result.late ? '没赶上限时' : '放弃'}，不得分。` : `有 ${points} 个图标一样，得 ${points} 分。第 1 组对第 1 组；相关事物要物类相同，才接着比属性。` })];
-    v.snapshots.forEach((snap, i) => {
-      const box = make('section', {}, `<h3>${esc(who[i])}的配图</h3>`);
-      box.append(...snap.map(c => clueRow(c, same && same[i ? 'b' : 'a'])));
-      out.push(box);
-    });
-    const odd = same && v.snapshots.map((snap, i) => snap.flatMap(c => [c.cls, ...c.attrs].filter(id => !same[i ? 'b' : 'a'].includes(`${c.no}:${id}`)))[0]);
-    if (odd && odd.some(Boolean)) out.push(make('p', { className: 'talk', textContent: '聊一聊：' + odd.map((id, i) => id && `${who[i]}为什么选「${ICONS[id].name}」？`).filter(Boolean).join('') }));
-    return out;
-  }
-
-  /* 接力翻译：从头到尾一棒一棒摊开，标出在哪里变了样 */
-  const relayWords = v => [v.target, ...v.guesses.map(g => g.word)];
-  function relayLedger(v, r) {
-    const { drift, reason, late } = v.result, same = v.same || [], who = v.relay.map(k => NAME[k]), words = relayWords(v), out = [];
-    if (v.target === null) return [say('还没写词就收场了。')];
-    out.push(make('p', { className: 'leg' }, `<b>${esc(who[0])}</b>起头写下<strong>${esc(v.target)}</strong>`));
-    v.snapshots.forEach((snap, i) => {
-      const box = make('section', {}, `<h3>${esc(who[2 * i])}给「${esc(words[i])}」配图</h3>`), g = v.guesses[i];
-      box.append(...snap.map(c => clueRow(c)));
-      if (g) box.append(make('p', { className: 'leg' + (drift.includes(i) ? ' off' : '') }, `<b>${esc(who[2 * i + 1])}</b>看成<strong>${esc(g.word)}</strong><small>${drift.includes(i) ? '变了' : J.letters(g.word) === J.letters(words[i]) ? '✓ 没变' : '✓ 意思一样'}</small>`));
-      if (g && (drift.includes(i) || same.includes(i))) { // 字面不同的，由大家定算不算变
-        const b = make('button', { type: 'button', className: 'same-btn', textContent: same.includes(i) ? '改回「变了」' : '意思一样，算没变', onclick: () => remark(r, i) });
-        b.dataset.leg = i;
-        b.setAttribute('aria-label', `「${words[i]}」和「${g.word}」：${b.textContent}`);
-        box.append(b);
-      }
-      out.push(box);
-    });
-    if (reason === 'giveup') out.push(say(`传到${who[v.step]}这里${late ? '没赶上限时' : '停下了'}。`));
-    if (drift.length) { const i = drift[0]; out.push(make('p', { className: 'talk', textContent: `聊一聊：${who[2 * i]}想说「${words[i]}」，${who[2 * i + 1]}从哪个图标想到了「${words[i + 1]}」？` })); }
-    return out;
-  }
-  /* 标成意思一样，或取消。结算页和回看弹层都能点，点完留在原处 */
-  function remark(r, i) {
+  /* 接力里把一处改动标成意思一样，或取消 */
+  function mark(r, i) {
     const x = M.mark(match, r, i);
     if (x.error) return toast(x.error);
     match = x.state;
     save();
-    if (screen === 'stale') { if (sheet.open) sheet.close(); return; }
-    const v = M.view(match, 'guesser', r), box = sheet.open ? $('sheet-content').querySelector('.ledger') : $('ledger'), top = box.scrollTop, outer = $('sheet-content').scrollTop;
-    if (sheet.open) { drawRelayFinal(); $('sheet-title').textContent = relayName(v, r); } else { $('done-title').textContent = relayTitle(v); $('done').classList.toggle('hit', v.result.points > 0); }
-    box.replaceChildren(...ledger(v, r));
-    box.scrollTop = top;
-    $('sheet-content').scrollTop = outer;
-    const b = box.querySelector(`[data-leg="${i}"]`);
-    if (b) b.focus({ preventScroll: true });
-    speak(M.results(match)[r].drift.includes(i) ? '算变了' : '算没变');
-  }
-  const relayName = (v, r) => `第 ${r + 1} 条：${relayEnd(v.result, v)}`;
-  const literal = v => { const w = relayWords(v).map(J.letters); return w.every(x => x === w[0]); }; // 一个字都没变
-  const relayEnd = (x, v) => (x.reason !== 'relay' ? '没传完' : !x.drift.length ? (literal(v) ? '原样传到' : '意思没变') : x.points ? '绕一圈又回来了' : `变了 ${x.drift.length} 次`);
-  function relayTitle(v) {
-    const words = relayWords(v), last = words[words.length - 1];
-    return v.result.reason !== 'relay' ? '这条没传完' : !v.result.points ? `「${v.target}」传成了「${last}」` : v.result.drift.length ? `绕了一圈，又回到「${v.target}」` : literal(v) ? `「${v.target}」原样传到了` : `「${v.target}」的意思没变`;
-  }
-
-  function drawDone(v) {
-    const { points, reason } = v.result;
-    $('done-title').textContent = v.card ? '谜题做好了' : v.relay ? relayTitle(v) : reason === 'pair' ? ['一个都没对上，得 0 分', '对上 1 个，得 1 分', '对上 2 个，得 2 分', '三个全对上，得 3 分'][points] : v.party && reason === 'hit' ? `${NAME[v.guesses[v.result.attempt - 1].word]}猜中了，和${NAME[M.roles(match).author]}各得 ${points} 分` : v.party && reason === 'miss' ? '三版都没人猜中，得 0 分' : v.result.late ? '时间到，得 0 分' : reason === 'hit' ? `${ofAi() ? 'AI ' : ''}猜中了，得 ${points} 分` : reason === 'miss' ? '三次都没猜中，得 0 分' : '已放弃，得 0 分';
-    $('done').classList.toggle('hit', points > 0 || !!v.card);
-    $('burst').replaceChildren(...(points || v.card ? Array.from({ length: 12 }, (_, i) => { const el = make('i'); el.style.setProperty('--a', i * 30 + 'deg'); return el; }) : []));
-    $('ledger').replaceChildren(...ledger(v));
-    $('ledger').scrollTop = 0;
-    drawGo();
-  }
-  /* 能不能省掉下一题开头的遮屏页：换由按钮上写明谁接手、谁别看 */
-  const skipCover = () => record.quick && isTwo(match.mode) && !M.over(match);
-  function drawGo() {
-    if (isCard()) { $('go').textContent = '再出一道'; return; }
-    if (!skipCover()) { $('go').textContent = match.mode === 'relay' ? (M.over(match) ? '看全部接力' : `下一条，由${NAME[M.roles(match, M.round(match) + 1).author]}起头`) : M.over(match) ? '看总成绩' : '下一题'; return; }
-    const role = M.roles(match, M.round(match) + 1);
-    $('go').replaceChildren(`我是${NAME[role.author]}，${{ duo: '看下一题谜底', free: '写下一题谜底', pair: '先配下一题' }[match.mode]}`, make('small', { textContent: `${NAME[role.guesser]}请先别看屏幕` }));
+    return true;
   }
   $('go').onclick = () => {
     if (isCard()) return start('card');
     if (M.over(match)) return show('final');
-    const skip = skipCover(), r = M.next(match, M.round(match));
+    const skip = result.skipCover(), r = M.next(match, M.round(match));
     if (r.error) return toast(r.error);
     match = r.state;
     pen = null;
@@ -1066,91 +893,7 @@
     save();
   };
 
-  // —— 总成绩 ——
-  /* 默契挑战没有过关线，只给一句评语。分档凭感觉定，待真人试玩后再调 */
-  const bond = sum => (sum >= 14 ? '心有灵犀' : sum >= 10 ? '很合拍' : sum >= 6 ? '有点默契' : '各有各的想法');
-  /* 聚会模式的名次，高分在前 */
-  const ranking = () => Object.entries(M.scores(match)).sort((x, y) => y[1] - x[1]);
-  const winners = () => { const list = ranking(), top = list[0][1], who = list.filter(x => x[1] === top).map(x => NAME[x[0]]); return !top ? '这一局没人得分' : who.length > 1 ? `${who.join('、')}并列第一，${top} 分` : `${who[0]}赢了，${top} 分`; };
-  function drawFinal() {
-    $('fresh').textContent = match.mode === 'relay' ? '再传一局' : '换新题再来';
-    if (match.mode === 'relay') return drawRelayFinal();
-    const party = match.mode === 'party';
-    const sum = M.total(match), line = M.passOf(match.level), pass = sum >= line;
-    const twin = match.mode === 'pair', few = match.mode === 'few';
-    $('final-title').textContent = party ? winners() : twin ? `${bond(sum)}：${sum} / ${M.MAX} 分` : `${pass ? '过关' : '没过关'}：${sum} / ${M.maxOf(match.level)} 分`;
-    $('again').hidden = M.ownWord(match) || twin; // 谜底是现写的，或已经看过对方怎么配，没有重玩的意义
-    const key = match.mode + '-' + match.level;
-    if (!party && !rerun && !(record.best[key] >= sum)) { record.best[key] = sum; keep(); }
-    if (daily && record.daily[daily] === null) { record.daily[daily] = sum; keep(); }
-    if (weekly && record.weekly[weekly] === null) { record.weekly[weekly] = sum; keep(); }
-    if (!party && match.mode !== 'few' && !rerun && !record.log.some(x => x.id === match.id)) { record.log = P.add(record.log, P.digest(match, M.dayOf(new Date()), mate)); keep(); }
-    $('final-text').textContent = (daily ? `${dayName(daily)}的每日挑战。${streakText(daily)}` : weekly ? `每周主题「${deckName(match.deck)}」。` : '') + (party ? '猜中的人和出题的人都得分。点一题可看线索。' : twin ? '每个一样的图标得 1 分。点一题可看两人的配图。' : (pass ? `过关线是 ${line} 分。` : `离过关还差 ${line - sum} 分。`) + '点一题可看依据。');
-    const [recap, ...more] = recapBox();
-    $('board').replaceChildren(recap, ...M.results(match).map((x, r) => {
-      const v = M.view(match, 'guesser', r), role = M.roles(match, r), name = k => (solo() ? (role[k] === 'ai' ? 'AI ' : '你') : NAME[role[k]]);
-      const end = x.late ? '超时' : party && x.reason === 'hit' ? `${NAME[v.guesses[x.attempt - 1].word]}猜中` : party && x.reason === 'miss' ? '没人猜中' : x.reason === 'hit' ? `第 ${x.attempt} 次猜中` : x.reason === 'miss' ? '三次没中' : x.reason === 'pair' ? `一样的 ${x.points} 个` : '放弃';
-      return make('button', { type: 'button', onclick: () => {
-        const box = make('div', { className: 'ledger' });
-        box.append(...ledger(v, r));
-        openSheet(`第 ${r + 1} 题：得 ${x.points} 分`, [box], [['关闭', null, true]]);
-      } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : esc(v.target)}</span><small>${esc((twin || few ? '' : `${name('author')}出题，`) + end)}</small><i>${x.points} 分</i>`);
-    }), ...more, make('p', { className: 'seed', textContent: twin ? (mate ? `和${mate} · ` : '') + `本局种子 ${match.seed}` : (few ? '最少图标' : `${LEVEL[match.level][0]}难度`) + (match.deck === 'all' ? '' : ` · ${deckTitle(match.deck)}`) + (mate ? ` · 和${mate}` : '') + (M.ownWord(match) ? '' : ` · 本局种子 ${match.seed}`) }));
-    $('board').scrollTop = 0;
-  }
-  function drawRelayFinal() {
-    const list = M.results(match).map((x, r) => ({ x, r, v: M.view(match, 'guesser', r) })).filter(o => o.x), intact = M.total(match), turns = list.reduce((n, o) => n + o.x.drift.length, 0);
-    $('final-title').textContent = !turns ? intact ? '一个词都没走样' : '这一局没有传完的' : intact === list.length ? '绕来绕去，都回来了' : '看看这些词变成了什么';
-    $('final-text').textContent = '点一条，看它是在谁手里变的。';
-    $('again').hidden = true;
-    const box = make('div', { id: 'recap' });
-    box.append(facts([[`${intact}/${list.length}`, '条传回原词'], [`${turns} 次`, '中途变样']]));
-    $('board').replaceChildren(box, ...list.map(({ x, r, v }) => make('button', { type: 'button', className: 'chain', onclick: () => {
-      const all = make('div', { className: 'ledger' });
-      all.append(...ledger(M.view(match, 'guesser', r), r));
-      openSheet(relayName(M.view(match, 'guesser', r), r), [all], [['关闭', null, true]]);
-    } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : relayWords(v).map(esc).join(' → ')}</span><small>${esc(NAME[v.relay[0]])}起头，${relayEnd(x, v)}</small>`)));
-    $('board').scrollTop = 0;
-  }
-  /* 几个一眼能看懂的数 */
-  const facts = list => { const ul = make('ul', { className: 'facts' }); ul.append(...list.filter(Boolean).map(([n, t]) => make('li', {}, `<b>${n}</b>${t}`))); return ul; };
-  const accord = () => [Math.round(100 * M.total(match) / M.maxOf(match.level)) + '%', '默契度'];
-  function recapBox() {
-    if (match.mode === 'pair') {
-      const { best } = M.recap(match), box = make('div', { id: 'recap' }), all = M.results(match).filter(x => x.points === 3).length;
-      box.append(facts([accord(), [`${all} 题`, '三个全对上']]), say(best ? `最合拍的一题：「${best.target}」，都选了${best.icons.map(id => `「${ICONS[id].name}」`).join('')}。` : '这一局一个都没对上。点开每题，聊聊各自是怎么想的。'));
-      return [box];
-    }
-    if (match.mode === 'few') {
-      const tale = M.story(match), missed = match.games.reduce((n, g) => n + g.guesses.filter(x => x.word === J.NOBODY).length, 0);
-      return [recapOf([facts([accord(), [`${tale.first}/${tale.size}`, '一次就中'], [`${missed} 次`, 'AI 没把握']]), say('点开每题，看还有哪些两图标的说法。')]), ...oopsBox(tale)];
-    }
-    const { points, best } = M.recap(match), tale = M.story(match), who = k => (solo() ? (k === 'ai' ? 'AI ' : '你') : NAME[k]);
-    const before = rerun || match.mode === 'party' ? null : P.summary(record.log.filter(x => x.id !== match.id))[solo() ? 'solo' : 'two'].top[0];
-    const out = [facts([match.mode === 'party' ? null : accord(), [`${tale.first}/${tale.size}`, '一次就中'], best && [`${best.icons} 个`, before && best.icons < before.icons ? '最少图标，新纪录' : '最少图标']]), make('div', { textContent: match.mode === 'party' ? ranking().map(([k, n]) => `${NAME[k]} ${n} 分`).join('，') + '。' : Object.keys(points).map(k => `${who(k)}出题共得 ${points[k]} 分`).join('，') + '。' })];
-    if (best) {
-      const row = make('div', { className: 'icons' }, best.snapshot.map(c => `<b>${c.no}</b>` + [...(c.rel ? [c.rel] : []), c.cls, ...c.attrs].map(svg).join('')).join(''));
-      row.setAttribute('role', 'img');
-      row.setAttribute('aria-label', best.snapshot.map(c => `第 ${c.no} 组：${names(c)}`).join('；'));
-      out.push(make('div', { textContent: `最精炼的线索：第 ${best.round + 1} 题，${best.icons} 个图标说出「${best.target}」。${best.rivals ? `当时还有 ${best.rivals} 个词同样说得通，${solo() ? '运气不错' : '很有默契'}。` : ''}` }), row);
-    }
-    return [recapOf(out), ...oopsBox(tale)];
-  }
-  const recapOf = out => { const box = make('div', { id: 'recap' }); box.append(...out); return box; };
-  /* 放在六题下面，小屏先看全六题 */
-  function oopsBox({ oops }) {
-    if (!oops) return [];
-    const { round, target, word, why } = oops;
-    return [make('div', { id: 'oops', textContent: `最有趣的误会：第 ${round + 1} 题，「${target}」被猜成「${word}」${why ? `，多半是第 ${why.no} 组「${anyName(why.id)}」惹的` : M.ownWord(match) ? '' : '。当时线索两边都说得通，也不奇怪'}。` })];
-  }
-  /* 战绩只有分数和口令，不含谜底 */
-  $('share').onclick = () => {
-    if (match.mode === 'relay') return shareText(['图标翻译社 · 接力翻译', ...M.results(match).map((x, r) => x && relayWords(M.view(match, 'guesser', r))).filter(w => w && w[0] !== null).map(w => w.join(' → '))], '你也来传一条：', location.origin + location.pathname, '这里有你们写过的词，不想发的可以先删掉。', true);
-    const sum = M.total(match), twin = match.mode === 'pair', party = match.mode === 'party', own = M.ownWord(match), page = location.origin + location.pathname;
-    shareText([`图标翻译社 · ${daily ? `${dayName(daily)}每日挑战` : weekly ? '每周主题' : MODE[match.mode]}${plain(match.mode) ? '' : ` · ${LEVEL[match.level][0]}`}${match.deck === 'all' ? '' : ` · ${deckTitle(match.deck)}`}`,
-      party ? `${winners()}（${ranking().map(([k, n]) => `${NAME[k]} ${n}`).join('，')}）` : `${sum}/${M.maxOf(match.level)} 分，${twin ? bond(sum) : sum >= M.passOf(match.level) ? '过关' : '没过关'}（${M.results(match).map(x => x.points).join(' ')}）`], own ? '你也来出题：' : twin ? '同样六个词，你们俩能对上几个：' : `同样${COUNT[M.sizeOf(match.level)]}题，换你来：`, own ? page : `${page}?six=${M.code(match)}`,
-      twin ? '不含题目里的词。朋友两人打开链接，会给同样的六个词配图。' : own ? '不含谜底。谜底是你们自己写的，朋友打开链接后要另写。' : '不含谜底。朋友打开链接会玩到同样的题。');
-  };
+  // —— 发给朋友、重玩、换题 ——
   /* lines 是战绩，call 和 link 是邀请的话和网址，tip 说明里面有什么。朋友刚打开链接时还没有对局，这里不能用 match */
   function shareText(lines, call, link, tip, canEdit = false) {
     const web = /^https?:$/.test(location.protocol);
@@ -1202,47 +945,23 @@
     openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), ...(screen === 'edit' && E.count(st) ? [clearButton()] : []), soundButton(), quickButton(), make('p', { className: 'fine', textContent: QUICK })], actions);
   };
 
-  $('help').onclick = $('home-help').onclick = () => openSheet('玩法', [make('ol', {}, [
-    '首页先选单人、双人或聚会，再选玩法、难度和题包。选过的都会记住，下次点「再来一局」直接开始。',
-    '一局六题，两边轮流出题。出题者用图标描述谜底，搭档从六个候选词里猜。',
-    `每题最多猜三次，依次猜中得 3、2、1 分。总分 ${M.PASS} 过关，满分 ${M.MAX}。`,
-    '出题：点下方图标就会放进去，物类自动开新的一组，属性跟着刚动过的组；想换地方就先点空格，或把放好的图标拖过去。第 1 组说谜底本身，必须有一个物类；第 2、3 组说相关事物，例如它吃什么、住哪里。',
-    '每组最多三个不同属性，全部图标最多八个。点已放的图标可移除，菜单里可以清空。一时想不到放哪个，点「找图标」按意思查。',
-    '熟练和进阶难度限制每版的图标数，依次最多 4、6、8 个和 3、5、8 个，双方都一样。极简只玩四题，每版最多三个图标，8 分过关。进阶的六个候选词也更像，从同类的词里挑最接近的。',
-    '自由出题：两人轮流自己写谜底，对方看图标写答案。写得和谜底不一样时，由出题者判对不对。',
-    '还可以给相关事物写关系，例如「动物＋黑白，需要，植物＋细长」。点组号旁的「＋关系」，算一个图标。默契挑战和最少图标没有。',
-    '每日挑战：每天一套题，当天谁打开都一样。和 AI 玩，熟练难度，成绩只记第一次。',
-    '每周主题：每个周一换一个主题，这一周谁打开都是同样的六题，规则和每日挑战一样。前三周错过的可以补，成绩同样只记第一次。',
-    '默契挑战：两人先后给同一个词各配最多三个图标，中途不商量。配完一起揭晓，一样的图标每个 1 分，六题满分 18。',
-    '看图抢答：在「聚会模式」里，可以按座位填名字。三到六人轮流写谜底、配图标，其他人看着图标喊答案。第 1、2、3 版猜中，猜中的人和出题的人各得 3、2、1 分，各算各的。',
-    '接力翻译：也在「聚会模式」里，三到六人。起头的人写一个词并配图标，下一位只看图标写词，再下一位只看那个词配图标，一路传下去，最后揭晓词是怎么变的。写法不同、意思一样的词，揭晓后可以点一下改成没变。每次最多五个图标，不比分。',
-    '题包：在单人或双人页选自然、生活或人文，六题都出自这个题包。发给朋友的链接会带上题包。',
-    '个人档案：在首页查看猜中率、一次就中的比例、平均用几个图标和最精炼的线索，只保存在当前浏览器里。两人局先在「双人合作」里点「和谁玩」选好搭档，就能按人分开看。里面的「默契词典」列出你们用同一个图标说通过哪些词。',
-    '认图标：在「单人游戏」里，十个图标只看图选意思，适合开局前热身。认错的下一轮会再出现。',
-    '最少图标：在「单人游戏」里。六个词都由你出题，每版只有两个图标，物类已经放好，再挑一个。AI 有把握才猜，几个词分不清时就不猜，照样用掉一次机会。结算时会列出别的说法。',
-    '谜题卡片：在「单人游戏」里。写一个谜底，配好图标，做成一张图片和一个链接。朋友打开链接就能猜，最多三次，不用和你同时在线。图片上有二维码，扫一下也能打开。打完一题后，结算页也能把那条线索「发给朋友猜」。',
-    '攒成一组：在同一处点「攒成一组」，把两到五道谜题连成一个链接。朋友一道一道猜，每道最多三次，得 3、2、1 分，最后看总成绩。攒着的谜题在「单人游戏」里能查看、调换次序和拿掉。',
-    '我的词：在「双人合作」和「聚会模式」页。自己写几包词，例如同事的名字、大家看过的剧，写谜底时选中就从里面抽。词包的名字会当作范围告诉猜的人。只保存在当前浏览器里；点开一包可以发给朋友，朋友点链接或扫码就能收下。',
-    '出题限时：选好人数后可以打开，每版线索限 60 或 30 秒。时间到按放好的图标发布，发布不了就记 0 分。',
-    '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',
-    'AI 按图标算分：第 1 组物类对上加 4；相关事物的物类对上加 2、对不上减 2；属性对上加 2、对不上减 1。较远的联想只加 1，意思相近的图标（例如「发光」和「闪烁」）不加不扣。关系说对加 1，不对不扣；「不是」后面的属性，哪个词有就扣它 2 分。分最高的就是它的答案，同分抽签。',
-    '合理的联想 AI 没认出来，可以在结算页教它，从下一局起生效。「单人游戏」里的「AI 笔记」能查看和忘掉。',
-    '快速操作：在菜单或「和谁玩」里打开。发布和选候选词都点一下就算；两人局看完结算，下一位直接接着出题。',
-    '原题重玩：谜底不变，AI 会尽量换一种线索。不计最好成绩。',
-    '长按图标可看它的多种意思。图标上有「？」，是你认图标时看错过的，换个更好认的更稳妥。'
-  ].map(x => `<li>${x}</li>`).join(''))], [['知道了', null, true]]);
+  $('help').onclick = () => help(daily || weekly ? 'daily' : match.mode);
+  $('home-help').onclick = () => help();
 
-  // —— 分到别的文件里的界面：首页、档案、教学、认图标、谜题、词包 ——
+  // —— 分到别的文件里的界面：首页、结算、总成绩、玩法说明、档案、教学、认图标、谜题、词包 ——
   const app = {
     $, esc, make, say, button, names, clueRow, sheet, openSheet, toast, chime, record, keep, store, query, canHover, paint, hintOf, drawHome, dropCode, shareText, holdTaps,
     begin, start, ask, replay, quickButton, QUICK, MATES, LEVEL, MODE, COUNT, isTwo, plain, unit, deckName, deckTitle, deckFor, bestOf, levelNow, isCard, dayName, streakText,
-    get match() { return match; }, get invite() { return invite; }, get canSave() { return canSave; }, get riddles() { return riddles; }, get packs() { return packs; },
+    get invite() { return invite; }, get canSave() { return canSave; }, get riddles() { return riddles; }, get packs() { return packs; },
     get daily() { return daily; }, get weekly() { return weekly; }, get shared() { return daily || weekly; }, // shared：人人同题的，不能漏题
+    get match() { return match; }, get screen() { return screen; }, get rerun() { return rerun; }, get mate() { return mate; }, get result() { return result; }, get final() { return final; },
+    NAME, solo, byAi, ofAi, anyName, speak, mark,
     goneHome: () => { if (screen === 'home') drawHome(); },
     playMini: () => { invite = null; dropCode(); record.level = 'mini'; keep(); $('solo').onclick(); }
   };
-  const UI = globalThis.TY.ui, home = UI.home(app), lesson = UI.lesson(app), quiz = UI.quiz(app), riddles = UI.riddle(app), packs = UI.packs(app);
+  const UI = globalThis.TY.ui, home = UI.home(app), result = UI.result(app), final = UI.final(app), help = UI.help(app), lesson = UI.lesson(app), quiz = UI.quiz(app), riddles = UI.riddle(app), packs = UI.packs(app);
   $('profile-go').onclick = UI.profile(app);
+  $('notes').onclick = result.notebook;
   $('demo').onclick = $('learn').onclick = lesson;
   $('quiz').onclick = quiz;
   $('riddle').onclick = riddles.solve;

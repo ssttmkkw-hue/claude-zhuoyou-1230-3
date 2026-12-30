@@ -3,7 +3,7 @@
   'use strict';
   const T = root.TY, { words: { GROUPS, DECKS }, match: M, quiz: Q } = T;
   T.ui = Object.assign(T.ui || {}, { home: app => {
-  const { $, make, say, openSheet, sheet, record, keep, dropCode, begin, start, ask, replay, quickButton, QUICK, MATES, LEVEL, MODE, COUNT, isTwo, plain, unit, deckName, deckTitle, deckFor, bestOf, levelNow, isCard, dayName, streakText } = app;
+  const { $, make, say, openSheet, sheet, record, keep, begin, start, ask, replay, quickButton, QUICK, MATES, LEVEL, MODE, COUNT, isTwo, plain, unit, deckName, deckTitle, deckFor, bestOf, levelNow, isCard, dayName, streakText } = app;
   const homeText = level => `${COUNT[M.sizeOf(level)]}题合作，满分 ${M.maxOf(level)}，拿到 ${M.passOf(level)} 分过关。`;
   let lobby = null; // 首页第二层：'1' 单人、'2' 双人、'3' 聚会；null 是第一层
   const LOBBY = { 1: '单人游戏', 2: '双人合作', 3: '聚会模式' };
@@ -111,8 +111,8 @@
   const PAST = 3, weekScore = week => (Number.isInteger(record.weekly[week]) ? `${record.weekly[week]} 分` : has(record.weekly, week) ? '没玩完' : '没玩过');
   $('weekly').onclick = () => weekSheet(M.weekOf(new Date()));
   function weekSheet(week) {
-    const now = M.weekOf(new Date()), { theme } = M.weekly(week), known = has(record.weekly, week), got = record.weekly[week], past = M.pastWeeks(now, PAST);
-    if (losing() && app.weekly === week) return $('resume').onclick();
+    const now = M.weekOf(new Date()), { theme, feast } = M.weekly(week), known = has(record.weekly, week), got = record.weekly[week], past = M.pastWeeks(now, PAST);
+    if (losing() && app.weekly === week) { if (sheet.open) sheet.close(); return $('resume').onclick(); } // 从前几周的列表点进来时，说明还开着
     const old = make('div', { className: 'decks' });
     old.append(...past.map(x => {
       const b = make('button', { type: 'button', onclick: () => weekSheet(x) }, `<strong>${M.weekly(x).theme.name}</strong><small>${dayName(x)}那一周 · ${weekScore(x)}</small>`);
@@ -120,7 +120,7 @@
       return b;
     }));
     openSheet(`${week === now ? '本周主题' : `${dayName(week)}那一周`}：${theme.name}`, [
-      ...[`六题出自${theme.groups.map(g => GROUPS.find(x => x.id === g).name).join('、')}。`,
+      ...[`${feast ? `${week === now ? '这一周' : '那一周'}有${feast}。` : ''}六题出自${theme.groups.map(g => GROUPS.find(x => x.id === g).name).join('、')}。`,
         !known ? `和 AI 搭档玩，熟练难度。${week === now ? '这一周' : '那一周'}人人同题，${RULE}`
           : got === null ? '这六题已经开过一局，没有玩完。可以再玩，不计成绩。' : `已经玩过，得 ${got} 分。${week === now ? '周一换新主题。' : ''}再玩一次不计成绩。`,
         losing()].filter(Boolean).map(say),

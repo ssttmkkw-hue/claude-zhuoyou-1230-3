@@ -7,6 +7,7 @@ const E = require('../js/editor.js');
 const J = require('../js/judge.js');
 const A = require('../js/ai.js');
 const M = require('../js/match.js');
+const P = require('../js/profile.js');
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const ok = r => { assert.equal(r.error, undefined); return r.state; };
@@ -776,8 +777,8 @@ test('词包链接：来回一致，带空格的词不拆开，最长也读得�
 test('每周主题：周一到周日同一套，跨月跨年和夏令时都数得对；主题轮着来，加主题不影响已经开始的周', () => {
   const at = (y, m, d, h = 12) => M.weekOf(new Date(y, m - 1, d, h)); assert.deepEqual([at(2026, 12, 28, 0), at(2027, 1, 3, 23), at(2027, 1, 4, 0), at(2027, 3, 29)], ['2026-12-28', '2026-12-28', '2027-01-04', '2027-03-29']);
   assert.ok(M.isWeek('2026-12-28') && !M.isWeek('2026-12-29') && !M.isWeek('x') && !M.isWeek(null));
-  let day = new Date(2026, 11, 28), prev = null; for (let i = 0; i < 7 * 60; i++, day.setDate(day.getDate() + 1)) { const w = M.weekOf(day); assert.ok(M.isWeek(w), w); if (i % 7 === 0) { assert.notEqual(w, prev); assert.equal(M.weekly(w).theme, THEMES[i / 7 % 8]); } else assert.equal(w, prev); prev = w; }
-  const table = [['2026-12-28', 2], ['2027-01-25', 3]]; assert.deepEqual(['2026-12-28', '2027-01-04', '2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08'].map(w => THEMES.indexOf(M.weekly(w, table).theme)), [0, 1, 1, 0, 1, 2]);
+  let day = new Date(2026, 11, 28), prev = null; for (let i = 0; i < 7 * 60; i++, day.setDate(day.getDate() + 1)) { const w = M.weekOf(day); assert.ok(M.isWeek(w), w); if (i % 7 === 0) { assert.notEqual(w, prev); assert.equal(M.weekly(w, undefined, {}).theme, THEMES[i / 7 % 8]); } else assert.equal(w, prev); prev = w; }
+  const table = [['2026-12-28', 2], ['2027-01-25', 3]]; assert.deepEqual(['2026-12-28', '2027-01-04', '2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08'].map(w => THEMES.indexOf(M.weekly(w, table, {}).theme)), [0, 1, 1, 0, 1, 2]);
   assert.deepEqual(M.pastWeeks('2026-12-28', 3), []); assert.deepEqual(M.pastWeeks('2027-01-11', 3), ['2027-01-04', '2026-12-28']); assert.equal(M.pastWeeks('2027-06-07', 3).length, 3);
   // 写死第一周的题：改动了主题的题组或抽题，这里会报错
   const w = M.weekly('2026-12-28'); assert.deepEqual(M.plan(w.seed, w.bank, w.deck).map(q => q.target), ['围巾', '春节', '折扇', '遥控车', '清明节', '睡衣']);
@@ -793,4 +794,27 @@ test('主题：每个至少六组，名字和代号不重复；六题都出自�
 test('调换谜题次序：只往前挪一位，第一道和越界的不动；抽词先避开近几局写过的，避不开再放宽', () => {
   const R = require('../js/riddle.js'), I = require('../js/ideas.js'), list = ['a', 'b', 'c']; assert.deepEqual(R.raise(list, 2), ['a', 'c', 'b']); assert.deepEqual(R.raise(list, 1), ['b', 'a', 'c']); for (const i of [0, 3, -1]) assert.equal(R.raise(list, i), list);
   const mine = ['一', '二', '三'], all = (used, past) => [...new Set([0, .4, .8].map(x => I.pick('我的·词', used, () => x, mine, past).word))].join(''); assert.equal(all(['一'], ['二']), '三'); assert.equal(all(['一'], ['二', '三']), '二三'); assert.equal(all(mine, mine), '一二三'); assert.equal(all([], undefined), '一二三');
+});
+
+test('每周主题逢节：节日落在那一周里，指定的主题都在，前后两周不重样，没写到的周照旧', () => {
+  const real = { '2026-12-28': '2027-01-01', '2027-02-01': '2027-02-06', '2027-04-26': '2027-05-01', '2027-05-31': '2027-06-01', '2027-06-07': '2027-06-09', '2027-09-13': '2027-09-15', '2027-09-27': '2027-10-01', '2028-01-24': '2028-01-26' }; // 春节、端午、中秋按农历查的
+  const at = day => M.weekOf(new Date(...day.split('-').map((n, i) => n - (i === 1))));
+  Object.entries(M.FEASTS).forEach(([w, [feast, id]]) => { assert.ok(M.isWeek(w), w); if (feast) assert.equal(at(real[w]), w, feast); if (id) assert.ok(THEMES.some(t => t.id === id), id); assert.ok(feast || id); });
+  const weeks = Array.from({ length: 110 }, (_, i) => M.shift('2026-12-28', 7 * i)), ids = weeks.map(w => M.weekly(w).deck);
+  ids.forEach((id, i) => assert.ok(id !== ids[i + 1] && id !== ids[i + 2], `${weeks[i]} 附近重样`));
+  weeks.filter(w => !(M.FEASTS[w] || [])[1]).forEach(w => assert.deepEqual({ ...M.weekly(w), feast: '' }, M.weekly(w, undefined, {})));
+  const w = M.weekly('2027-02-01'); assert.deepEqual([w.theme.name, w.feast, w.seed], ['过年过节', '春节', M.weekly('2027-02-01', undefined, {}).seed]);
+  assert.equal(new Set(M.plan(w.seed, w.bank, w.deck).map(q => q.target)).size, M.SIZE);
+});
+
+test('每日和每周的成绩：完成几次、最长连续、有哪些月份、月历格子和跨月的周', () => {
+  const daily = { '2026-12-30': 9, '2026-12-31': 12, '2027-01-01': 18, '2027-01-02': null, '2027-01-03': 15 }, weekly = { '2026-12-28': 14, '2027-01-04': null };
+  assert.deepEqual(P.tally(daily), { done: 4, pass: 3, mean: 13.5 }); assert.equal(P.tally({}), null); assert.equal(P.tally({ '2027-01-01': null }), null);
+  assert.equal(P.longest(daily), 3); assert.equal(P.longest({}), 0);
+  assert.deepEqual(P.months(daily, weekly, '2027-02-10'), ['2026-12', '2027-01', '2027-02']); assert.deepEqual(P.months({}, {}, '2027-02-10'), ['2027-02']);
+  const odd = P.months({ '1999-01-01': 3, '2099-01-01': 5 }, {}, '2027-02-10'); assert.equal(odd.length, 60); assert.equal(odd.at(-1), '2027-02', '日期错乱也看得到这个月');
+  const jan = P.calendar('2027-01', daily, weekly); assert.equal(jan.cells.length, 42);
+  assert.deepEqual(jan.cells.slice(0, 4), [null, null, null, null]); assert.deepEqual(jan.cells.slice(4, 8).map(x => x.score), [18, null, 15, undefined], '1 月 1 日是周五');
+  assert.equal(jan.cells.filter(Boolean).length, 31); assert.deepEqual(jan.weeks.map(x => x.day), ['2026-12-28', '2027-01-04']);
+  assert.deepEqual(P.calendar('2026-12', daily, weekly).weeks.map(x => x.day), ['2026-12-28']); assert.equal(P.calendar('2028-02', {}, {}).cells.filter(Boolean).length, 29);
 });

@@ -102,7 +102,34 @@
   /* 只看和某人的两人局，空串是没记名的；一人局不受影响 */
   const withMate = (log, mate) => log.filter(x => x.mode === 'solo' || (x.mate || '') === mate);
 
-  const api = { KEEP, digest, tidy, add, summary, lexicon, mates, withMate };
+  // —— 每日挑战和每周主题的成绩。log 是 { 日期: 得分，null 为没玩完 } ——
+  /* 完成几次、过关几次、平均分；只算玩完的，一次都没有时为 null */
+  function tally(log) {
+    const done = Object.values(log).filter(Number.isInteger);
+    return done.length ? { done: done.length, pass: done.filter(n => n >= M.PASS).length, mean: done.reduce((a, b) => a + b, 0) / done.length } : null;
+  }
+  /* 最长连续完成几天 */
+  function longest(log) {
+    let best = 0, run = 0, prev = '';
+    Object.keys(log).filter(d => Number.isInteger(log[d])).sort().forEach(d => { run = prev && M.shift(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
+    return best;
+  }
+  /* 有成绩的头一个月到这个月，形如 2026-12。跨月的一周，两头的月份都算 */
+  function months(daily, weekly, today) {
+    const first = [...Object.keys(daily), ...Object.keys(weekly)].map(d => d.slice(0, 7)).sort()[0], out = [];
+    let [y, m] = today.split('-').map(Number), s = today.slice(0, 7);
+    do { out.unshift(s); if (!--m) { m = 12; y--; } s = `${y}-${String(m).padStart(2, '0')}`; } while (first && s >= first && out.length < 60); // 从这个月往前数，日期错乱时也不会数到没完
+    return out;
+  }
+  /* 一个月的日历，周一开头，固定六行，不在这个月的格子为 null；weeks 是和这个月有重叠、又有成绩的周 */
+  function calendar(month, daily, weekly) {
+    const first = month + '-01', from = M.shift(first, -M.weekday(first)), all = Array.from({ length: 42 }, (_, i) => M.shift(from, i));
+    const read = (log, day) => ({ day, score: Object.prototype.hasOwnProperty.call(log, day) ? log[day] : undefined });
+    return { cells: all.map(d => (d.slice(0, 7) === month ? read(daily, d) : null)),
+      weeks: all.filter((d, i) => i % 7 === 0 && (d.slice(0, 7) === month || M.shift(d, 6).slice(0, 7) === month)).map(d => read(weekly, d)).filter(x => x.score !== undefined) };
+  }
+
+  const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, mates, withMate };
   root.TY = Object.assign(root.TY || {}, { profile: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
