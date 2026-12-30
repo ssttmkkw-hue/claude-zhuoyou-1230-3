@@ -175,3 +175,22 @@ test('进阶出题：遍历全部谜底与错猜顺序，守住 3、5、8 上限
   });
   assert.ok(wide.hard[0] > wide.normal[0] && wide.hard[1] > wide.normal[1], JSON.stringify(wide));
 });
+
+/* —— 教 AI —— */
+test('教过的联想：主组属性、副组属性、整组都能教会和忘掉，只影响被教的词', () => {
+  const v1 = snap(['animal', 'sharp', n, n], ['plant', 'red', n, n], ['vehicle', 'fast', n, n]), list = A.missed('熊猫', [v1, v1], {});
+  assert.deepEqual(list, [{ cls: null, attrs: ['sharp'] }, { cls: 'plant', attrs: ['red'] }, { cls: 'vehicle', attrs: ['fast'], link: true }]);
+  const before = A.score('熊猫', v1).total, others = W.slice(1).map(w => A.score(w, v1).total);
+  let t = {}; const gains = [3, 3, 6]; let now = before;
+  list.forEach((x, i) => { t = A.teach(t, '熊猫', x); assert.ok(A.isTaught(t, '熊猫', x)); assert.equal(A.score('熊猫', v1, t).total, now += gains[i]); });
+  assert.deepEqual(A.missed('熊猫', [v1], t), []);
+  assert.deepEqual(W.slice(1).map(w => A.score(w, v1, t).total), others);
+  assert.equal(A.score('熊猫', v1).total, before, '题库本身不变');
+  list.forEach(x => { t = A.teach(t, '熊猫', x, false); assert.equal(A.isTaught(t, '熊猫', x), false); });
+  assert.deepEqual(t, {});
+});
+
+test('教过的联想损坏时只丢掉坏的部分', () => {
+  [null, 1, 'x', [], { constructor: { attrs: ['red'] }, 没有的词: { attrs: ['red'] } }, { 熊猫: null }, { 熊猫: { attrs: 'red', links: 3 } }].forEach(x => assert.deepEqual(A.tidy(x), {}));
+  assert.deepEqual(A.tidy({ 熊猫: { attrs: ['red', 'red', 'toString', 'animal', 5], links: { bw: ['red'], place: ['cold', 'x'], constructor: [] } } }), { 熊猫: { attrs: ['red'], links: { place: ['cold'] } } });
+});

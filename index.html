@@ -25,11 +25,11 @@
     <button id="duo" type="button"><strong>两人玩</strong><small id="duo-text"></small></button>
     <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="hard">进阶</button></div>
     <p id="level-text"></p>
-    <div class="pair"><button id="demo" type="button">看个例子</button><button id="home-help" type="button">玩法</button></div>
+    <div class="pair trio"><button id="demo" type="button">看例子</button><button id="home-help" type="button">玩法</button><button id="notes" type="button">AI 笔记</button></div>
   </section>
 
   <section class="brief v-edit" aria-label="本题">
-    <div class="target">
+    <div class="target" id="edit-title" role="group" tabindex="-1">
       <span id="left"></span><strong id="target"></strong>
       <button id="veil" type="button" aria-pressed="false">遮住</button>
     </div>
@@ -87,6 +87,7 @@
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="speech" role="status" aria-live="polite"></div>
 
 <dialog id="sheet" aria-labelledby="sheet-title">
   <div class="sheet-body">

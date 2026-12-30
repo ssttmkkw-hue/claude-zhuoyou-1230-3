@@ -440,6 +440,42 @@ try {
       await settle(); await tap(slot(0, 1)); assert.equal(await ev(`document.getElementById('stale').hidden`), false); assert.equal(await ev(`localStorage.getItem('tubiao-fanyishe:match')`), other);
     } finally { w2.close(); await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`); }
   });
+  // —— 第 6 轮：教 AI、焦点与播报、旧存档 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} 教 AI：结算页教会，笔记可忘掉，下一局生效`, async () => {
+      for (const [g, s, t, id] of [[0, 0, 1, 'animal'], [0, 1, 3, 'sharp'], [1, 0, 1, 'vehicle'], [1, 1, 5, 'fast']]) { await tap(slot(g, s)); await settle(); await tap(`#tabs button:nth-child(${t})`); await tap(icon(id)); }
+      await publish(); assert.match(await text('#cover-title'), /老虎/); assert.match(await text('#cover-why'), /AI 不知道熊猫可以是「尖锐」，熊猫和「快速」的交通有关/); await audit('没认出'); await shot(`${w}-missed`);
+      await go('#take'); await giveUp(); await settle(); await audit('可教'); const b = i => `#ledger .teach button:nth-of-type(${i})`;
+      await tap(b(1)); await tap(b(2)); assert.equal(await ev(`document.querySelectorAll('#ledger .teach [aria-pressed=true]').length`), 2); await shot(`${w}-teach`);
+      await tap(b(2)); await tap(b(2)); await open(); assert.equal(await ev(`document.querySelectorAll('#ledger .teach [aria-pressed=true]').length`), 2, '刷新后仍记得');
+      await go('#menu'); await tap('#sheet-actions button:last-child'); await go('#notes'); assert.match(await text('#sheet-content'), /2 条/); await audit('笔记'); await shot(`${w}-notes`);
+      await settle(); await tap('#sheet-content .teach button:nth-child(2)'); assert.match(await text('#sheet-content'), /1 条/); await tap('#sheet-actions button');
+      await open(); await tap('#solo'); await tap('#sheet-actions button:last-child'); await settle();
+      await tap(icon('animal')); await settle(); await tap('#tabs button:nth-child(3)'); await tap(icon('sharp')); await publish();
+      assert.match(await text(await screen() === 'cover' ? '#cover-why' : '#ledger'), /「熊猫」「老虎」同为 6 分/);
+      assert.doesNotMatch(await text('#app'), /不知道|没认出/);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('读屏：换屏焦点有着落，放置移除有播报，线索按组命名，交接页不留谜底', async () => {
+    const focus = () => ev(`document.activeElement.id||document.activeElement.dataset.icon||document.activeElement.tagName`), said = () => text('#speech');
+    assert.equal(await focus(), 'edit-title'); assert.equal(await ev(`document.activeElement.getAttribute('aria-label')`), '谜底，熊猫，还能猜 3 次');
+    await tap('#veil'); assert.equal(await ev(`document.getElementById('edit-title').getAttribute('aria-label')`), '谜底，已遮住，还能猜 3 次'); await tap('#veil');
+    await ev(`(()=>{const b=document.querySelector('${icon('animal')}');b.focus();b.click()})()`); assert.equal(await focus(), 'bw', '换类别后焦点丢失'); assert.equal(await said(), '动物放入第 1 组，共 1 个图标');
+    await settle(); await tap(icon('bw')); await tap(slot(0, 1)); assert.equal(await said(), '已从第 1 组移除黑白，共 1 个图标'); await tap('#undo'); assert.equal(await said(), '已撤销，共 2 个图标');
+    await tap('#check'); assert.equal(await ev(`document.querySelector('#sheet .clue').getAttribute('aria-label')`), '第 1 组：动物，黑白');
+    await load(SEED, 'duo'); await tap(icon('animal')); await publish(); assert.equal(await focus(), 'cover-title'); assert.equal(await said(), ''); assert.equal(await pageHas('熊猫'), false);
+    await go('#take'); assert.equal(await focus(), 'guess-title'); assert.equal(await ev(`document.querySelector('#clues .crow').getAttribute('aria-label')`), '第 1 组，主组');
+    await go('#confirm'); assert.match(await toastText(), /先选/); await sleep(2300); assert.equal(await toastText(), '', '过时提示要清掉');
+    const bare = await ev(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&!(b.getAttribute('aria-label')||b.textContent).trim()).length`); assert.equal(bare, 0);
+  });
+  await check('第 5 轮的旧存档：扩充题库后照常续玩', async () => {
+    const q = M.plan(7, 8)[0];
+    const old = { v: 1, id: 'old', mode: 'duo', level: 'normal', seed: 7, draft: null, games: [{ target: q.target, versions: [], guesses: [], gaveUp: 'author' }], away: false, rerun: false, tab: 'x' };
+    await ev(`localStorage.setItem('tubiao-fanyishe:match',${J(J(old))})`); await open();
+    assert.equal(await screen(), 'done'); assert.match(await text('#ledger'), new RegExp(q.target)); await go('#go'); await go('#take'); assert.equal(await text('#target'), M.plan(7, 8)[1].target);
+  });
   await check('断网后从发布玩到总成绩并重开', async () => {
     await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     try {

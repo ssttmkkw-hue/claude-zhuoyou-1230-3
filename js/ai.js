@@ -5,9 +5,65 @@
   'use strict';
   const T = root.TY || {};
   const { BOOK } = T.words || require('./words.js');
+  const { ICONS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
   const P = { cls: 4, link: 2, noLink: -2, hit: 2, miss: -1 };
   const VERSIONS = 3;
+
+  // —— 玩家教过的联想：{ 词: { attrs: [属性], links: { 物类: [属性] } } }，公开资料，只影响机器猜词 ——
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const isKind = (id, kind) => typeof id === 'string' && own(ICONS, id) && ICONS[id].kind === kind;
+  const attrsOf = x => (Array.isArray(x) ? [...new Set(x)].filter(id => isKind(id, 'attr')) : []);
+  /* 返回干净的副本，认不出的内容直接丢掉 */
+  function tidy(taught) {
+    const out = {}, obj = x => (x && typeof x === 'object' ? x : {});
+    Object.keys(obj(taught)).filter(w => own(BOOK, w)).forEach(w => {
+      const t = obj(taught[w]), attrs = attrsOf(t.attrs), links = {};
+      Object.keys(obj(t.links)).filter(c => isKind(c, 'class')).forEach(c => { links[c] = attrsOf(t.links[c]); });
+      if (attrs.length || Object.keys(links).length) out[w] = { attrs, links };
+    });
+    return out;
+  }
+  const has = (w, cls) => BOOK[w].links.some(l => l.cls === cls);
+  /* 词条加上教过的内容 */
+  function known(name, taught) {
+    const w = BOOK[name], t = taught && own(taught, name) ? taught[name] : null;
+    if (!t) return w;
+    return Object.assign({}, w, { also: [...w.also, ...t.attrs], links: [
+      ...w.links.map(l => (own(t.links, l.cls) ? Object.assign({}, l, { also: [...l.also, ...t.links[l.cls]] }) : l)),
+      ...Object.keys(t.links).filter(c => !has(name, c)).map(cls => ({ cls, note: '', attrs: [], also: t.links[cls] }))] });
+  }
+  /* 谜底在各版线索里被扣分的地方，每项可单独教：
+     { cls: null, attrs: [属性] } 主组属性；{ cls, attrs: [属性] } 副组属性；{ cls, attrs, link: true } 整组没对上 */
+  function missed(name, snapshots, taught) {
+    const out = [], add = x => { if (!out.some(y => JSON.stringify(y) === JSON.stringify(x))) out.push(x); };
+    const w = known(name, taught);
+    snapshots.forEach(snap => {
+      const { parts } = score(name, snap, taught);
+      snap.forEach(c => {
+        const mine = parts.filter(p => p.no === c.no);
+        if (c.no > 1 && mine[0].delta === P.noLink) { if (!w.links.some(l => l.cls === c.cls)) add({ cls: c.cls, attrs: [...c.attrs].sort(), link: true }); }
+        else mine.slice(1).filter(p => p.delta === P.miss).forEach(p => add({ cls: c.no > 1 ? c.cls : null, attrs: [p.id] }));
+      });
+    });
+    return out;
+  }
+  const isTaught = (taught, name, x) => {
+    const t = own(taught, name) ? taught[name] : null, list = t && (x.cls ? own(t.links, x.cls) && t.links[x.cls] : t.attrs);
+    return !!list && x.attrs.every(a => list.includes(a));
+  };
+  /* 教会或忘掉一项，返回新资料 */
+  function teach(taught, name, x, on = true) {
+    const all = tidy(taught), t = all[name] || (all[name] = { attrs: [], links: {} });
+    const mix = list => (on ? [...list, ...x.attrs] : list.filter(a => !x.attrs.includes(a)));
+    if (!x.cls) t.attrs = mix(t.attrs);
+    else if (!on && x.link) delete t.links[x.cls];
+    else {
+      t.links[x.cls] = mix(t.links[x.cls] || []);
+      if (!t.links[x.cls].length && has(name, x.cls)) delete t.links[x.cls];
+    }
+    return tidy(all);
+  }
 
   const sum = parts => parts.reduce((t, p) => t + (p.delta || 0), 0);
   const attrParts = (clue, owner) => clue.attrs.map(id =>
@@ -28,8 +84,8 @@
   }
 
   /* 一个词对一版线索的得分与逐图标明细，明细顺序与线索一致 */
-  function score(name, snapshot) {
-    const w = BOOK[name], main = snapshot.find(c => c.no === 1), subs = snapshot.filter(c => c.no !== 1);
+  function score(name, snapshot, taught) {
+    const w = known(name, taught), main = snapshot.find(c => c.no === 1), subs = snapshot.filter(c => c.no !== 1);
     const parts = [{ no: 1, id: main.cls, delta: main.cls === w.cls ? P.cls : 0 }, ...attrParts(main, w), ...pair(subs, w.links)];
     return { word: name, total: sum(parts), parts };
   }
@@ -44,9 +100,9 @@
 
   const remaining = v => v.words.filter(w => !v.guesses.some(g => g.word === w));
 
-  function guess(v) {
+  function guess(v, taught) {
     const now = v.snapshots[v.snapshots.length - 1];
-    const ranking = remaining(v).map(w => score(w, now)).sort((a, b) => b.total - a.total); // 稳定排序，平分保持候选顺序
+    const ranking = remaining(v).map(w => score(w, now, taught)).sort((a, b) => b.total - a.total); // 稳定排序，平分保持候选顺序
     const tied = ranking.filter(r => r.total === ranking[0].total).map(r => r.word);
     return { word: tied[draw(v.seed, v.guesses.length, tied.length)], tied, ranking };
   }
@@ -135,7 +191,7 @@
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };
   }
 
-  const api = { P, VERSIONS, score, draw, guess, author, reviewed, gap };
+  const api = { P, VERSIONS, score, draw, guess, author, reviewed, gap, tidy, teach, isTaught, missed };
   root.TY = Object.assign(root.TY || {}, { ai: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

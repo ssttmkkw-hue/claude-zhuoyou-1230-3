@@ -148,3 +148,28 @@ test('单人局：猜题者看不到谜底，AI 猜题不受谜底影响', () =>
   const first = new Set(words.map(t => A.guess(J.view(J.act(J.create('g', words, t, 77), { id: 'g', seq: 0, seat: 'author', type: 'publish', groups }).state, 'guesser')).word));
   assert.equal(first.size, 1);
 });
+
+test('扩充题库后，旧存档仍按当时的八组题续玩', () => {
+  assert.ok(GROUPS.length >= 12);
+  for (let seed = 0; seed < 30; seed++) {
+    const m = step(M.create({ id: 'x', mode: 'solo', seed, bank: 8 })), old = clone(M.pack(m)); delete old.bank; delete old.taught;
+    const back = M.unpack(old).match;
+    assert.deepEqual(back, m);
+    assert.deepEqual(finishAll(back).games.map(g => g.target), M.plan(seed, 8).map(q => q.target));
+  }
+  const now = clone(M.pack(M.create({ id: 'x', mode: 'solo', seed: 1 })));
+  [5, 99, 8.5, '8', null].forEach(bank => assert.equal(M.unpack({ ...now, bank }), null));
+});
+function finishAll(m) { for (;;) { m = finish(m); if (M.over(m)) return m; m = ok(M.next(m, M.round(m))); } }
+
+test('教过的联想随整局保存、中途不变，AI 猜题用得上且仍不看谜底', () => {
+  const taught = { 蜗牛: { attrs: ['fast'], links: {} } }, seed = [...Array(5000).keys()].find(s => M.plan(s)[0].target === '蜗牛');
+  const groups = [['animal', 'fast', 'soft', 'hard'], [null, null, null, null], [null, null, null, null]];
+  const play = t => { const m = M.create({ id: 'x', mode: 'solo', seed, taught: t }); return [m, ok(send(m, { type: 'publish', groups }))]; };
+  const [m, done] = play(taught);
+  assert.equal(M.total(done), 3);
+  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  taught.蜗牛.attrs.push('red'); assert.deepEqual(m.taught.蜗牛.attrs, ['fast']);
+  const first = new Set(GROUPS[0].words.map(w => A.guess(J.view(J.act(J.create('g', GROUPS[0].words, w, 77), { id: 'g', seq: 0, seat: 'author', type: 'publish', groups }).state, 'guesser'), m.taught).word));
+  assert.deepEqual([...first], ['蜗牛']);
+});
