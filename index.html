@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f4e5f">
 <title>图标翻译社</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=12">
+<link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
 <main id="app">
@@ -24,11 +24,11 @@
     <button id="resume" type="button" class="primary" hidden></button>
     <div class="pair modes"><button id="solo" type="button"><strong>一人玩</strong><small id="solo-text"></small></button><button id="duo" type="button"><strong>两人玩</strong><small id="duo-text"></small></button></div>
     <div class="pair modes"><button id="free" type="button"><strong>自由出题</strong><small id="free-text"></small></button><button id="pair" type="button"><strong>默契挑战</strong><small id="pair-text"></small></button></div>
-    <button id="party" type="button"><strong>聚会</strong><small>三到六人，看图标喊答案</small></button>
+    <div class="pair modes low"><button id="party" type="button"><strong>聚会</strong><small>三到六人抢答</small></button><button id="daily" type="button"><strong>每日挑战</strong><small id="daily-text"></small></button></div>
     <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="mid">熟练</button><button type="button" data-level="hard">进阶</button><button type="button" data-level="mini">极简</button></div>
     <button id="decline" type="button" hidden>不玩这几题，随机开局</button>
     <p id="level-text"></p>
-    <div class="pair trio"><button id="demo" type="button">看例子</button><button id="home-help" type="button">玩法</button><button id="notes" type="button">AI 笔记</button><button id="limit" type="button"></button></div>
+    <div class="pair trio"><button id="demo" type="button">新手教学</button><button id="home-help" type="button">玩法</button><button id="notes" type="button">AI 笔记</button><button id="limit" type="button"></button></div>
   </section>
 
   <section class="brief v-edit" aria-label="本题">
@@ -84,6 +84,7 @@
   <section id="guess" class="v-guess" aria-label="看图标猜词" hidden>
     <h2 id="guess-title" tabindex="-1"></h2>
     <div id="clues"></div>
+    <p id="gone" hidden></p>
     <div id="choices" role="group" aria-label="六个候选词"></div>
     <div id="reply"><p id="reply-hint"></p><input id="answer" type="text" aria-label="你的答案" placeholder="写下你的答案" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></div>
     <button id="confirm" type="button" class="primary"></button>
@@ -122,13 +123,14 @@
 </dialog>
 
 <noscript>请开启 JavaScript 后再玩。</noscript>
-<script src="js/icons.js?v=12"></script>
-<script src="js/words.js?v=12"></script>
-<script src="js/editor.js?v=12"></script>
-<script src="js/ideas.js?v=12"></script>
-<script src="js/judge.js?v=12"></script>
-<script src="js/ai.js?v=12"></script>
-<script src="js/match.js?v=12"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/icons.js?v=13"></script>
+<script src="js/words.js?v=13"></script>
+<script src="js/editor.js?v=13"></script>
+<script src="js/ideas.js?v=13"></script>
+<script src="js/judge.js?v=13"></script>
+<script src="js/ai.js?v=13"></script>
+<script src="js/match.js?v=13"></script>
+<script src="js/lesson.js?v=13"></script>
+<script src="js/app.js?v=13"></script>
 </body>
 </html>

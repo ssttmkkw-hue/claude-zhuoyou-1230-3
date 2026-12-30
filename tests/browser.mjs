@@ -397,7 +397,7 @@ try {
       assert.match(await text('#sheet-content'), /「斑马」说得通，可熊猫也/); await audit('例子二'); await shot(`${w}-demo2`);
       await tap('#sheet-actions button:nth-child(1)'); assert.match(await text('#sheet-content'), /不是「斑马」/);
       await tap('#sheet-actions button:nth-child(2)'); assert.equal(await title(), '对，是熊猫'); await audit('例子三');
-      await tap('#sheet-actions button'); assert.equal(await screen(), 'home');
+      await tap('#sheet-actions button:first-child'); assert.equal(await screen(), 'home');
     });
     await check(`${w}×${h} 进阶：首版限三个图标，发布后放宽到五个，刷新后仍然有效`, async () => {
       await load(SEED, null); await tap('#levels [data-level=hard]'); await audit('首页进阶'); assert.match(await text('#level-text'), /3、5、8/);
@@ -494,7 +494,7 @@ try {
       assert.equal(await ev(`document.querySelectorAll('#recap svg').length`), 2); await audit('回顾'); await shot(`${w}-recap`); await go('#board button:nth-of-type(6)'); assert.match(await title(), /第 6 题/); await tap('#sheet-actions button');
       await go('#share'); await audit('发给朋友'); await shot(`${w}-share`);
       const msg = await ev(`document.querySelector('#sheet textarea').value`), link = msg.split('\n').pop();
-      assert.match(msg, /两人局 · 熟练\n18\/18 分，过关（3 3 3 3 3 3）/); assert.equal(link, `${BASE}?six=mid-12-${SEED}`);
+      assert.match(msg, /两人局 · 熟练\n18\/18 分，过关（3 3 3 3 3 3）/); assert.equal(link, `${BASE}?six=mid-15-${SEED}`);
       M.plan(SEED).forEach(q => assert.ok(!msg.includes(q.target), '战绩泄露谜底'));
       await go('#copy'); await sleep(200); assert.match(await text('#sheet-content'), /已复制|手动复制/); assert.equal(await isOpen(), true); await tap('#sheet-actions button');
       // 朋友那边：没有存档
@@ -502,7 +502,7 @@ try {
       await tap('#solo'); assert.equal(await text('#target'), '熊猫'); assert.match(await text('#check'), /\/4$/); assert.equal(await ev('location.search'), '');
       await settle(); await tap(icon('animal')); await visit(BASE, true); assert.equal(await grid(), 'animal,,,|,,,|,,,', '开局后刷新照常续玩');
       // 自己有没玩完的局时收到链接：旧局不丢，确认后才换
-      const other = `${BASE}?six=hard-12-${PANDAS[1]}`;
+      const other = `${BASE}?six=hard-12-${range.find(s => M.plan(s, 12)[0].target === "熊猫")}`;
       await visit(other, true); assert.equal(await screen(), 'home'); assert.equal(await ev(`document.getElementById('resume').hidden`), false); await audit('受邀且有旧局'); await shot(`${w}-invite-resume`);
       assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1})()`), true, '受邀首页溢出');
       await tap('#resume'); assert.equal(await grid(), 'animal,,,|,,,|,,,'); assert.equal(await ev('location.search'), '');
@@ -558,7 +558,7 @@ try {
       await load(SEED, null); await tap('#levels [data-level=mini]'); assert.match(await text('#level-text'), /三个图标/); assert.match(await text('#home-text'), /四题.*满分 12，拿到 8 分/); await tap('#solo');
       for (let i = 0; i < 4; i++) { await settle(); assert.match(await text('#status'), new RegExp(`第 ${i + 1}/4 题`)); if (await screen() === 'edit') { assert.match(await text('#check'), /\/3$/); await giveUp(); } else await guess(target(SEED, i)); await go('#go'); }
       assert.match(await text('#final-title'), /没过关：6 \/ 12/); assert.match(await text('#final-text'), /差 2 分/); await settle(); await audit('极简总成绩');
-      await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /同样四题[^]*six=mini-12-/); await tap('#sheet-actions button');
+      await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /同样四题[^]*six=mini-15-/); await tap('#sheet-actions button');
     });
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
@@ -592,8 +592,8 @@ try {
       await visit(msg.split('\n').pop()); assert.equal(await screen(), 'home'); assert.deepEqual(await ev(`['solo','duo','free','party','pair','levels'].filter(i=>document.getElementById(i).offsetParent)`), ['pair']); await audit('默契受邀'); await shot(`${w}-pair-invite`);
       await tap('#pair'); await go('#take'); assert.equal(await text('#target'), words[0]);
     });
-    await check(`${w}×${h} 关系图标：选择、撤销、改换、刷新、发布，猜者看得到；题库局没有`, async () => {
-      assert.equal(await ev(`[...document.querySelectorAll('.rel')].every(b=>!b.offsetParent)`), true);
+    await check(`${w}×${h} 关系图标：选择、撤销、改换、刷新、发布，猜者看得到；一人局也有`, async () => {
+      assert.equal(await ev(`[...document.querySelectorAll('#slots .rel')].every(b=>!!b.offsetParent)`), true); await audit('一人局编辑'); await shot(`${w}-solo-rel`);
       await load(SEED, 'free'); await go('#take'); await type('#pen', '雨衣'); await go('#written'); await lay('tool', 'red'); await tap(slot(1, 0)); await lay('person');
       const rel = '#slots .row:nth-child(2) .rel'; await tap(rel); await settle(); await audit('选关系'); await shot(`${w}-rel-sheet`); await tap('#sheet [data-rel=use]');
       assert.match(await text(rel), /用于/); assert.match(await text('#check'), /4\/8/); await tap('#undo'); assert.match(await text(rel), /＋关系/); await tap('#redo'); await settle(); await audit('关系编辑'); await shot(`${w}-rel-edit`);
@@ -668,6 +668,48 @@ try {
     await load(SEED, 'solo'); await go('#menu'); await tap('#sheet-actions button:last-child'); await ev(`localStorage.setItem('tubiao-fanyishe:record',JSON.stringify({level:'mini',limit:60,best:{'solo-mini':12,'duo-mini':12,'free-mini':12,'pair-normal':18}}))`); await open();
     assert.equal(await screen(), 'home'); assert.match(await text('#duo-text'), /最好 12/); await audit('最挤首页'); await shot('320-home-full'); assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1&&h.firstElementChild.getBoundingClientRect().top>=0})()`), true);
   });
+  // —— 第 11 轮：练习出题、一人局的关系、去掉的图标、每日挑战 ——
+  const pick = id => tap(`#lesson [data-pick=${id}]`), lesson = () => text('#lesson-say');
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} 练习出题：放错有解释，先猜错，补一组后猜中，接着开始一人局`, async () => {
+      await load(SEED, null); await tap('#demo'); await go('#sheet-actions button:nth-child(2)'); await go('#sheet-actions button:nth-child(2)'); await go('#sheet-actions button:nth-child(2)');
+      const fits = async where => { await audit(where); assert.equal(await ev(`(()=>{const c=document.getElementById('sheet-content');return c.scrollHeight<=c.clientHeight+1})()`), true, where + '要滚动'); };
+      assert.equal(await title(), '练习：你来出题'); await settle(); await fits('练习一'); await shot(`${w}-lesson1`);
+      await tap('#sheet-actions button:last-child'); assert.equal(await isOpen(), true, '没放好不能猜'); await pick('food'); assert.match(await lesson(), /企鹅不是食物/); await pick('animal'); await pick('yellow'); assert.match(await lesson(), /说不上「黄色」/);
+      await pick('bw'); await pick('soft'); await fits('练习二'); await tap('#sheet-actions button:last-child'); assert.match(await lesson(), /AI 猜「熊猫」，不对/); await fits('练习三'); await shot(`${w}-lesson2`);
+      await pick('vehicle'); assert.match(await lesson(), /扯不上关系/); await pick('place'); await pick('hot'); assert.match(await lesson(), /对不上/); await pick('cold'); await fits('练习四');
+      await tap('#sheet-actions button:last-child'); assert.match(await lesson(), /对了！第 2 次猜中，得 2 分/); await fits('练习完'); await shot(`${w}-lesson3`);
+      await tap('#sheet-actions button:first-child'); assert.match(await lesson(), /谜底是「企鹅」/); assert.equal(await ev(`document.querySelectorAll('#lesson .lrow').length`), 1);
+      await tap('#sheet-actions button:first-child'); assert.equal(await isOpen(), false); assert.equal(await screen(), 'home');
+      await tap('#demo'); for (let i = 0; i < 3; i++) await go('#sheet-actions button:nth-child(2)'); await settle();
+      for (const id of ['animal', 'slow']) await pick(id); await tap('#sheet-actions button:last-child'); for (const id of ['food', 'small']) await pick(id); await tap('#sheet-actions button:last-child'); assert.match(await lesson(), /对了/);
+      await tap('#sheet-actions button:last-child'); assert.equal(await isOpen(), false); assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), '熊猫');
+    });
+    await check(`${w}×${h} 一人局写关系：AI 认得，算分表里看得到`, async () => {
+      await lay('animal', 'red'); await tap(slot(1, 0)); await lay('plant'); await tap('#slots .row:nth-child(2) .rel'); await settle(); await audit('选关系'); assert.match(await text('#sheet'), /AI 也认/); await go('#sheet [data-rel=need]'); await publish();
+      if (await screen() === 'cover') { await settle(); await audit('AI 猜错'); assert.match(await text('#cover-why'), /需要/); await shot(`${w}-ai-rel`); await go('#take'); await giveUp(); }
+      assert.match(await text('#ledger'), /需要/); assert.ok(!(await text('.teach').catch(() => '')).includes('需要'));
+    });
+    await check(`${w}×${h} 改线索：预览说明加减，猜者看得到去掉了什么`, async () => {
+      await load(SEED, 'duo'); await lay('animal', 'bw'); await publish(); await go('#take'); await guess('斑马'); await go('#take'); await settle();
+      await tap(slot(0, 1)); await tap('#tabs button:nth-child(5)'); await tap(icon('quiet')); await tap('#check'); assert.equal(await text('#change'), '比上一版新增：第 1 组「安静」。去掉：第 1 组「黑白」。'); await go('#sheet-actions button:last-child'); await go('#take');
+      assert.equal(await text('#gone'), '这一版去掉了：第 1 组「黑白」'); assert.equal(await ev(`document.querySelectorAll('#clues i').length`), 1); await settle(); await audit('去掉的图标'); await shot(`${w}-gone`);
+      await guess('熊猫'); assert.equal(await text('#gone'), '');
+    });
+    await check(`${w}×${h} 每日挑战：说明、开局、续玩、记分、再玩不计分`, async () => {
+      await load(SEED, null); const day = await ev(`TY.match.dayOf(new Date())`), seed = M.dailySeed(day), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).daily`);
+      await tap('#daily'); await settle(); await audit('每日说明'); await shot(`${w}-daily`); await tap('#sheet-actions button:last-child');
+      assert.equal(await text('#target'), M.plan(seed)[0].target); assert.deepEqual(await log(), { [day]: null }); await open(); assert.equal(await text('#target'), M.plan(seed)[0].target);
+      await go('#menu'); await tap('#sheet-actions button:last-child'); assert.match(await text('#resume'), /继续每日挑战，第 1 题|继续每日挑战（熟练），第 1 题/); await go('#daily'); assert.equal(await screen(), 'edit', '没玩完时直接接着玩');
+      for (let i = 0; i < 6; i++) { await settle(); if (await screen() === 'edit') await giveUp(); else await guess(M.plan(seed)[i].target); await go('#go'); }
+      assert.match(await text('#final-text'), /每日挑战/); assert.deepEqual(await log(), { [day]: 9 }); await settle(); await audit('每日成绩'); await shot(`${w}-daily-final`);
+      await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /每日挑战 · 熟练/); await tap('#sheet-actions button'); await go('#home-go'); assert.equal(await text('#daily-text'), '今天 9 分');
+      await go('#daily'); assert.match(await text('#sheet'), /得 9 分.*不计成绩/); await go('#sheet-actions button:last-child'); for (let i = 0; i < 6; i++) { await settle(); if (await screen() === 'guess') await giveUp(); else if (await screen() === 'edit') await giveUp(); await go('#go'); }
+      assert.deepEqual(await log(), { [day]: 9 });
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
   if (!process.env.SITE) await check('服务器停掉后仍能重新打开并续玩，带参数的网址也行；恢复后换上新版', async () => {
     await ev(`navigator.serviceWorker.ready.then(()=>1)`); for (let i = 0; i < 50 && !(await ev(`!!navigator.serviceWorker.controller`)); i++) await sleep(100);
     await tap(icon('animal'));
@@ -678,7 +720,7 @@ try {
     } finally { serverDown = false; }
     await ev(`caches.open('tubiao-fanyishe').then(c=>c.put(new URL('js/old.js?v=1',location.href).href,new Response('x')))`);
     await open(); await sleep(500);
-    const list = await ev(`caches.open('tubiao-fanyishe').then(c=>c.keys()).then(k=>k.map(q=>q.url))`); assert.ok(!list.some(u => u.includes('old.js')), '旧文件应清掉'); assert.equal(list.length, 10);
+    const list = await ev(`caches.open('tubiao-fanyishe').then(c=>c.keys()).then(k=>k.map(q=>q.url))`); assert.ok(!list.some(u => u.includes('old.js')), '旧文件应清掉'); assert.equal(list.length, 11);
   });
   await check('断网后从发布玩到总成绩并重开', async () => {
     await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });

@@ -7,7 +7,7 @@
   const { BOOK } = T.words || require('./words.js');
   const { ICONS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
-  const P = { cls: 4, link: 2, noLink: -2, hit: 2, miss: -1, weak: 1, weakHit: 1 };
+  const P = { cls: 4, link: 2, noLink: -2, hit: 2, miss: -1, weak: 1, weakHit: 1, rel: 1, not: -2 };
   const VERSIONS = 3;
 
   // —— 玩家教过的联想：{ 词: { attrs: [属性], links: { 物类: [属性] } } }，公开资料，只影响机器猜词 ——
@@ -42,7 +42,7 @@
       const { parts } = score(name, snap, taught);
       snap.forEach(c => {
         const mine = parts.filter(p => p.no === c.no);
-        if (c.no > 1 && (mine[0].delta === P.noLink || (mine[0].weak && mine.some(p => !p.delta)))) { if (!w.links.some(l => l.cls === c.cls)) add({ cls: c.cls, attrs: [...c.attrs].sort(), link: true }); }
+        if (c.no > 1 && (mine[0].delta === P.noLink || (mine[0].weak && mine.some(p => !p.rel && !p.delta)))) { if (!w.links.some(l => l.cls === c.cls)) add({ cls: c.cls, attrs: [...c.attrs].sort(), link: true }); }
         else mine.slice(1).filter(p => p.delta === P.miss).forEach(p => add({ cls: c.no > 1 ? c.cls : null, attrs: [p.id] }));
       });
     });
@@ -72,15 +72,22 @@
   const weakParts = (clue, owner) => [{ no: clue.no, id: clue.cls, delta: P.weak, weak: true },
     ...clue.attrs.map(id => ({ no: clue.no, id, delta: owner.attrs.includes(id) ? P.weakHit : 0 }))];
 
+  /* 关系：配上相关事物后，说对了加 1，不对或没收录都不扣。没配上时不计 */
+  const relParts = (clue, l) => (clue.rel ? [{ no: clue.no, id: clue.rel, rel: true, delta: !l ? null : (l.rel || []).includes(clue.rel) ? P.rel : 0 }] : []);
+  /* 「不是」：不找相关事物，只看候选词自己有没有这些属性，有就扣。没有也不加分，免得没收录的属性变成加分 */
+  const notParts = (clue, w) => [{ no: clue.no, id: clue.cls, delta: null },
+    ...clue.attrs.map(id => ({ no: clue.no, id, delta: w.attrs.includes(id) || w.also.includes(id) ? P.not : 0 })), { no: clue.no, id: clue.rel, rel: true, delta: null }];
+
   /* 第 2、3 组与候选词的相关事物一对一配对，取总分最高的一种 */
-  function pair(clues, links) {
+  function pair(clues, links, w) {
     if (!clues.length) return [];
     const [c, ...rest] = clues;
+    if (c.rel === 'not') return [...notParts(c, w), ...pair(rest, links, w)];
     // 没有同类事物：整组只扣一次，组内属性不再计（delta 为 null）
-    let best = [{ no: c.no, id: c.cls, delta: P.noLink }, ...c.attrs.map(id => ({ no: c.no, id, delta: null })), ...pair(rest, links)];
+    let best = [{ no: c.no, id: c.cls, delta: P.noLink }, ...c.attrs.map(id => ({ no: c.no, id, delta: null })), ...relParts(c), ...pair(rest, links, w)];
     links.forEach((l, i) => {
       if (l.cls !== c.cls) return;
-      const parts = [...(l.also ? [{ no: c.no, id: c.cls, delta: P.link }, ...attrParts(c, l)] : weakParts(c, l)), ...pair(rest, links.filter((_, j) => j !== i))];
+      const parts = [...(l.also ? [{ no: c.no, id: c.cls, delta: P.link }, ...attrParts(c, l)] : weakParts(c, l)), ...relParts(c, l), ...pair(rest, links.filter((_, j) => j !== i), w)];
       if (sum(parts) > sum(best)) best = parts;
     });
     return best;
@@ -89,7 +96,7 @@
   /* 一个词对一版线索的得分与逐图标明细，明细顺序与线索一致 */
   function score(name, snapshot, taught) {
     const w = known(name, taught), main = snapshot.find(c => c.no === 1), subs = snapshot.filter(c => c.no !== 1);
-    const parts = [{ no: 1, id: main.cls, delta: main.cls === w.cls ? P.cls : 0 }, ...attrParts(main, w), ...pair(subs, [...w.links, ...(w.weak || [])])];
+    const parts = [{ no: 1, id: main.cls, delta: main.cls === w.cls ? P.cls : 0 }, ...attrParts(main, w), ...pair(subs, [...w.links, ...(w.weak || [])], w)];
     return { word: name, total: sum(parts), parts };
   }
 
@@ -197,16 +204,29 @@
     return gap(w.name, usual, rest) > 0 ? usual : best([...w.attrs, ...w.also]); // 常用属性说不清时，才用只在猜词时承认的
   }
 
+  /* 给这一版新加的相关事物写上关系：放得下、不妨碍后面走到唯一领先、也不破坏悬念时才写 */
+  function relate(w, v, groups, rest, shy) {
+    if (!v.rel) return groups;
+    const made = v.snapshots.length + 1, last = v.lastGroups;
+    const fine = g => g.flat().filter(Boolean).length <= v.cap && (made < VERSIONS ? greedy(w, g, made, rest) : gap(w.name, g, rest) > 0) &&
+      (!shy || rivals(w.name, g, rest) === rivals(w.name, groups, rest));
+    return groups.reduce((now, r, i) => {
+      const l = i && r[0] && !r[E.SLOTS] && !(last && last[i][0]) && w.links.find(x => x.cls === r[0]);
+      const next = l && l.rel.length ? swap(now, i, [...r, l.rel[0]]) : now;
+      return next !== now && fine(next) ? next : now;
+    }, groups);
+  }
+
   /* 各难度里哪几版要留悬念，下标从 0 起；没列出的版本按标准策略走 */
   const SHY = { mid: [0], hard: [0, 1] };
   function author(v, level) {
     const w = BOOK[v.target], made = v.snapshots.length, rest = remaining(v);
     if (level === 'mini' && made) return { groups: terse(w, v, v.cap, rest), source: 'terse' };
     const shy = (SHY[level] || []).includes(made) && veiled(w, v.lastGroups, made, rest);
-    if (shy) return { groups: shy, source: 'veiled' };
+    if (shy) return { groups: relate(w, v, shy, rest, true), source: 'veiled' };
     const plan = greedy(w, v.lastGroups, made, rest);
-    if (plan) return { groups: plan[0], source: 'greedy' };
-    const safe = reviewed(v.target);
+    if (plan) return { groups: relate(w, v, plan[0], rest), source: 'greedy' };
+    const kept = v.lastGroups || [], safe = reviewed(v.target).map(g => g && g.map((r, i) => (r[0] && kept[i] && kept[i][E.SLOTS] ? [...r, kept[i][E.SLOTS]] : r))); // 写过的关系照留
     if (!made || !E.changed(safe[made - 1], v.lastGroups)) return { groups: safe[made], source: 'reviewed' };
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };
   }

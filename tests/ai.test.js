@@ -105,12 +105,12 @@ test('预审路径：三版合法递进，终版谜底唯一领先', () => {
   });
 });
 
-test('AI 出题：遍历全部谜底与全部错猜顺序，首版不唯一、终版唯一领先', () => {
-  const sources = {}, low = [];
+for (const rel of [false, true]) test(`AI 出题：遍历全部谜底与全部错猜顺序，首版不唯一、终版唯一领先（${rel ? '写关系' : '不写关系'}）`, () => {
+  const sources = {}, low = []; let wrote = 0;
   everyTarget((words, t) => {
     const others = words.filter(w => w !== t);
     others.forEach(a => others.filter(b => b !== a).forEach(b => {
-      let st = J.create(1, words, t), last = null;
+      let st = J.create(1, words, t, 0, undefined, rel), last = null;
       [a, b, t].forEach((w, i) => {
         const v = J.view(st, 'author'), r = A.author(v);
         assert.deepEqual(A.author(v), r);
@@ -118,7 +118,7 @@ test('AI 出题：遍历全部谜底与全部错猜顺序，首版不唯一、�
         if (last) oneStep(last, r.groups, t);
         const rest = words.filter(x => !v.guesses.some(g => g.word === x)), d = A.gap(t, r.groups, rest);
         if (!i) assert.ok(d <= 0, `${t} 首版就能唯一确定`);
-        if (i === 2) { assert.ok(d > 0, t); low.push(d); }
+        if (i === 2) { assert.ok(d > 0, t); low.push(d); if (r.groups.some(g => g[4])) wrote++; }
         last = r.groups;
         st = guess(pub(st, r.groups), w);
       });
@@ -126,7 +126,8 @@ test('AI 出题：遍历全部谜底与全部错猜顺序，首版不唯一、�
     }));
   });
   assert.equal(sources.best, undefined, '不应走到无保证的增补');
-  console.log('出题来源', sources, '终版最小分差', Math.min(...low));
+  assert.equal(wrote > low.length / 2, rel, `终版写了关系的 ${wrote}/${low.length}`);
+  console.log('写关系', wrote, '/', low.length, '出题来源', sources, '终版最小分差', Math.min(...low));
 });
 
 test('贪心走不通时回退预审路径', () => {
@@ -145,7 +146,7 @@ test('AI 两边对打：任意种子都能在三次内猜中', () => {
   const hist = [0, 0, 0, 0];
   everyTarget((words, t) => {
     for (let seed = 0; seed < 50; seed++) {
-      let st = J.create(1, words, t, seed);
+      let st = J.create(1, words, t, seed, undefined, true);
       while (st.phase !== 'done') { st = pub(st, A.author(J.view(st, 'author')).groups); st = guess(st, A.guess(J.view(st, 'guesser')).word); }
       hist[J.view(st, 'guesser').result.points]++;
     }
@@ -160,7 +161,7 @@ test('熟练与进阶出题：遍历全部谜底与错猜顺序，守住各版�
   everyTarget((words, t) => {
     const others = words.filter(w => w !== t);
     Object.keys(wide).forEach(level => others.forEach(a => others.filter(b => b !== a).forEach(b => {
-      let st = J.create(1, words, t, 0, M.LEVELS[level]), last = null;
+      let st = J.create(1, words, t, 0, M.LEVELS[level], true), last = null;
       [a, b, t].forEach((w, i) => {
         const v = J.view(st, 'author'), { groups, source } = A.author(v, level);
         assert.notEqual(source, 'best', t);
@@ -233,4 +234,52 @@ test('评审场景：流星用坠落、闪烁、拖尾一版说清；每个新�
   }
   const { CATS } = require('../js/icons.js'); CATS.forEach(c => assert.ok(Object.values(ICONS).filter(x => x.cat === c.id).length <= 12, c.name));
   Object.values(BOOK).forEach(w => [w, ...w.links].forEach(x => { const all = [...x.attrs, ...x.also]; assert.equal(new Set(all).size, all.length, w.name); all.forEach(a => assert.equal(ICONS[a].kind, 'attr')); }));
+});
+
+/* —— 第 11 轮：关系计分、题库检查、新手练习 —— */
+test('关系：配上后说对加 1，不对不扣；没配上不计；「不是」只扣有这个属性的词；不写关系时得分不变', () => {
+  const main = ['animal', 'bw', n, n], bamboo = r => ['plant', 'slim', n, n, r];
+  assert.deepEqual([total('熊猫', main, bamboo('need')), total('斑马', main, bamboo('need'))], [11, 4]);
+  assert.equal(total('熊猫', main, bamboo('like')), 10);
+  const not = ['animal', 'stripe', n, n, 'not'];
+  assert.deepEqual(['熊猫', '斑马', '企鹅'].map(w => total(w, main, not)), [6, 4, 6]);
+  assert.equal(total('熊猫', main, not, bamboo('need')), 11, '「不是」不占用相关事物的配对');
+  assert.deepEqual(A.missed('熊猫', [snap(main, bamboo('like'), not)], {}), [], '关系不对不算没认出的联想');
+  // 明细逐项对齐，解释表才能并排
+  const s = snap(main, bamboo('need'), not); assert.deepEqual(A.score('熊猫', s).parts.map(p => p.no + p.id), A.score('斑马', s).parts.map(p => p.no + p.id));
+});
+
+test('关系资料：每词两组都写明，用到的关系都存在，没有写给不存在的词', () => {
+  const { RELS } = require('../js/icons.js');
+  Object.values(BOOK).forEach(w => {
+    [...w.links, ...w.weak].forEach(l => assert.ok(Array.isArray(l.rel) && l.rel.every(r => RELS[r] && r !== 'not'), w.name + l.cls));
+    assert.ok(w.links.some(l => l.rel.length), w.name + ' 一种关系都没有');
+  });
+  Object.keys(RELS).filter(r => r !== 'not').forEach(r => assert.ok(Object.values(BOOK).filter(w => w.links.some(l => l.rel.includes(r))).length >= 5, r));
+});
+
+test('题库：每个词至少有两种互不重样的线索，四个图标以内就能唯一领先', () => {
+  const few = [];
+  everyTarget((words, t) => {
+    const w = BOOK[t], attrs = [...w.attrs, ...w.also], ways = [];
+    attrs.forEach((a, i) => attrs.slice(i + 1).forEach(b => ways.push({ use: [a, b], g: [[w.cls, a, b, n], none, none] })));
+    attrs.forEach(a => [...w.links, ...w.weak].forEach(l => l.attrs.forEach(b => ways.push({ use: [a, l.cls + b], g: [[w.cls, a, n, n], [l.cls, b, n, n], none] }))));
+    const good = ways.filter(x => A.gap(t, x.g, words) > 0);
+    const apart = good.some((x, i) => good.slice(i + 1).some(y => !x.use.some(u => y.use.includes(u))));
+    if (!apart) few.push(`${t} ${good.length}`);
+  });
+  assert.deepEqual(few, []);
+});
+
+test('新手练习：任意点法都先猜错、再猜中得 2 分；说不通的图标不放进去', () => {
+  const L = require('../js/lesson.js'); let ends = 0;
+  const walk = s => {
+    const x = L.step(s);
+    if (!x) { ends++; assert.deepEqual([s.guesses.length, s.guesses[1]], [2, L.TARGET]); return; }
+    x.show.filter(id => !x.ok.includes(id)).forEach(id => { const t = L.tap(s, id); assert.deepEqual(t.groups, s.groups); assert.notEqual(t.say, s.say); });
+    x.ok.forEach(id => { const t = L.tap(s, id); if (JSON.stringify(t.groups) !== JSON.stringify(s.groups)) walk(t); });
+    if (L.ready(s)) { const t = L.guess(s); assert.equal(t.guesses.length, s.guesses.length + 1); if (t.guesses.length === 1) assert.notEqual(t.guesses[0], L.TARGET); walk(t); }
+    else assert.equal(L.guess(s), s);
+  };
+  walk(L.create()); assert.ok(ends > 20, String(ends));
 });

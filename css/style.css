@@ -142,15 +142,13 @@ nav button { padding: 0; font-size: 14px; }
 #home p { margin: 0 0 8px; }
 #warn { color: var(--mark); }
 #home button { min-height: 52px; }
-#solo, #duo, #free, #pair { min-height: 68px !important; text-align: left; padding: 8px 14px; }
-#solo strong, #duo strong, #free strong, #pair strong { display: block; font-size: 18px; }
+#solo, #duo, #free, #pair, #party, #daily { min-height: 68px !important; text-align: left; padding: 8px 14px; }
+#solo strong, #duo strong, #free strong, #pair strong, #party strong, #daily strong { display: block; font-size: 18px; }
 #home small { font-size: 13px; color: var(--soft); }
 #home #level-text { font-size: 13px; color: var(--soft); margin: 0; }
 #home .modes button { padding: 8px 10px; }
 .pair.modes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .modes:not(:has(button:not([hidden]))) { display: none; }
-#party { display: flex; align-items: center; gap: 10px; padding: 8px 10px; text-align: left; }
-#party strong { font-size: 18px; }
 #levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #home #levels button, #home #decline { min-height: 44px; }
 #levels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
@@ -216,6 +214,23 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
 
 #sound, #quick { width: 100%; margin-bottom: 8px; }
 
+#gone { margin: 0; font-size: 13px; color: var(--mark); }
+
+/* 练习出题 */
+#lesson-say { min-height: 5.6em; margin: 0 0 6px !important; }
+.lwords { list-style: none; display: grid; grid-template-columns: repeat(6, auto); gap: 4px; margin: 0 0 8px !important; padding: 0 !important; font-size: 13px; text-align: center; }
+.lwords li { border: 1px solid var(--line); border-radius: 6px; padding: 2px 0; }
+.lwords .aim { background: var(--mark-bg); border-color: var(--mark); font-weight: 600; }
+.lwords .out { color: #6f7a7f; text-decoration: line-through; border-style: dashed; }
+.lrow { display: grid; grid-template-columns: 30px repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+.lrow > b { display: grid; place-items: center; align-content: center; line-height: 1.1; color: var(--teal); }
+.lrow small { font-size: 10px; font-weight: 400; color: var(--soft); }
+.lrow figure { margin: 0; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; background: var(--paper); border: 1.5px solid var(--line); border-radius: 8px; }
+.lrow .empty { border-style: dashed; color: var(--soft); background: none; }
+.lrow.live figure { border-color: var(--mark); }
+.lkeys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+.lkeys button { min-height: 56px; padding: 2px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; }
+
 /* 轻量动画：只提示换人、猜中和猜错 */
 @media (prefers-reduced-motion: no-preference) {
   .hit h2 { animation: pop .45s ease-out; }
@@ -265,5 +280,8 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
   #home h2 { font-size: 26px; }
   #home p { margin-bottom: 2px; }
   #home button { min-height: 46px; }
-  #home .modes button { min-height: 60px !important; padding: 5px 10px; }
+  #home .modes button { min-height: 52px !important; padding: 3px 10px; }
+  .rels .rel-line small { display: none; }
+  .rels { gap: 4px; }
+  .rels button { padding: 2px 8px; font-size: 14px; }
 }

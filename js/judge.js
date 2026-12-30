@@ -79,7 +79,7 @@
     return { points: same.a.length, reason: 'pair', same };
   }
 
-  /* 局面标了 rel 才能写关系（猜的都是真人的模式）：每组可多带一格 */
+  /* 局面标了 rel 才能写关系（默契挑战没有）：每组可多带一格 */
   const wellFormed = (g, rel) => Array.isArray(g) && g.length === E.GROUPS && g.every(r => Array.isArray(r) && (r.length === E.SLOTS || (rel && r.length === E.SLOTS + 1)));
   const wide = groups => groups.flat().filter(Boolean).length;
   /* 此刻不能发布的原因；空数组表示可以 */
@@ -152,6 +152,7 @@
     };
     if (st.free) Object.assign(v, { free: true, topic: st.topic, length: [...letters(st.target || '')].length }); // 范围和字数是公开提示
     if (st.party) v.party = st.party;
+    if (st.rel) v.rel = true; // 这一局能写关系
     if (st.pair) { // 词是公开的；先配好的图标要等两人都配完才公布
       Object.assign(v, { pair: true, topic: st.topic, target: st.target });
       if (!done) v.snapshots = [];

@@ -3,6 +3,7 @@
    attrs  常用属性，机器出题只用这些。每个都至少和同组另一词共有，所以第一版不会一眼看穿
    also   机器猜词时也认、但出题时不用的属性
    links  最多两组主要的相关事物，同一词的物类不重复；note 只在结算后显示
+   rel    谜底和这组相关事物的关系，见下方 REL
    weak   更多说得通的相关事物，只在机器猜词时用，见下方 MORE
    path   预审的三版递进线索：第一版的属性，再依次增加一个属性或一整组（写主类） */
 (function (root) {
@@ -180,6 +181,49 @@
         [link('place', '海底洞穴', 'dark hollow', 'water cold'), link('tool', '像一排吸盘', 'many', 'round')], 'soft many place'),
       word('animal', '金鱼', 'small slow colorful', 'water quiet yellow red round pair soft',
         [link('place', '鱼缸', 'clear round', 'water small'), link('plant', '水草', 'green curve', 'water soft')], 'slow colorful place')
+    ] },
+    // 以下为第 11 轮新增
+    { id: 'job', name: '职业', items: [
+      word('person', '医生', 'white quiet read', 'danger slow love sad',
+        [link('place', '诊室', 'white quiet', 'indoor smell square'), link('tool', '听诊器', 'slim pair', 'quiet loud hard')], 'white quiet tool'),
+      word('person', '老师', 'loud read love indoor', 'white old slow many',
+        [link('place', '教室', 'square many', 'indoor loud quiet read'), link('person', '学生', 'small many', 'loud quiet read')], 'loud read place'),
+      word('person', '农民', 'slow hot quiet store', 'green yellow old water many',
+        [link('plant', '庄稼', 'yellow many', 'green'), link('sky', '田里的大太阳', 'hot glow', 'round water')], 'slow hot plant'),
+      word('person', '警察', 'fast danger loud', 'hard blue many secret watch',
+        [link('vehicle', '警车', 'fast loud', 'twinkle blue red'), link('person', '坏人', 'dark fast', 'danger secret')], 'danger fast vehicle'),
+      word('person', '画家', 'slow quiet watch', 'read colorful old indoor love',
+        [link('tool', '画笔', 'slim colorful', 'small soft'), link('place', '写生的野外', 'green quiet', 'big watch')], 'watch slow tool'),
+      word('person', '快递员', 'fast many store', 'loud hot',
+        [link('vehicle', '电动车', 'electric fast', 'small'), link('tool', '包裹', 'square many', 'store hard')], 'store fast tool')
+    ] },
+    { id: 'craft', name: '老物件', items: [
+      word('tool', '灯笼', 'red round glow hollow', 'up old party joy many hot soft twinkle',
+        [link('time', '元宵夜', 'dark many', 'party joy colorful'), link('place', '大门口', 'up red', 'big old pair')], 'red round time'),
+      word('tool', '毛笔', 'slim soft read quiet', 'old bw dark small sharp',
+        [link('animal', '做笔头的羊毛', 'soft white', 'many'), link('person', '写字的人', 'quiet slow', 'old read')], 'slim soft animal'),
+      word('tool', '折扇', 'flat slim cold quiet', 'old read curve soft many',
+        [link('sky', '一阵凉风', 'cold', 'fast soft'), link('plant', '做扇骨的竹子', 'slim', 'hard green')], 'flat cold plant'),
+      word('tool', '风筝', 'up colorful slim flat', 'fly tail old joy soft big fast',
+        [link('sky', '大风天', 'fast', 'up blue big'), link('animal', '老鹰', 'fly big', 'fast')], 'up slim sky'),
+      word('tool', '象棋', 'round hard quiet many small', 'flat red bw old slow read',
+        [link('person', '对坐的两个人', 'pair quiet', 'slow old'), link('animal', '棋子里的马和象', 'big fast', 'many')], 'round hard person'),
+      word('tool', '花瓶', 'hard hollow cold round', 'white blue colorful quiet old clear danger glow store red',
+        [link('plant', '插着的花', 'colorful soft', 'green pink'), link('place', '烧制它的窑', 'hot', 'red')], 'hollow hard plant')
+    ] },
+    { id: 'mood', name: '心情', items: [
+      word('feel', '想家', 'sad love slow quiet', 'old wish dark',
+        [link('place', '老家的屋子', 'old', 'hot small love indoor'), link('food', '家里的饭菜', 'hot tasty', 'love')], 'love quiet food'),
+      word('feel', '暗恋', 'love secret quiet', 'wish sad joy slow hot pink watch',
+        [link('person', '偷偷看的那个人', 'love', 'quiet secret watch'), link('plant', '没送出去的花', 'pink', 'red love secret')], 'secret love plant'),
+      word('feel', '紧张', 'fast hot loud', 'up cold wish quiet many secret danger',
+        [link('place', '考场', 'quiet many', 'square indoor read'), link('person', '台下的观众', 'many', 'loud watch quiet')], 'hot fast place'),
+      word('feel', '后悔', 'sad old slow', 'quiet wish vanish secret dark cold',
+        [link('time', '回不去的昨天', 'old vanish', 'fast sad'), link('food', '世上没有的后悔药', 'small round', 'wish vanish')], 'old sad time'),
+      word('feel', '得意', 'joy up loud', 'fast glow hot party many colorful wish',
+        [link('person', '鼓掌的人', 'loud many', 'joy'), link('animal', '昂着头的公鸡', 'up loud', 'tail colorful')], 'up loud animal'),
+      word('feel', '寂寞', 'quiet dark sad cold', 'slow wish old hollow big secret',
+        [link('time', '一个人的深夜', 'dark quiet', 'cold slow'), link('sky', '远远的月亮', 'cold round', 'glow quiet')], 'dark quiet sky')
     ] }
   ];
 
@@ -258,7 +302,26 @@
     萤火虫: 'watch love | sky:glow many small | tool:glow small | feel:quiet love | place:dark quiet',
     水母: 'under watch | feel:danger | food:cold | sky:round | place:under',
     章鱼: 'under secret | food:round hot tasty | person:many | place:under secret',
-    金鱼: 'watch indoor love | feel:love quiet | person:slow | food:small | tool:clear round | place:indoor'
+    金鱼: 'watch indoor love | feel:love quiet | person:slow | food:small | tool:clear round | place:indoor',
+    // 第 11 轮的三组
+    医生: 'indoor smell | person:sad slow | wear:white | feel:danger wish | food:small white | time:slow',
+    老师: 'watch wish | tool:read square flat | feel:love wish | time:slow | plant:colorful many',
+    农民: 'wish joy | tool:sharp slim old | animal:big slow | place:green big flat | food:yellow many tasty | time:hot wish | wear:round yellow | feel:joy wish | vehicle:slow loud',
+    警察: '| wear:blue dark hard | tool:electric hard | place:danger dark | animal:fast loud | feel:danger | time:dark',
+    画家: 'secret joy | person:quiet watch slow | plant:colorful soft | feel:joy love sad | sky:colorful twinkle | wear:colorful old',
+    快递员: 'wish joy | person:wish joy many | place:many | feel:joy wish | wear:blue yellow | food:hot tasty | time:fast',
+    灯笼: '| sky:round glow dark | tool:glow slim | feel:joy party | person:small joy | food:round tasty | plant:red round',
+    毛笔: '| tool:dark flat square | feel:quiet | plant:slim hard | time:old slow | place:indoor quiet',
+    折扇: 'watch secret | person:old quiet hot | time:hot old | feel:quiet cold | tool:flat soft | place:hot',
+    风筝: 'wish | person:small fast joy | place:green big flat | time:green fast | tool:slim | feel:joy wish | plant:slim',
+    象棋: '| tool:flat square | place:quiet green | time:slow old | feel:quiet joy | vehicle:fast',
+    花瓶: 'indoor watch | place:indoor | tool:hard round | person:watch love | feel:love quiet | time:old',
+    想家: '| person:old love | time:party dark quiet | vehicle:fast many slow | sky:round glow | tool:old love | plant:old',
+    暗恋: '| time:slow | place:quiet many read | tool:read secret flat | sky:dark twinkle | food:tasty | animal:small fast',
+    紧张: '| tool:loud spin | time:fast slow | sky:dark loud | animal:small fast',
+    后悔: '| person:sad | sky:water dark | tool:vanish | place:dark quiet | vehicle:fast vanish',
+    得意: '| tool:glow up | place:up many | time:joy party | wear:glow colorful | food:tasty | plant:up',
+    寂寞: '| person:quiet slow | place:big hollow quiet | animal:small quiet | tool:glow small | plant:slow quiet | food:cold'
   };
   /* 第 10 轮随新图标增补：格式同 MORE，已有的弱关联会并入，不另起一条 */
   const MORE_NEW = {
@@ -275,6 +338,19 @@
     钢琴: 'old white', 大鼓: 'old | time:joy', 吉他: '| feel:sad', 笛子: 'old | person:old | feel:sad', 小提琴: 'old | feel:sad | animal:tail white', 铃铛: 'twinkle old | feel:joy',
     蝴蝶: 'white', 蜜蜂: '', 萤火虫: 'twinkle tail vanish wish | sky:twinkle | time:twinkle | feel:wish', 水母: 'white tail | tool:tail', 章鱼: 'tail vanish', 金鱼: 'tail | feel:wish'
   };
+  /* 第 11 轮：谜底和两组主要相关事物的关系，按 links 的顺序写，几种都说得通时用 / 隔开，- 是没有合适的。
+     第一种供机器出题时写上，全部供机器猜词时承认 */
+  const REL = Object.fromEntries(`熊猫 need at;斑马 at -;企鹅 at need;长颈鹿 need at;老虎 at need;蜗牛 at need/at;西瓜 from at/use;香蕉 from use;辣椒 from use/at;冰淇淋 from at/use;面条 from need;汤圆 like/at from/inside
+    自行车 need/use need;飞机 at like;轮船 at inside/need;高铁 at need;热气球 at need/inside;潜水艇 like at;雨伞 use/at -;剪刀 use use/need;闹钟 at/use use;蜡烛 use at/use;冰箱 inside/use at;风扇 at/use like
+    向日葵 like/need inside;仙人掌 at like;荷花 at -;玫瑰 use at/use;蒲公英 need use;松树 at inside;图书馆 inside inside/use;医院 inside inside;沙滩 need at;电影院 inside inside;雪山 need inside;游乐园 inside inside/use
+    消防员 need need;厨师 - need;宇航员 need at;渔夫 need need/at;魔术师 need need;歌手 need -;彩虹 at/from like;闪电 - at;台风 at -;月亮 like at;流星 use at;大雪 - at
+    围巾 at/use from;手套 at/use use;高跟鞋 use -;草帽 from use/at;雨靴 use/at at/use;墨镜 use/at at;春节 inside/need inside/need;中秋节 at/inside inside/need;端午节 inside/need inside/need;万圣节 need/inside inside/need;圣诞节 inside/need inside/need;生日 need/inside inside
+    钢琴 need/use at;大鼓 at/use from;吉他 at -;笛子 from like;小提琴 from/inside/need -;铃铛 use at;蝴蝶 need/at at;蜜蜂 need/at need;萤火虫 at at;水母 at like;章鱼 at like/inside;金鱼 at at/need
+    医生 at need;老师 at need/use;农民 need at;警察 need use;画家 need at;快递员 need need/inside;灯笼 at at;毛笔 from use/need;折扇 like from;风筝 need/at like;象棋 need/use inside;花瓶 inside/use from
+    想家 - need;暗恋 need -;紧张 at from;后悔 from need;得意 from like;寂寞 at like/at`
+    .split(/[;\n]/).map(x => L(x.trim())).map(([w, ...r]) => [w, r.map(x => (x === '-' ? [] : x.split('/')))]));
+  /* 弱关联只认最稳妥的几种：地点、时间、天象是「常在」，动物的食物是「需要」，物品给人是「用于」 */
+  const weakRel = (main, cls) => (['place', 'time', 'sky'].includes(cls) ? ['at'] : main === 'animal' && cls === 'food' ? ['need'] : ['tool', 'wear', 'food', 'vehicle'].includes(main) && cls === 'person' ? ['use'] : []);
   const mix = (list, extra, but = []) => { extra.forEach(a => { if (!list.includes(a) && !but.includes(a)) list.push(a); }); };
   GROUPS.forEach(g => g.items.forEach(w => {
     w.weak = [];
@@ -283,9 +359,10 @@
       mix(w.also, L(own), w.attrs);
       rest.forEach(part => {
         const [cls, attrs] = part.trim().split(':'), strong = w.links.find(l => l.cls === cls), weak = w.weak.find(l => l.cls === cls);
-        if (strong) mix(strong.also, L(attrs), strong.attrs); else if (weak) mix(weak.attrs, L(attrs)); else w.weak.push({ cls, attrs: L(attrs) });
+        if (strong) mix(strong.also, L(attrs), strong.attrs); else if (weak) mix(weak.attrs, L(attrs)); else w.weak.push({ cls, attrs: L(attrs), rel: weakRel(w.cls, cls) });
       });
     });
+    w.links.forEach((l, i) => { l.rel = REL[w.name][i]; });
   }));
   GROUPS.forEach(g => { g.words = g.items.map(w => w.name); });
   const BOOK = Object.fromEntries(GROUPS.flatMap(g => g.items.map(w => [w.name, w])));

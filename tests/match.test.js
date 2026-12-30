@@ -292,7 +292,7 @@ test('灵感词：长度合格、互不重复，尽量不重复抽', () => {
 });
 
 // —— 第 9 轮：关系图标与默契挑战 ——
-test('关系图标：只有自由出题能发布，算一个图标，改关系算改动，存取不变，猜者看得到', () => {
+test('关系图标：除默契挑战外都能发布，算一个图标，改关系算改动，存取不变，猜者看得到', () => {
   const E = require('../js/editor.js'), n = null, plain = [['food', 'red', n, n], ['tool', 'hot', n, n], [n, n, n, n]];
   const rel = id => [plain[0], [...plain[1], id], plain[2]];
   let m = freeGame(); const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
@@ -303,8 +303,10 @@ test('关系图标：只有自由出题能发布，算一个图标，改关系�
   assert.equal(M.view(m, 'guesser').snapshots[0][1].rel, 'use');
   m = ok(freeSend(ok(freeSend(m, 'guesser', { type: 'guess', word: '烤肉' })), 'author', { type: 'judge', ok: false }));
   assert.ok(freeSend(m, 'author', { type: 'publish', groups: rel('use') }).error); m = ok(freeSend(m, 'author', { type: 'publish', groups: rel('from') })); same();
-  const alone = M.create({ id: 'x', mode: 'solo', seed: 1 });
-  assert.ok(freeSend(alone, 'author', { type: 'publish', groups: rel('use') }).error, 'AI 不认关系'); assert.equal(M.unpack(clone(M.pack(alone, rel('use')))).draft, null);
+  const twin = M.create({ id: 'x', mode: 'pair', seed: 1 });
+  assert.ok(freeSend(twin, 'author', { type: 'publish', groups: rel('use') }).error, '默契挑战不写关系'); assert.equal(M.unpack(clone(M.pack(twin, rel('use')))).draft, null);
+  const alone = ok(freeSend(M.create({ id: 'x', mode: 'solo', seed: 1 }), 'author', { type: 'publish', groups: rel('use') })); // 一人局：AI 看到关系并猜一次
+  assert.equal(M.view(alone, 'guesser').guesses.length, 1); assert.deepEqual(M.unpack(clone(M.pack(alone))).match, alone);
   let duo = M.create({ id: 'x', mode: 'duo', seed: 1 }); assert.deepEqual(M.unpack(clone(M.pack(duo, rel('use')))).draft, rel('use'));
   duo = ok(freeSend(duo, 'author', { type: 'publish', groups: rel('use') })); duo = ok(freeSend(duo, 'guesser', { type: 'guess', word: M.view(duo, 'author').target }));
   assert.deepEqual(M.unpack(clone(M.pack(duo))).match, duo); assert.deepEqual([M.recap(duo).best.icons, M.recap(duo).best.rivals], [5, 0]);
@@ -378,4 +380,16 @@ test('限时：到点时去掉没放完的相关事物；发布不了返回空�
 test('默契挑战的同题口令：还原同样六个词；词表指纹不符时拒绝', () => {
   const m = M.create({ id: 'x', mode: 'pair', seed: 77 }), x = M.decode(M.code(m)); assert.deepEqual(x, { mode: 'pair', level: 'normal', seed: 77 }); assert.equal(M.code(x), M.code(m));
   for (const t of ['pair-1-77', 'pair-7', M.code(m) + '9999999999', 'pair--1']) assert.equal(M.decode(t), null);
+});
+
+// —— 第 11 轮：每日挑战 ——
+test('每日挑战：同一天同题，相邻几天不同；连续天数跨月跨年都数得对', () => {
+  const day = (y, m, d) => M.dayOf(new Date(y, m - 1, d));
+  assert.equal(day(2026, 1, 5), '2026-01-05'); assert.ok(M.isDay('2026-01-05')); assert.ok(!M.isDay('2026-1-5') && !M.isDay(null));
+  const seeds = Array.from({ length: 400 }, (_, i) => M.dailySeed(day(2026, 12, 1 + i)));
+  assert.equal(new Set(seeds).size, seeds.length); assert.ok(seeds.every(s => s === s >>> 0));
+  assert.ok(M.decode(M.code(M.create({ id: 'x', mode: 'solo', seed: seeds[0], level: M.DAILY }))), '能做成同题链接');
+  const log = { '2026-12-29': 9, '2026-12-30': 0, '2026-12-31': 14 };
+  assert.equal(M.streak(log, '2026-12-31'), 3); assert.equal(M.streak(log, '2027-01-01'), 3, '今天还没玩不算断'); assert.equal(M.streak(log, '2027-01-02'), 0);
+  assert.equal(M.streak({ ...log, '2027-01-01': null }, '2027-01-01'), 3, '没玩完不算'); assert.equal(M.streak({ ...log, '2027-01-01': 6 }, '2027-01-01'), 4); assert.equal(M.streak({}, '2027-01-01'), 0);
 });

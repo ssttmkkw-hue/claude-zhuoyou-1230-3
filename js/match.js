@@ -23,7 +23,7 @@
   const MODES = ['solo', 'duo', 'free', 'pair', 'party'];
   const LIMITS = [0, 60, 30], PLAYERS = [3, 4, 5, 6], SEATS = ['a', 'b', 'c', 'd', 'e', 'f'];
   const ownWord = m => m.mode === 'free' || m.mode === 'party'; // 谜底由玩家自己写
-  const hasRel = m => ownWord(m) || m.mode === 'duo'; // 猜的是真人才能写关系，AI 不认
+  const hasRel = m => m.mode !== 'pair'; // 默契挑战只有三个图标，不写关系
   /* 一局几题。聚会模式三人每人出两题，四人以上每人一题 */
   const size = m => (m.mode === 'party' ? (m.players === 3 ? 6 : m.players) : sizeOf(m.level));
   const legalPlayers = (mode, n) => (mode === 'party' ? PLAYERS.includes(n) : n === 0);
@@ -52,7 +52,7 @@
     if (mode === 'free') return J.compose(`${id}/${round + 1}`, seed + round, LEVELS[level]);
     if (mode === 'pair') { const q = pairPlan(seed)[round]; return J.twin(`${id}/${round + 1}`, q.target, q.topic, seed + round); }
     const q = plan(seed, bank)[round];
-    return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, LEVELS[level], mode === 'duo');
+    return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, LEVELS[level], true);
   };
   function create({ id, mode, seed, level = 'normal', bank = GROUPS.length, taught = {}, limit = 0, players = 0 }) {
     if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players)) throw new Error('没有这种模式');
@@ -128,7 +128,7 @@
         if (!best || icons < best.icons || (icons === best.icons && x.attempt < best.attempt)) best = { round: r, target: g.target, icons, attempt: x.attempt, snapshot, rivals: 0 };
         return;
       }
-      if (snapshot.some(c => c.rel)) { // 词库算不出关系的作用，不比较其他候选
+      if (guesser !== 'ai' && snapshot.some(c => c.rel)) { // 真人对关系的理解比词库宽，不比较其他候选
         if (!best || icons < best.icons || (icons === best.icons && x.attempt < best.attempt)) best = { round: r, target: g.target, icons, attempt: x.attempt, snapshot, rivals: 0 };
         return;
       }
@@ -210,7 +210,19 @@
     return best.seed;
   }
 
-  const api = { LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, size, scores, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  // —— 每日挑战：同一天、同一版题库下人人同题，固定为一人局的熟练难度 ——
+  const DAILY = 'mid', isDay = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
+  const dayOf = d => [String(d.getFullYear()).padStart(4, '0'), ...[d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0'))].join('-'); // 按玩家手机上的日期
+  const dailySeed = day => A.draw(+day.replace(/-/g, ''), 500, 1e9);
+  /* 连续完成了几天，今天还没玩时从昨天往前数。log 是 { 日期: 得分，null 为没玩完 } */
+  function streak(log, today) {
+    const [y, m, d] = today.split('-').map(Number), done = i => Number.isInteger(log[dayOf(new Date(y, m - 1, d - i))]);
+    let n = 0;
+    for (let i = done(0) ? 0 : 1; done(i); i++) n++;
+    return n;
+  }
+
+  const api = { DAILY, isDay, dayOf, dailySeed, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, size, scores, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

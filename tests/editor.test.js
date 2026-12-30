@@ -101,3 +101,12 @@ test('下一步提示：随线索进展变化', () => {
   assert.match(say([['animal', 'bw', 'red', n], none, none], 3), /放满/);
   assert.equal(say([['animal', 'bw', n, n], ['plant', 'slim', n, n], none]), '可以发布了');
 });
+
+test('两版差异：分清新增和去掉；副组只对调不算改动', () => {
+  const E = require('../js/editor.js'), n = null, none = [n, n, n, n], d = (a, b) => E.diff(E.snapshot(a), E.snapshot(b));
+  const A = [['animal', 'bw', n, n], ['plant', 'slim', n, n, 'need'], ['place', 'cold', n, n]];
+  assert.deepEqual(d(A, A), { added: [], removed: [] });
+  assert.deepEqual(d(A, [A[0], A[2], A[1]]), { added: [], removed: [] });
+  assert.deepEqual(d(A, [['animal', 'slow', n, n], ['plant', 'slim', n, n, 'at'], none]), { added: [{ no: 1, id: 'slow' }, { no: 2, id: 'at' }], removed: [{ no: 1, id: 'bw' }, { no: 2, id: 'need' }, { no: 3, id: 'place' }, { no: 3, id: 'cold' }] });
+  assert.deepEqual(d(A, [A[0], ['place', 'cold', 'big', n], A[1]]), { added: [{ no: 2, id: 'big' }], removed: [] });
+});

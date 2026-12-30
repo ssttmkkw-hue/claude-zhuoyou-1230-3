@@ -122,7 +122,24 @@
   }
   const changed = (a, b) => contentKey(a) !== contentKey(b);
 
-  const api = { MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, whyNot, place, remove, relate, isRel, clear, undo, redo, advice, validate, snapshot, changed };
+  /* 后一版比前一版加了、去掉了哪些图标，每项为 { no: 组号, id }。去掉的按前一版的组号记。
+     两个副组只是对调时不算改动，所以两种对法里取改动少的，一样多就按原来的组号对 */
+  function diff(before, after) {
+    const ids = c => (c ? [...(c.rel ? [c.rel] : []), c.cls, ...c.attrs] : []), of = (s, no) => s.find(c => c.no === no);
+    const list = pairs => {
+      const out = { added: [], removed: [] };
+      pairs.forEach(([p, q]) => {
+        const a = ids(of(before, p)), b = ids(of(after, q));
+        b.filter(id => !a.includes(id)).forEach(id => out.added.push({ no: q, id }));
+        a.filter(id => !b.includes(id)).forEach(id => out.removed.push({ no: p, id }));
+      });
+      return out;
+    };
+    const size = d => d.added.length + d.removed.length, same = list([[1, 1], [2, 2], [3, 3]]), cross = list([[1, 1], [2, 3], [3, 2]]);
+    return size(cross) < size(same) ? cross : same;
+  }
+
+  const api = { diff, MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, whyNot, place, remove, relate, isRel, clear, undo, redo, advice, validate, snapshot, changed };
   root.TY = Object.assign(root.TY || {}, { editor: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

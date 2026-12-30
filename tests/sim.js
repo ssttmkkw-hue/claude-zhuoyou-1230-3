@@ -21,13 +21,15 @@ function novice(v, rand) {
   else if (w.links[n - 1] && g.flat().filter(Boolean).length < v.cap) { g[n][0] = w.links[n - 1].cls; put(g[n], w.links[n - 1].attrs); }
   return g;
 }
+/* 放满了又没有新东西可写时，新手去掉最后一个属性 */
+const drop = groups => { const g = groups.map(r => r.slice()); const r = [...g].reverse().find(x => x.slice(1, 4).some(Boolean)); for (let s = 3; s; s--) if (r[s]) { r[s] = null; break; } return g; };
 function single(words, target, level, seed, author) {
-  let st = J.create(1, words, target, seed, M.LEVELS[level]);
+  let st = J.create(1, words, target, seed, M.LEVELS[level], true);
   const rivals = [];
   const send = (seat, a) => { const r = J.act(st, { id: 1, seq: st.seq, seat, ...a }); if (r.error) throw new Error(r.error); st = r.state; };
   while (st.phase !== 'done') {
     let groups = author(J.view(st, 'author'));
-    if (J.publishErrors(groups, J.view(st, 'author').lastGroups, J.view(st, 'author').cap).length) groups = A.author(J.view(st, 'author'), level).groups;
+    if (J.publishErrors(groups, J.view(st, 'author').lastGroups, J.view(st, 'author').cap, true).length) groups = A.author(J.view(st, 'author'), level).groups || drop(groups);
     send('author', { type: 'publish', groups });
     const g = A.guess(J.view(st, 'guesser')); rivals.push(g.tied.length);
     send('guesser', { type: 'guess', word: g.word });
@@ -45,3 +47,23 @@ const rows = Object.keys(M.LEVELS).map(level => {
   return { 难度: level, 首版并列: mean(ties[0]).toFixed(2), 次版并列: mean(ties[1]).toFixed(2), 单题均分: mean(ai).toFixed(2), 新手出题均分: mean(raw).toFixed(2), 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.passOf(level))))).toFixed(0) + '%' };
 });
 console.table(rows);
+
+// 关系图标对 AI 猜词的影响：新手出题时，每写一组相关事物就按下列方式附上关系
+const { RELS } = require('../js/icons.js'), KINDS = Object.keys(RELS).filter(r => r !== 'not');
+const WAYS = {
+  不写: () => null,
+  写对: (w, cls) => (w.links.find(l => l.cls === cls) || { rel: [] }).rel[0] || null,
+  乱写: (w, cls, rand) => KINDS[Math.floor(rand() * KINDS.length)]
+};
+console.table(Object.entries(WAYS).map(([name, pick]) => {
+  const out = { 关系: name };
+  ['normal', 'hard'].forEach(level => {
+    const got = [];
+    GROUPS.forEach(g => g.words.forEach((t, k) => { for (let s = 0; s < 200; s++) {
+      const rand = rng(s * 97 + k + 1), luck = rng(s * 31 + k + 7);
+      got.push(single(g.words, t, level, s, v => novice(v, rand).map((r, i) => { const x = i && r[0] && r.length === 4 && [...r, pick(BOOK[t], r[0], luck)]; return x && x[4] && v.cap === 8 ? x : r; })).points);
+    } }));
+    out[level + ' 均分'] = mean(got).toFixed(3); out[level + ' 失败率'] = (100 * mean(got.map(x => +!x))).toFixed(2) + '%';
+  });
+  return out;
+}));
