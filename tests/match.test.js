@@ -847,3 +847,31 @@ test('误会记进档案：只记真人出的题，坏的丢掉；同样的误�
   }
   assert.ok(n > 0, '二十局里总有几次'); assert.deepEqual(P.tidy([{ ...x, mode: 'free' }])[0].traps, [], '自由出题没有词库可查');
 });
+
+test('误会练习：每道题只有一个分得开，按 AI 的计分判；最近的误会在前，练会后又犯要重新练', () => {
+  const D = require('../js/drill.js'), { ICONS } = require('../js/icons.js'), rng = s => () => { s = (s * 48271) % 2147483647; return s / 2147483647; }, late = s => { const r = rng(s); r(); r(); return r; }; // 小种子的头几个数偏小
+  const kinds = {}, none = []; let n = 0;
+  // 同物类的任意两词，挑一个惹得出误会的属性，都要能出题
+  Object.values(BOOK).forEach(a => Object.values(BOOK).filter(b => b !== a && b.cls === a.cls).forEach(b => {
+    const id = [...b.attrs, ...b.also].find(x => !a.attrs.includes(x) && !a.also.includes(x)); if (!id) return;
+    const c = { target: a.name, wrong: b.name, id, cls: '', at: 'g' }, q = D.question(c, {}, late(++n)); if (!q) { none.push([a.name, b.name]); return; }
+    kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+    assert.equal(new Set(q.options.map(x => x.id)).size, 4); assert.ok(!q.options.some(x => x.id === id), '惹过误会的不再给选'); assert.ok(q.options.every(x => ICONS[x.id].kind === q.kind));
+    assert.deepEqual(q.options.filter(x => x.mine > x.other).map(x => x.id), [q.right], a.name + b.name);
+    const groups = q.kind === 'attr' ? [{ no: 1, cls: a.cls, attrs: [q.right] }] : [{ no: 1, cls: a.cls, attrs: [] }, { no: 2, cls: q.right, attrs: [] }]; assert.ok(A.score(a.name, groups).total > A.score(b.name, groups).total);
+  }));
+  assert.deepEqual(none, []); assert.ok(kinds.attr > 300 && kinds.class > 300, JSON.stringify(kinds));
+  const log = [{ id: 'g1', traps: [['熊猫', '老虎', 'stripe', ''], ['企鹅', '斑马', 'stripe', '']] }, { id: 'g2' }, { id: 'g3', traps: [['熊猫', '斑马', 'yellow', 'plant'], ['熊猫', '老虎', 'stripe', '']] }];
+  const list = D.collect(log); assert.deepEqual(list.map(c => c.wrong + c.at), ['斑马g3', '老虎g3', '斑马g1']); assert.equal(D.collect(log, c => c.id === 'stripe').length, 1);
+  let s = D.create(list, [], {}, rng(5)), done = [];
+  assert.equal(s.list.length, 3); assert.equal(D.next(s), s, '没选不能往下走'); assert.equal(D.pick(s, 'nope'), s);
+  done = D.note(done, s.list[0], s.list[0].right); s = D.pick(s, s.list[0].right); assert.equal(D.pick(s, s.list[0].options.find(x => x.id !== s.list[0].right).id), s, '只算第一次'); s = D.next(s);
+  const bad = s.list[1].options.find(x => x.id !== s.list[1].right).id; done = D.note(done, s.list[1], bad); s = D.next(D.pick(s, bad));
+  assert.deepEqual(D.missed(s).map(q => q.wrong), [s.list[1].wrong]); assert.equal(done.length, 1); assert.ok(D.isDone(done, list[0]));
+  assert.equal(D.create(list, done, {}, rng(6)).list.at(-1).wrong + D.create(list, done, {}, rng(6)).list.at(-1).id, '斑马yellow', '练会的排在后面');
+  assert.deepEqual(D.tidy(clone(done), log), done); assert.deepEqual(D.tidy(done, []), []); for (const x of [null, {}, 'x', [1, null, {}]]) assert.deepEqual(D.tidy(x, log), []);
+  const more = [...log, { id: 'g4', traps: [['熊猫', '斑马', 'yellow', 'plant']] }]; assert.equal(D.isDone(D.tidy(done, more), D.collect(more)[0]), false, '又犯了就重新练');
+  assert.deepEqual(D.note(done, list[0], bad), []); assert.equal(D.create([], [], {}, rng(1)).list.length, 0);
+  // 教过 AI 的联想会改变对错，仍然只有一个分得开
+  const taught = { 老虎: { attrs: ['bw', 'slow', 'soft'], links: {} } }; for (let i = 1; i < 200; i++) { const q = D.question(list[1], taught, rng(i)); assert.equal(q.options.filter(x => x.mine > x.other).length, 1); assert.ok(!['bw', 'slow'].includes(q.right)); }
+});

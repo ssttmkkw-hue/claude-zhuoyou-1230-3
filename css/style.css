@@ -43,6 +43,7 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--soft)
 .target button { width: 100%; font-size: 13px; margin-top: 2px; }
 #words { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #words li { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+#words li.near { border: 1.5px dashed var(--mark); color: var(--mark); font-weight: 600; }
 #words li.out { color: #6f7a7f; border-style: dashed; text-decoration: line-through; }
 
 #free-note { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
@@ -500,3 +501,18 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .weeks li { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .weeks small { color: var(--soft); font-size: 13px; }
 .weeks span { margin-left: auto; font-size: 14px; }
+
+/* 误会练习 */
+.dtop { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.dtop .qcard { width: 64px; height: 64px; border-style: dashed; }
+.dtop .qcard svg { width: 44px; height: 44px; }
+.dtop p { margin: 0 !important; }
+.dkeys button { min-height: 60px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.dkeys svg { width: 34px; height: 34px; flex: none; }
+#drill-say { min-height: 4.2em; }
+.drill-go, #board .drill-go { display: block; grid-column: 1 / -1; width: 100%; min-height: 48px; text-align: center; }
+
+/* 文件没加载齐时盖住整页。样式表也可能没到，所以内容本身不靠它 */
+#broken { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; gap: 16px; padding: 24px; text-align: center; background: var(--paper); }
+#broken[hidden] { display: none; }
+#broken button { min-height: 52px; }

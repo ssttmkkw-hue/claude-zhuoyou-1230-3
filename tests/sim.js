@@ -97,20 +97,20 @@ const trial = level => { const got = []; GROUPS.forEach(g => g.words.forEach((t,
 const LV = ['mini', 'normal', 'mid', 'hard'], know = LV.map(trial), undo = strip(), narrow = LV.map(trial); undo();
 console.table(LV.map((level, i) => ({ 难度: level, 认得全均分: know[i][0], 认得全失败: know[i][1], 只认典型均分: narrow[i][0], 只认典型失败: narrow[i][1] })));
 /* 最少图标：玩家每版从「这个词说得通的属性」里随手挑一个（不看别的候选），AI 有把握才猜。看随便挑能得几分，也看有几种说法 */
-{
+for (const heed of [false, true]) { // heed：分不清以后，避开标了 ≈ 的词也有的属性
   const rand = rng(17), pts = [], ways = [];
   M.create({ id: 'x', mode: 'few', seed: 1 }); // 确认这种玩法还在
   for (let seed = 0; seed < 400; seed++) M.fewPlan(seed).forEach(({ words, target }) => {
-    const w = BOOK[target], bag = [...w.attrs, ...w.also], out = []; let got = 0;
+    const w = BOOK[target], bag = [...w.attrs, ...w.also], out = []; let got = 0, near = [];
     for (let i = 0; i < 3 && !got; i++) {
-      const id = bag.splice(Math.floor(rand() * bag.length), 1)[0], g = A.guess({ seed, words, guesses: out, snapshots: [[{ no: 1, cls: w.cls, attrs: [id] }]] });
-      if (g.tied.length > 1) continue;
+      const ok = bag.filter(a => !near.some(x => BOOK[x].attrs.includes(a) || BOOK[x].also.includes(a))), l = ok.length ? ok : bag, id = l[Math.floor(rand() * l.length)]; bag.splice(bag.indexOf(id), 1); const g = A.guess({ seed, words, guesses: out, snapshots: [[{ no: 1, cls: w.cls, attrs: [id] }]] });
+      if (g.tied.length > 1) { if (heed) near = g.tied.filter(x => x !== target); continue; }
       if (g.word === target) got = 3 - i; else out.push({ word: g.word });
     }
     pts.push(got); ways.push(A.duets(target, words).length);
   });
   const sum = Array.from({ length: 400 }, (_, i) => pts.slice(i * 6, i * 6 + 6).reduce((a, b) => a + b, 0));
-  console.log(`最少图标，随手挑：单题均分 ${mean(pts).toFixed(2)}，没猜中 ${(100 * mean(pts.map(x => +!x))).toFixed(0)}%，整局均分 ${mean(sum).toFixed(1)}，过关率 ${(100 * mean(sum.map(x => +(x >= M.PASS)))).toFixed(0)}%；平均 ${mean(ways).toFixed(1)} 种说法，只有一种的占 ${(100 * mean(ways.map(x => +(x === 1)))).toFixed(0)}%`);
+  console.log(`最少图标，${heed ? '避开分不清的' : '随手挑'}：单题均分 ${mean(pts).toFixed(2)}，没猜中 ${(100 * mean(pts.map(x => +!x))).toFixed(0)}%，整局均分 ${mean(sum).toFixed(1)}，过关率 ${(100 * mean(sum.map(x => +(x >= M.PASS)))).toFixed(0)}%；平均 ${mean(ways).toFixed(1)} 种说法，只有一种的占 ${(100 * mean(ways.map(x => +(x === 1)))).toFixed(0)}%`);
 }
 /* 每周主题：双方都用本地 AI 的策略，熟练难度，看各主题难易是否接近 */
 {
@@ -120,15 +120,22 @@ console.table(LV.map((level, i) => ({ 难度: level, 认得全均分: know[i][0]
     return { 主题: t.name, 题组数: t.groups.length, 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.PASS)))).toFixed(0) + '%' };
   }));
 }
-/* 逐词抽查：新手出题（属性三成选不典型的，四分之一乱放），列出最难猜中的词，以及谜底只加 1 分、别的候选却加 2 分的图标。第 22 轮据此补了 words.js 的 SURE */
+/* 逐词抽查：新手出题（首版两个属性，之后逐版补一组相关事物，四分之一乱放），列出最难猜中的词。
+   分两种新手：只从 attrs 挑的，和从词库认得的全部属性挑的。attrs 每个都和同组别的词共有，彩虹的「多彩」、钢琴的「黑白」都不在里面，只看前一种会把词冤枉成难词 */
 {
-  const rows = [], traps = {};
-  GROUPS.forEach(g => g.words.forEach(t => { const pts = []; for (let s = 1; s <= 200; s++) {
-    const rand = rng(s * 97 + 3); for (let i = 0; i < 5; i++) rand();
-    const w = BOOK[t], pick = v => { const out = novice(v, rand); if (!v.snapshots.length && w.far.length && rand() < 0.5) { const id = w.far[Math.floor(rand() * w.far.length)]; if (!out[0].includes(id)) out[0][out[0][2] ? 2 : 1] = id; } return out; };
-    const x = single(g.words, t, 'normal', s, v => pick(v)); pts.push(x.points);
-    x.wrong.forEach(([word, snap]) => { const q = A.trip(t, word, snap, {}); if (q && q.no === 1 && w.far.includes(q.id)) { const k = `${t} ${ICONS[q.id].name}`; traps[k] = (traps[k] || 0) + 1; } });
-  } rows.push({ 词: t, 单题均分: mean(pts).toFixed(2), 失败率: (100 * mean(pts.map(x => +!x))).toFixed(1) + '%' }); }));
-  console.table(rows.sort((a, b) => a.单题均分 - b.单题均分).slice(0, 12));
-  console.log('常把人带偏的不典型说法：' + Object.entries(traps).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => `${k} ${n} 次`).join('，'));
+  const one = (t, words, s, wide) => {
+    const w = BOOK[t], rand = rng(s * 97 + 3), out = [], snaps = [], bag = x => (wide ? [...x.attrs, ...x.also] : x.attrs), g = [[w.cls], [], []]; for (let i = 0; i < 5; i++) rand();
+    const put = (r, list) => { const l = rand() < 0.25 ? ATTRS : list, id = l[Math.floor(rand() * l.length)]; if (!r.includes(id)) r.push(id); };
+    for (let k = 0; k < 3; k++) {
+      if (!k) { put(g[0], bag(w)); put(g[0], bag(w)); } else { const l = w.links[k - 1]; g[k] = [l.cls]; put(g[k], wide ? [...l.attrs, ...(l.also || [])] : l.attrs); }
+      snaps.push(g.filter(r => r.length).map((r, i) => ({ no: i + 1, cls: r[0], attrs: r.slice(1) })));
+      const x = A.guess({ seed: s, words, guesses: out, snapshots: snaps });
+      if (x.word === t) return [3 - k, out]; out.push({ word: x.word });
+    }
+    return [0, out];
+  };
+  for (const wide of [false, true]) {
+    const rows = GROUPS.flatMap(g => g.words.map(t => { const pts = [], mix = {}; for (let s = 1; s <= 400; s++) { const [p, out] = one(t, g.words, s, wide); pts.push(p); out.forEach(x => { mix[x.word] = (mix[x.word] || 0) + 1; }); } return { 词: t, 单题均分: mean(pts).toFixed(2), 失败率: (100 * mean(pts.map(x => +!x))).toFixed(1) + '%', 最常猜成: Object.entries(mix).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]).join('、') }; }));
+    console.log(wide ? '从认得的全部属性里挑' : '只从常用属性里挑'); console.table(rows.sort((a, b) => a.单题均分 - b.单题均分).slice(0, 12));
+  }
 }

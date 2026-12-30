@@ -26,6 +26,7 @@
     if (!party && app.match.mode !== 'few' && !app.rerun && !record.log.some(x => x.id === app.match.id)) { record.log = P.add(record.log, P.digest(app.match, M.dayOf(new Date()), app.mate)); keep(); }
     $('final-text').textContent = (app.daily ? `${dayName(app.daily)}的每日挑战。${streakText(app.daily)}` : app.weekly ? `每周主题「${deckName(app.match.deck)}」。` : '') + (party ? '猜中的人和出题的人都得分。点一题可看线索。' : twin ? '每个一样的图标得 1 分。点一题可看两人的配图。' : (pass ? `过关线是 ${line} 分。` : `离过关还差 ${line - sum} 分。`) + '点一题可看依据。');
     const [recap, ...more] = recapBox();
+    const mine = record.log.filter(x => x.id === app.match.id); // 重玩的不记档案，也就没有可练的
     $('board').replaceChildren(recap, ...M.results(app.match).map((x, r) => {
       const v = M.view(app.match, 'guesser', r), role = M.roles(app.match, r), name = k => (solo() ? (role[k] === 'ai' ? 'AI ' : '你') : NAME[role[k]]);
       const end = x.late ? '超时' : party && x.reason === 'hit' ? `${NAME[v.guesses[x.attempt - 1].word]}猜中` : party && x.reason === 'miss' ? '没人猜中' : x.reason === 'hit' ? `第 ${x.attempt} 次猜中` : x.reason === 'miss' ? '三次没中' : x.reason === 'pair' ? `一样的 ${x.points} 个` : '放弃';
@@ -34,7 +35,7 @@
         box.append(...ledger(v, r));
         openSheet(`第 ${r + 1} 题：得 ${x.points} 分`, [box], [['关闭', null, true]]);
       } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : esc(v.target)}</span><small>${esc((twin || few ? '' : `${name('author')}出题，`) + end)}</small><i>${x.points} 分</i>`);
-    }), ...more, make('p', { className: 'seed', textContent: twin ? (app.mate ? `和${app.mate} · ` : '') + `本局种子 ${app.match.seed}` : (few ? '最少图标' : `${LEVEL[app.match.level][0]}难度`) + (app.match.deck === 'all' ? '' : ` · ${deckTitle(app.match.deck)}`) + (app.mate ? ` · 和${app.mate}` : '') + (M.ownWord(app.match) ? '' : ` · 本局种子 ${app.match.seed}`) }));
+    }), ...more, ...app.drill.door(mine, solo()), make('p', { className: 'seed', textContent: twin ? (app.mate ? `和${app.mate} · ` : '') + `本局种子 ${app.match.seed}` : (few ? '最少图标' : `${LEVEL[app.match.level][0]}难度`) + (app.match.deck === 'all' ? '' : ` · ${deckTitle(app.match.deck)}`) + (app.mate ? ` · 和${app.mate}` : '') + (M.ownWord(app.match) ? '' : ` · 本局种子 ${app.match.seed}`) }));
     $('board').scrollTop = 0;
   }
   function drawRelayFinal() {

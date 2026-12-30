@@ -186,6 +186,14 @@
     if (held) $('grid').firstElementChild.focus();
   }
 
+  /* 最少图标：上次分不清的几个词，和当时用的图标。猜了但猜错的，只有那一个词 */
+  function doubt(v) {
+    if (!v.few || !v.guesses.length) return null;
+    const n = v.guesses.length - 1, last = v.guesses[n].word, snap = v.snapshots[n], used = snap[1] ? snap[1].cls : snap[0].attrs[0];
+    const { tied } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, n), snapshots: v.snapshots.slice(0, n + 1) });
+    return { used, wrong: last === J.NOBODY ? null : last, near: last === J.NOBODY ? tied.filter(w => w !== v.target) : [] };
+  }
+
   function render() {
     // 非编辑画面不渲染谜底与草稿
     const editing = app.screen === 'edit', twin = editing && app.match.mode === 'pair', v = editing ? M.view(app.match, 'author') : null;
@@ -205,9 +213,11 @@
     else $('edit-title').removeAttribute('aria-label');
     $('veil').textContent = veiled ? '显示' : '遮住';
     $('veil').setAttribute('aria-pressed', veiled);
+    const vague = editing ? doubt(v) : null;
     $('words').replaceChildren(...(editing ? v.words : []).map(w => {
-      const out = v.guesses.some(x => x.word === w);
-      const li = make('li', { textContent: w, className: out ? 'out' : '' });
+      const out = v.guesses.some(x => x.word === w), near = !!vague && vague.near.includes(w);
+      const li = make('li', { textContent: (near ? '≈' : '') + w, className: out ? 'out' : near ? 'near' : '' });
+      if (near) li.setAttribute('aria-label', w + '，上次分不清');
       if (out) li.setAttribute('aria-label', w + '，已排除');
       return li;
     }));
@@ -234,14 +244,14 @@
     tabButtons.forEach((b, i) => b.setAttribute('aria-pressed', CATS[i].id === tab));
     $('grid').querySelectorAll('button').forEach(b => b.setAttribute('aria-disabled', !!E.whyNot(st, b.dataset.icon)));
     const same = editing && v.lastGroups && !E.changed(v.lastGroups, st.groups); // 与上一版相同，还不能发布
-    $('hint').textContent = !editing ? '' : twin ? twinHint() : v.few ? fewHint() : same ? (E.count(st) >= st.max ? '图标已放满，先点掉一个再换' : where(v)) : E.advice(st);
+    $('hint').textContent = !editing ? '' : twin ? twinHint() : v.few ? fewHint(vague) : same ? (E.count(st) >= st.max ? '图标已放满，先点掉一个再换' : where(v)) : E.advice(st);
     $('undo').setAttribute('aria-disabled', !st.past.length);
     $('redo').setAttribute('aria-disabled', !st.future.length);
     $('check').setAttribute('aria-disabled', editing && J.publishErrors(st.groups, v.lastGroups, st.max, rel).length > 0); // 原因就写在上面那句提示里
     $('check').textContent = `${twin ? '配好' : editing && v.card ? '做好' : '发布'} ${E.count(st)}/${st.max}`;
   }
   /* 最少图标的下一步提示 */
-  const fewHint = () => (E.validate(st.groups).length ? E.advice(st) : E.count(st) < st.max ? '再放一个：一个属性，或一样相关事物' : 'AI 有把握才会猜，分不清就白用一次');
+  const fewHint = x => (E.validate(st.groups).length ? E.advice(st) : E.count(st) < st.max ? (!x ? '再放一个：一个属性，或一样相关事物' : x.wrong ? `上次用「${ICONS[x.used].name}」更像「${x.wrong}」，换一个` : `上次用「${ICONS[x.used].name}」分不清标 ≈ 的词，避开它们`) : 'AI 有把握才会猜，分不清就白用一次');
   const relayHint = v => (v.step ? `这是${NAME[v.relay[v.step - 1]]}看图写下的词。照它配图就好，对不对先别问。` : `下一棒${NAME[v.relay[1]]}只看得到图标，看不到这个词。`);
   /* 猜错后还没动手时，指出哪几组分不开谜底和刚才猜的词。自由出题没有词库可查 */
   function where(v) {

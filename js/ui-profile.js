@@ -25,12 +25,12 @@
   }
   /* 容易误会的图标：说哪个词时用了它，被看成了什么，再给一个分得开的说法 */
   const TRAPS = 5, CASES = 2;
-  function traps(log, title, ai) {
+  function traps(log, title, ai, back) {
     const rows = P.traps(log, c => ai && app.learnt(c));
     if (!rows.length) return [];
     const list = make('ul', { className: 'traps' });
     list.append(...rows.slice(0, TRAPS).map(({ id, n, cases }) => make('li', {}, `${svg(id)}<div><b>${ICONS[id].name}</b><small>${n} 次</small>${cases.slice(0, CASES).map(c => `<p>说「${c.target}」${c.cls && c.cls !== id ? `的相关${ICONS[c.cls].name}` : ''}时用它，被猜成「${c.wrong}」。${app.result.partText(c.target, c.wrong)}</p>`).join('')}</div>`)));
-    return [make('h3', { textContent: title }), say(`猜错时，这些图标按词库更像另一个词${rows.length > TRAPS ? `，列出次数最多的 ${TRAPS} 个` : ''}。${ai ? '教过 AI 的不再列。' : ''}`), list];
+    return [make('h3', { textContent: title }), say(`猜错时，这些图标按词库更像另一个词${rows.length > TRAPS ? `，列出次数最多的 ${TRAPS} 个` : ''}。${ai ? '教过 AI 的不再列。' : ''}`), list, ...app.drill.door(log, ai, back)];
   }
   /* 每日挑战和每周主题：一个月一页，日历下面列这个月的每周主题 */
   const played = () => Object.keys(record.daily).length + Object.keys(record.weekly).length > 0;
@@ -82,8 +82,8 @@
     if (two.games) out.push(make('h3', { textContent: `两个人 · ${two.games} 局` }), statTable([['两人轮流', two.all]]));
     if (pair.games) out.push(make('h3', { textContent: `默契挑战 · ${pair.games} 局` }), say(`平均每题对上 ${avg(pair.each)} 个图标，最好一局 ${pair.best} 分。`));
     out.push(...bestClues(two.top, '两人最精炼的线索'));
-    out.push(...lexicon(some), ...traps(some.filter(x => x.mode === 'duo'), '你们之间容易误会的图标', false));
-    if (ai.games) out.push(make('h3', { textContent: `和 AI · ${ai.games} 局` }), statTable([['你', ai.mine], ['AI', ai.theirs]]), ...bestClues(ai.top, '你给 AI 最精炼的线索'), ...traps(some.filter(x => x.mode === 'solo'), 'AI 容易误会的图标', true));
+    out.push(...lexicon(some), ...traps(some.filter(x => x.mode === 'duo'), '你们之间容易误会的图标', false, () => profile(who)));
+    if (ai.games) out.push(make('h3', { textContent: `和 AI · ${ai.games} 局` }), statTable([['你', ai.mine], ['AI', ai.theirs]]), ...bestClues(ai.top, '你给 AI 最精炼的线索'), ...traps(some.filter(x => x.mode === 'solo'), 'AI 容易误会的图标', true, () => profile(who)));
     const box = make('div', { id: 'profile', className: 'ledger' });
     box.append(...(out.length ? out : [say('打完一局就会记在这里：猜中率、一次就中的比例、平均用几个图标，还有最精炼的线索。')]));
     if (out.length) box.append(make('p', { className: 'fine', textContent: `最近 ${P.KEEP} 局，只保存在当前浏览器里。两人局先在「双人合作」里选好「和谁玩」，就会按人分开。没打完的、重玩的和聚会模式不记。平均图标只算猜中的那一版。` }));
@@ -91,7 +91,7 @@
       const day = P.tally(record.daily), run = M.streak(record.daily, M.dayOf(new Date()));
       box.prepend(make('button', { type: 'button', id: 'history', onclick: history }, `<strong>每日和每周的成绩</strong><small>${day ? `每日挑战完成 ${day.done} 天${run > 1 ? `，正连续 ${run} 天` : ''}` : '按月查看'}</small>`));
     }
-    openSheet('战绩档案', [box], [...(out.length ? [['清空', () => openSheet('清空档案？', [say('所有战绩和精炼线索都会删掉，不能恢复。最好成绩、每日挑战和 AI 笔记不受影响。')], [['取消', () => profile(), true], ['清空', () => { record.log = []; keep(); toast('档案已清空'); }]])]] : []), ['关闭', null, true]]);
+    openSheet('战绩档案', [box], [...(out.length ? [['清空', () => openSheet('清空档案？', [say('所有战绩和精炼线索都会删掉，不能恢复。最好成绩、每日挑战和 AI 笔记不受影响。')], [['取消', () => profile(), true], ['清空', () => { record.log = []; record.drilled = []; keep(); toast('档案已清空'); }]])]] : []), ['关闭', null, true]]);
   }
 
   return () => profile();
