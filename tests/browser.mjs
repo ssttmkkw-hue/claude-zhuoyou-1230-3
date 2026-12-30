@@ -87,7 +87,7 @@ try {
     throw new Error('页面未就绪');
   };
   const load = async (seed = SEED, mode = 'solo') => { // 清空存档，从首页开局；mode 为空则停在首页
-    await ev('try{localStorage.clear()}catch(e){}');
+    await ev('try{localStorage.clear();Storage.prototype.setItem=()=>{}}catch(e){}'); // 离开页面时限时局会再存一次，先挡住
     await open(seed);
     if (!mode) return;
     await tap('#' + mode); await sleep(380);
@@ -480,6 +480,7 @@ try {
     await ev(`localStorage.setItem('tubiao-fanyishe:match',${J(J(old))})`); await open();
     assert.equal(await screen(), 'done'); assert.match(await text('#ledger'), new RegExp(q.target)); await go('#go'); await go('#take'); assert.equal(await text('#target'), M.plan(7, 8)[1].target);
   });
+  const visit = async (url, keepSave) => { if (!keepSave) await ev('localStorage.clear()'); await ev('window.__old=1'); await cdp('Page.navigate', { url }); for (let i = 0; i < 50; i++) { await sleep(60); if (await ev(`!window.__old&&document.readyState==='complete'&&!!document.querySelector('#grid button')`)) break; } await settle(); };
   // —— 第 7 轮：熟练难度、本局回顾、同题链接 ——
   for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
@@ -498,7 +499,6 @@ try {
       M.plan(SEED).forEach(q => assert.ok(!msg.includes(q.target), '战绩泄露谜底'));
       await go('#copy'); await sleep(200); assert.match(await text('#sheet-content'), /已复制|手动复制/); assert.equal(await isOpen(), true); await tap('#sheet-actions button');
       // 朋友那边：没有存档
-      const visit = async (url, keepSave) => { if (!keepSave) await ev('localStorage.clear()'); await ev('window.__old=1'); await cdp('Page.navigate', { url }); for (let i = 0; i < 50; i++) { await sleep(60); if (await ev(`!window.__old&&document.readyState==='complete'&&!!document.querySelector('#grid button')`)) break; } await settle(); };
       await visit(link); assert.equal(await screen(), 'home'); assert.match(await text('#home-text'), /朋友发来了六题，熟练/); await audit('受邀首页'); await shot(`${w}-invite`);
       await tap('#solo'); assert.equal(await text('#target'), '熊猫'); assert.match(await text('#check'), /\/4$/); assert.equal(await ev('location.search'), '');
       await settle(); await tap(icon('animal')); await visit(BASE, true); assert.equal(await grid(), 'animal,,,|,,,|,,,', '开局后刷新照常续玩');
@@ -588,7 +588,10 @@ try {
       for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
       await go('#go'); assert.match(await text('#final-title'), /各有各的想法：2 \/ 18/); await settle(); await audit('默契总成绩'); await shot(`${w}-pair-final`);
       await go('#board button'); await settle(); await audit('默契回看'); await tap('#sheet-actions button');
-      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /默契挑战\n2\/18/); assert.ok(!/six=/.test(msg) && !words.some(x => msg.includes(x))); await tap('#sheet-actions button');
+      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /默契挑战\n2\/18/); assert.equal(msg.split('\n').pop(), `${BASE}?six=${M.code(M.create({ id: 'x', mode: 'pair', seed: SEED }))}`); assert.ok(!words.some(x => msg.includes(x))); await tap('#sheet-actions button');
+      // 朋友打开链接：只能玩默契挑战，六个词相同
+      await visit(msg.split('\n').pop()); assert.equal(await screen(), 'home'); assert.deepEqual(await ev(`['solo','duo','free','party','pair','levels'].filter(i=>document.getElementById(i).offsetParent)`), ['pair']); await audit('默契受邀'); await shot(`${w}-pair-invite`);
+      await tap('#pair'); await go('#take'); assert.equal(await text('#target'), words[0]);
     });
     await check(`${w}×${h} 关系图标：选择、撤销、改换、刷新、发布，猜者看得到；题库局没有`, async () => {
       assert.equal(await ev(`[...document.querySelectorAll('.rel')].every(b=>!b.offsetParent)`), true);
@@ -612,7 +615,50 @@ try {
       await cdp('Input.insertText', { text: '雨衣' }); await tap('#confirm'); assert.match(await text('#done-title'), /得 3 分/); await key(false);
     });
   }
+  // —— 第 10 轮：聚会模式、限时出题 ——
+  const limit = async n => { await load(SEED, null); await tap('#limit'); await go(`#sheet-actions button:nth-child(${n})`); await settle(); };
+  /* 让页面的时钟快进，省得真等 */
+  const skipTime = async ms => { await ev(`(()=>{const p=performance,now=p.now.bind(p);window.__skip=(window.__skip||0)+${ms};if(!window.__now){window.__now=now;p.now=()=>window.__now()+window.__skip}})()`); await sleep(260); };
+  const seconds = async () => parseInt(await text('#clock'), 10);
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} 聚会整局：选人数、抢答、补线索、没人猜中、放弃、排名与战绩`, async () => {
+      await load(SEED, null); await audit('首页'); await shot(`${w}-home10`); await tap('#party'); await settle(); await audit('选人数'); await shot(`${w}-party-count`); await tap('#sheet-actions button:nth-child(5)');
+      assert.match(await text('#cover-title'), /交给甲/); await go('#take'); await type('#pen', '麻辣火锅'); await go('#written'); assert.match(await text('#free-hint'), /大家会知道/); await lay('food', 'red'); await publish();
+      assert.match(await text('#cover-title'), /大家中间/); assert.equal(await ev(`document.documentElement.outerHTML.includes('火锅')`), false, '交接页残留谜底'); await settle(); await audit('聚会交接'); await go('#take');
+      assert.equal(await ev(`document.documentElement.outerHTML.includes('火锅')`), false, '抢答页残留谜底'); assert.equal(await ev(`[...document.querySelectorAll('#choices button')].map(b=>b.textContent).join()`), '乙,丙,丁,戊,己,没人猜中'); await settle(); await audit('抢答'); await shot(`${w}-party-guess`);
+      await tap('#confirm'); assert.match(await toastText(), /先点谁喊对了/); await tap('#choices [data-word=none]'); assert.match(await text('#confirm'), /补线索/); await tap('#confirm'); assert.match(await text('#cover-text'), /还没人猜中.*2 版/);
+      await go('#take'); assert.match(await text('#free-hint'), /给过 1 版/); await settle(); await audit('聚会补线索'); await tap('#tabs button:nth-child(4)'); await tap(icon('hot')); await publish(); await open(); await go('#take');
+      await go('#choices [data-word=d]'); await tap('#confirm'); assert.match(await text('#done-title'), /丁猜中了，和甲各得 2 分/); assert.match(await text('#ledger'), /第 1 版：没人猜中[^]*第 2 版：丁猜中/); await settle(); await audit('聚会结算'); await shot(`${w}-party-done`);
+      await go('#go'); assert.match(await text('#cover-title'), /交给乙/); await go('#take'); await type('#pen', '灯塔'); await go('#written'); await lay('tool'); await publish(); await go('#take'); await go('#choices [data-word=d]'); await tap('#confirm');
+      for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
+      await go('#go'); assert.equal(await text('#final-title'), '丁赢了，5 分'); assert.match(await text('#recap'), /丁 5 分，乙 3 分，甲 2 分/); await settle(); await audit('聚会总成绩'); await shot(`${w}-party-final`);
+      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /聚会 · 标准\n丁赢了，5 分（丁 5，/); assert.ok(!/six=|火锅|灯塔/.test(msg)); await tap('#sheet-actions button');
+      await open(); assert.equal(await screen(), 'final'); await go('#fresh'); assert.match(await text('#status'), /1\/6/);
+    });
+    await check(`${w}×${h} 限时：倒计时、到点自动发布、发布不了记 0 分`, async () => {
+      await limit(3); assert.equal(await text('#limit'), '限30秒'); await audit('首页限时'); await tap('#duo'); assert.equal(await ev(`document.getElementById('clock').hidden`), true, '交接时不计时'); await go('#take');
+      assert.ok(await seconds() >= 28); await settle(); await audit('限时编辑'); await lay('animal', 'bw'); await tap(slot(1, 1)); await tap(icon('red')); await skipTime(18000); assert.equal(await ev(`document.getElementById('clock').classList.contains('low')`), true); await shot(`${w}-clock`);
+      await tap('#check'); await skipTime(15000); assert.equal(await isOpen(), false); assert.equal(await screen(), 'cover'); assert.match(await toastText(), /已按放好的图标发布/); await go('#take'); assert.equal(await clueIcons(), 'animal,bw');
+      await guess('斑马'); await go('#take'); assert.ok(await seconds() >= 28, '每版重新计时'); await skipTime(31000); assert.equal(await screen(), 'done'); assert.match(await text('#done-title'), /时间到/); assert.match(await text('#ledger'), /没赶上限时/);
+    });
+  }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('限时：切后台、刷新、看别的标签页时暂停，不会重新计时；一人局也能用；默认不限时', async () => {
+    assert.equal(await ev(`document.getElementById('clock').hidden`), true);
+    await limit(2); await tap('#solo'); await settle(); await tap(icon('animal')); await skipTime(20000); const a = await seconds(); assert.ok(a <= 40 && a >= 36, String(a));
+    await open(); const b = await seconds(); assert.ok(b <= a && b >= a - 3, `刷新后 ${b}`); assert.equal(await grid(), 'animal,,,|,,,|,,,');
+    await ev(`Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))`); await skipTime(60000); assert.equal(await screen(), 'edit', '后台不走时');
+    await ev(`delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))`); await sleep(260); assert.ok(await seconds() >= b - 3, '回来接着走');
+    await go('#menu'); await tap('#sheet-actions button:last-child'); await settle(); await skipTime(60000); assert.equal(await screen(), 'home'); await tap('#resume'); assert.ok(await seconds() >= b - 8);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    try { await load(SEED, null); await tap('#party'); await go('#sheet-actions button:nth-child(2)'); await go('#take'); await type('#pen', '雨衣'); await go('#written'); await lay('tool'); await publish(); await go('#take'); await settle(); await audit('宽屏抢答'); await shot('1280-party-guess'); assert.ok(await ev(`document.getElementById('confirm').getBoundingClientRect().left>=document.getElementById('clues').getBoundingClientRect().right`), '确认按钮应在右栏'); }
+    finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
+  });
+  await check('首页最挤的情形：有旧局，各模式都有最好成绩，仍不溢出', async () => {
+    await load(SEED, 'solo'); await go('#menu'); await tap('#sheet-actions button:last-child'); await ev(`localStorage.setItem('tubiao-fanyishe:record',JSON.stringify({level:'mini',limit:60,best:{'solo-mini':12,'duo-mini':12,'free-mini':12,'pair-normal':18}}))`); await open();
+    assert.equal(await screen(), 'home'); assert.match(await text('#duo-text'), /最好 12/); await audit('最挤首页'); await shot('320-home-full'); assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1&&h.firstElementChild.getBoundingClientRect().top>=0})()`), true);
+  });
   if (!process.env.SITE) await check('服务器停掉后仍能重新打开并续玩，带参数的网址也行；恢复后换上新版', async () => {
     await ev(`navigator.serviceWorker.ready.then(()=>1)`); for (let i = 0; i < 50 && !(await ev(`!!navigator.serviceWorker.controller`)); i++) await sleep(100);
     await tap(icon('animal'));

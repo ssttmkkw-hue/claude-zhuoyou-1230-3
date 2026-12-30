@@ -337,3 +337,42 @@ test('默契挑战：先配的图标揭晓前谁也看不到；完整一局，�
   assert.deepEqual(M.recap(m).best, { round: 0, target: M.pairPlan(7)[0].target, points: 3, icons: ['person', 'love', 'secret'] });
   for (let s = 0; s < 500; s++) assert.equal(new Set(M.pairPlan(s).map(q => q.topic)).size, 6);
 });
+
+// —— 第 10 轮：聚会模式、限时、默契同题口令 ——
+test('聚会模式：3 到 6 人出题次数相同；猜中者与出题者同分；谜底不外露；每步可存取', () => {
+  for (const players of M.PLAYERS) {
+    let m = M.create({ id: 'x', mode: 'party', seed: 3, players }); const authors = {}, same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+    const send = (seat, a) => freeSend(m, seat, a), total = M.size(m); assert.equal(M.code(m), null);
+    for (let r = 0; r < total; r++) {
+      const me = M.roles(m).author, others = M.SEATS.slice(0, players).filter(k => k !== me); authors[me] = (authors[me] || 0) + 1; same();
+      m = ok(send('author', { type: 'write', word: '火锅', topic: '吃喝' })); m = ok(send('author', { type: 'publish', groups: CLUE })); same();
+      const v = M.view(m, 'guesser'); assert.deepEqual(v.party, others); assert.ok(!JSON.stringify(v).includes('火锅'));
+      assert.ok(send('guesser', { type: 'guess', word: me }).error, '出题者不能算自己猜中'); assert.ok(send('guesser', { type: 'guess', word: 'z' }).error);
+      if (r === 0) { m = ok(send('guesser', { type: 'guess', word: others[1] })); same(); assert.deepEqual([M.scores(m)[me], M.scores(m)[others[1]]], [3, 3]); assert.ok(send('guesser', { type: 'guess', word: others[0] }).error, '不能重复结算'); } else {
+        m = ok(send('guesser', { type: 'guess', word: J.NOBODY })); same(); assert.ok(send('author', { type: 'publish', groups: CLUE }).error, '补线索要有改动');
+        m = ok(send('author', { type: 'publish', groups: CLUE2 }));
+        if (r === 1) m = ok(send('guesser', { type: 'guess', word: others[0] })); else { m = ok(send('guesser', { type: 'guess', word: J.NOBODY })); m = ok(send('author', { type: 'publish', groups: CLUE3 })); m = ok(send('guesser', { type: 'guess', word: J.NOBODY })); assert.equal(M.results(m)[r].reason, 'miss'); }
+      }
+      same(); assert.equal(M.over(m), r === total - 1); if (r < total - 1) m = ok(M.next(m, r));
+    }
+    assert.deepEqual(Object.values(authors), Array(players).fill(total / players)); assert.equal(Object.values(M.scores(m)).reduce((a, b) => a + b), 10); assert.equal(M.recap(m).best.round, 0);
+    assert.equal(M.unpack({ ...clone(M.pack(m)), players: 7 }), null);
+  }
+  for (const x of [{ mode: 'party' }, { mode: 'party', players: 2 }, { mode: 'duo', players: 3 }, { mode: 'solo', limit: 5 }]) assert.throws(() => M.create({ id: 'x', seed: 1, ...x }));
+});
+
+test('限时：到点时去掉没放完的相关事物；发布不了返回空；超时与放弃分得清并可存取', () => {
+  const half = [['food', 'hot', N, N], [N, 'red', N, N], NONE];
+  assert.deepEqual(J.salvage(half, null, 8, false), CLUE); assert.equal(J.salvage(half, CLUE, 8, false), null, '和上一版相同');
+  assert.equal(J.salvage([[N, 'hot', N, N], NONE, NONE], null, 8, false), null); assert.deepEqual(J.salvage([CLUE[0], [N, N, N, N, 'use'], NONE], null, 8, true), CLUE);
+  let m = M.create({ id: 'x', mode: 'duo', seed: 1, limit: 30 }); assert.equal(m.limit, 30);
+  const out = ok(freeSend(m, 'author', { type: 'giveup', late: true })); assert.equal(M.results(out)[0].late, true); assert.deepEqual(M.unpack(clone(M.pack(out))).match, out);
+  assert.equal('late' in M.results(ok(freeSend(m, 'author', { type: 'giveup' })))[0], false);
+  m = ok(freeSend(m, 'author', { type: 'publish', groups: CLUE })); assert.equal('late' in M.results(ok(freeSend(m, 'guesser', { type: 'giveup', late: true })))[0], false, '猜题不限时');
+  const old = clone(M.pack(m)); delete old.limit; delete old.players; assert.equal(M.unpack(old).match.limit, 0);
+});
+
+test('默契挑战的同题口令：还原同样六个词；词表指纹不符时拒绝', () => {
+  const m = M.create({ id: 'x', mode: 'pair', seed: 77 }), x = M.decode(M.code(m)); assert.deepEqual(x, { mode: 'pair', level: 'normal', seed: 77 }); assert.equal(M.code(x), M.code(m));
+  for (const t of ['pair-1-77', 'pair-7', M.code(m) + '9999999999', 'pair--1']) assert.equal(M.decode(t), null);
+});

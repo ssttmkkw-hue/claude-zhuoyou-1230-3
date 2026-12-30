@@ -13,6 +13,8 @@
     { name: '心情', words: L('想家 尴尬 失眠 暗恋 松一口气 起床气 嫉妒 惊喜 选择困难 怀旧 紧张 无聊') },
     { name: '生活', words: L('堵车 搬家 加班 赶火车 相亲 减肥 钓鱼 露营 抢红包 忘带钥匙 排队 晒被子') }
   ];
+  /* 词表的指纹：默契挑战的同题链接带上它，词表改过后旧链接会失效，不会悄悄换成别的词 */
+  const PRINT = [...TOPICS.map(t => t.name + t.words.join()).join()].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 1000003, 7);
   const isTopic = x => x === ANY || TOPICS.some(t => t.name === x);
   /* 随机抽一个，尽量避开 used；random 返回 0 到 1 */
   function pick(topic, used, random) {
@@ -21,7 +23,7 @@
     return pool[Math.floor(random() * pool.length)];
   }
 
-  const api = { ANY, TOPICS, isTopic, pick };
+  const api = { ANY, TOPICS, PRINT, isTopic, pick };
   root.TY = Object.assign(root.TY || {}, { ideas: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

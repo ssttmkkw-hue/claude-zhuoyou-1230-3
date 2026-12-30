@@ -2,6 +2,7 @@
    界面和机器只能拿 view(局面, 席位)；动作须带局号与动作序号，过期或重复的动作不生效。
    阶段：edit（出题者编辑）→ guess（猜者猜）→ 猜错回 edit，或 done。
    自由出题没有候选词：先 write（出题者写谜底）；猜的字面不同时进 judge，由出题者判对错。
+   聚会模式也是自由出题，但猜的人口头抢答：出题者点最先喊对的人，没人猜中就补线索。
    默契挑战两人都知道词：edit（先配图的人）→ echo（后配图的人）→ done，按相同图标计分。 */
 (function (root) {
   'use strict';
@@ -25,6 +26,9 @@
   const MAX_WORD = 10;
   const compose = (id, seed = 0, caps = FREE) =>
     freeze({ id, free: true, topic: I.ANY, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'write', words: [], target: null, versions: [], guesses: [], gaveUp: null });
+  /* 聚会模式：guessers 是除出题者外的各人代号。猜测记录里的 word 是猜中者的代号，NOBODY 表示没人猜中 */
+  const NOBODY = 'none';
+  const party = (id, guessers, seed = 0, caps = FREE) => freeze({ ...compose(id, seed, caps), party: [...guessers] });
   const tidyWord = x => (typeof x === 'string' ? x.normalize('NFKC').replace(/\s+/g, ' ').trim() : '');
   /* 比对时不管空格、标点和大小写 */
   const letters = x => tidyWord(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -64,6 +68,10 @@
 
   /* 任何一种题的结算，还没结束时为 null */
   function result(st) {
+    const r = outcome(st);
+    return r && st.late ? { ...r, late: true } : r; // 限时出题没来得及
+  }
+  function outcome(st) {
     if (!st.pair) return settle(st.guesses, st.gaveUp);
     if (st.gaveUp) return { points: 0, reason: 'giveup', by: st.gaveUp };
     if (st.versions.length < 2) return null;
@@ -83,6 +91,12 @@
     return errors;
   }
 
+  /* 限时到了还没发布：去掉缺物类的相关事物后若能发布，就用这一版；不能则返回 null */
+  function salvage(groups, lastGroups, cap, rel) {
+    const kept = groups.map((g, i) => (i && !g[0] ? Array(E.SLOTS).fill(null) : g));
+    return publishErrors(kept, lastGroups, cap, rel).length ? null : kept;
+  }
+
   function act(st, a) {
     if (a.id !== st.id || a.seq !== st.seq) return fail(st, '这一步已经处理过了');
     if (st.phase === 'done') return fail(st, '本题已经结算');
@@ -90,13 +104,17 @@
     const next = Object.assign({}, st, { seq: st.seq + 1 });
 
     if (a.type === 'giveup' && st.phase !== 'judge') {
-      Object.assign(next, { phase: 'done', gaveUp: a.seat });
+      Object.assign(next, { phase: 'done', gaveUp: a.seat }, a.late === true && st.phase !== 'guess' ? { late: true } : {});
     } else if (a.type === 'write' && st.free && !st.versions.length) {
       const error = wordError(a.word) || (I.isTopic(a.topic) ? '' : '没有这个范围');
       if (error) return fail(st, error);
       Object.assign(next, { phase: 'edit', target: tidyWord(a.word), topic: a.topic });
     } else if (a.type === 'judge' && st.phase === 'judge' && typeof a.ok === 'boolean') {
       next.guesses = st.guesses.map(x => (x.ok === null ? { word: x.word, ok: a.ok } : x));
+      next.phase = settle(next.guesses, null) ? 'done' : 'edit';
+    } else if (a.type === 'guess' && st.phase === 'guess' && st.party) {
+      if (a.word !== NOBODY && !st.party.includes(a.word)) return fail(st, '没有这个人');
+      next.guesses = [...st.guesses, { word: a.word, ok: a.word !== NOBODY }];
       next.phase = settle(next.guesses, null) ? 'done' : 'edit';
     } else if (a.type === 'guess' && st.phase === 'guess' && st.free) {
       const error = wordError(a.word), word = tidyWord(a.word);
@@ -133,6 +151,7 @@
       worth: POINTS[st.guesses.length] || 0
     };
     if (st.free) Object.assign(v, { free: true, topic: st.topic, length: [...letters(st.target || '')].length }); // 范围和字数是公开提示
+    if (st.party) v.party = st.party;
     if (st.pair) { // 词是公开的；先配好的图标要等两人都配完才公布
       Object.assign(v, { pair: true, topic: st.topic, target: st.target });
       if (!done) v.snapshots = [];
@@ -143,7 +162,7 @@
     return copy(v);
   }
 
-  const api = { POINTS, MAX_GUESSES, MAX_WORD, create, compose, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
+  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, party, salvage, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
   root.TY = Object.assign(root.TY || {}, { judge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
