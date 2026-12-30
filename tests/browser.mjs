@@ -71,7 +71,7 @@ try {
   const tapAt = async p => { await down(p); await up(); await sleep(30); };
   // 弹层刚出现时按钮有连点保护，先等它结束
   const tap = async sel => { if (sel.startsWith('#sheet-actions')) await sleep(380); return tapAt(await at(sel)); };
-  const slot = (g, s) => `#slots .row:nth-child(${g + 1}) .slot:nth-of-type(${s + 1})`;
+  const slot = (g, s) => `#slots .row:nth-child(${g + 1}) .slot:nth-child(${s + 1} of .slot)`;
   const icon = id => `#grid [data-icon=${id}]`;
   const settle = () => sleep(380); // 等类别切换保护期结束
   const grid = () => ev(`[...document.querySelectorAll('#slots .row')].map(r=>[...r.querySelectorAll('.slot')].map(b=>b.dataset.icon||'').join()).join('|')`);
@@ -111,7 +111,7 @@ try {
     if (!name.includes(ONLY)) return;
     const t = Date.now(), took = () => `${((Date.now() - t) / 1000).toFixed(1)} 秒`;
     try { await load(); await fn(); console.log('通过', name, took()); }
-    catch (e) { failed++; console.log('失败', name, took(), '\n  ', e.message); }
+    catch (e) { failed++; console.log('失败', name, took(), '\n  ', e.message, problems.join('\n   ')); }
   };
   const audit = async where => {
     const r = await ev(`(()=>{const top=document.querySelector('dialog[open]')||document,W=innerWidth,H=innerHeight,g=document.getElementById('grid');
@@ -571,6 +571,48 @@ try {
     try { await audit('宽屏自由出题'); await shot('1280-free-edit'); await settle(); await publish(); await go('#take'); await audit('宽屏自由猜题'); await shot('1280-free-guess'); }
     finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
   });
+  // —— 第 9 轮：关系图标、默契挑战、软键盘 ——
+  const lay = async (...ids) => { for (const id of ids) { const kind = await ev(`document.querySelector('#grid button').dataset.icon==='animal'`); const cls = ['person', 'feel', 'tool', 'food'].includes(id); if (kind !== cls) { await settle(); } if (!(await ev(`!!document.querySelector('${icon(id)}')`))) await ev(`[...document.querySelectorAll('#tabs button')].some(b=>{b.click();return document.querySelector('${icon(id)}')})`); await settle(); await tap(icon(id)); } };
+  const done3 = async () => { await tap('#check'); assert.equal(await title(), '就配这几个？'); await tap('#sheet-actions button:last-child'); };
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} 默契挑战整局：先后配图、互不可见、揭晓对照、总成绩与战绩`, async () => {
+      const words = M.pairPlan(SEED).map(q => q.target);
+      await load(SEED, null); await audit('首页'); await shot(`${w}-home9`); await tap('#pair'); assert.match(await text('#cover-title'), /交给甲/); await settle(); await audit('默契交接');
+      await go('#take'); assert.equal(await text('#target'), words[0]); assert.equal(await ev(`[...document.querySelectorAll('.rel')].every(b=>!b.offsetParent)`), true); await lay('person', 'love', 'secret'); await settle(); await audit('配图'); await shot(`${w}-pair-edit`);
+      await tap('#check'); await settle(); await audit('配图预览'); await tap('#sheet-actions button:last-child');
+      assert.match(await text('#cover-title'), /交给乙/); assert.equal(await ev(`!!document.querySelector('#slots [data-icon],#sheet figure')||document.getElementById('app').innerHTML.includes('秘密')`), false, '交接页留着先配的图标');
+      await open(); assert.equal(await screen(), 'cover'); await go('#take'); assert.equal(await grid(), ',,,|,,,|,,,'); await lay('person'); await background(); await go('#take'); assert.equal(await grid(), 'person,,,|,,,|,,,', '切后台后草稿还在');
+      await lay('love', 'red'); await done3(); assert.match(await text('#done-title'), /对上 2 个/); assert.equal(await ev(`document.querySelectorAll('#ledger .same').length`), 4); assert.match(await text('#ledger'), /甲为什么选「秘密」？乙为什么选「红色」？/); await settle(); await audit('揭晓'); await shot(`${w}-pair-done`);
+      await go('#go'); assert.match(await text('#cover-title'), /交给乙/); await go('#take'); await lay('person'); await done3(); await go('#take'); await lay('feel'); await done3(); assert.match(await text('#done-title'), /一个都没对上/);
+      for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
+      await go('#go'); assert.match(await text('#final-title'), /各有各的想法：2 \/ 18/); await settle(); await audit('默契总成绩'); await shot(`${w}-pair-final`);
+      await go('#board button'); await settle(); await audit('默契回看'); await tap('#sheet-actions button');
+      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /默契挑战\n2\/18/); assert.ok(!/six=/.test(msg) && !words.some(x => msg.includes(x))); await tap('#sheet-actions button');
+    });
+    await check(`${w}×${h} 关系图标：选择、撤销、改换、刷新、发布，猜者看得到；题库局没有`, async () => {
+      assert.equal(await ev(`[...document.querySelectorAll('.rel')].every(b=>!b.offsetParent)`), true);
+      await load(SEED, 'free'); await go('#take'); await type('#pen', '雨衣'); await go('#written'); await lay('tool', 'red'); await tap(slot(1, 0)); await lay('person');
+      const rel = '#slots .row:nth-child(2) .rel'; await tap(rel); await settle(); await audit('选关系'); await shot(`${w}-rel-sheet`); await tap('#sheet [data-rel=use]');
+      assert.match(await text(rel), /用于/); assert.match(await text('#check'), /4\/8/); await tap('#undo'); assert.match(await text(rel), /＋关系/); await tap('#redo'); await settle(); await audit('关系编辑'); await shot(`${w}-rel-edit`);
+      await open(); await go('#take'); assert.match(await text(rel), /用于/); await settle(); await publish(); await go('#take'); await settle(); assert.match(await text('#clues .rel'), /用于/); await audit('关系猜题'); await shot(`${w}-rel-guess`);
+      await tap('#clues .rel'); assert.match(await title(), /关系：用于/); await tap('#sheet-actions button');
+      await type('#answer', '伞'); await tap('#confirm'); await go('#take'); await go('#judge-no'); await settle(); await tap(rel); await go('#sheet [data-rel=not]'); await publish(); await go('#take'); assert.match(await text('#clues .rel'), /不是新/);
+      await type('#answer', '雨衣'); await tap('#confirm'); assert.match(await text('#ledger'), /用于[^]*不是/);
+    });
+    await check(`${w}×${h} 软键盘弹出：写谜底、写答案时输入框和按钮都在可见范围，一次点中`, async () => {
+      const room = Math.round(h * 0.45), key = on => ev(`(()=>{${on ? `Object.defineProperty(visualViewport,'height',{configurable:true,get:()=>${room}})` : 'delete visualViewport.height'};visualViewport.dispatchEvent(new Event('resize'))})()`);
+      const seen = sel => ev(`(()=>{const r=document.querySelector(${J(sel)}).getBoundingClientRect();return r.height>=44&&r.top>=0&&r.bottom<=${room}})()`);
+      await load(SEED, 'free'); await go('#take'); await tap('#pen'); await key(true); await sleep(60); await shot(`${w}-key-write`);
+      for (const s of ['#pen', '#written', '#topics button:last-child']) assert.ok(await seen(s), '写谜底被挡：' + s);
+      await cdp('Input.insertText', { text: '雨衣' }); await go('#written'); assert.equal(await screen(), 'edit'); assert.equal(await ev(`document.getElementById('app').classList.contains('typing')`), false); await key(false);
+      await lay('tool', 'red'); await tap(slot(1, 0)); await lay('person'); await publish(); await go('#take'); await settle(); await tap('#answer'); await key(true); await sleep(60); await shot(`${w}-key-guess`);
+      for (const s of ['#answer', '#confirm', '#clues .crow:first-child button']) assert.ok(await seen(s), '写答案被挡：' + s);
+      await key(false); assert.equal(await ev(`document.getElementById('app').classList.contains('typing')`), false, '键盘收起后恢复'); await tap('#answer'); await key(true);
+      await cdp('Input.insertText', { text: '雨衣' }); await tap('#confirm'); assert.match(await text('#done-title'), /得 3 分/); await key(false);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
   if (!process.env.SITE) await check('服务器停掉后仍能重新打开并续玩，带参数的网址也行；恢复后换上新版', async () => {
     await ev(`navigator.serviceWorker.ready.then(()=>1)`); for (let i = 0; i < 50 && !(await ev(`!!navigator.serviceWorker.controller`)); i++) await sleep(100);
     await tap(icon('animal'));

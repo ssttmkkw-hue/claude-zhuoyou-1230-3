@@ -1,15 +1,18 @@
 /* 线索编辑器：纯状态函数，不碰界面，也不知道谜底。
    状态 = { groups: 3×[物类, 属性, 属性, 属性], active: {g,s}|null, max: 本版图标上限, past, future }
+   第 2、3 组可在末尾多带一个关系，成为第五格；没有关系的组仍是四格。
    格子位置固定，移除后不左移，避免连点误删相邻图标。 */
 (function (root) {
   'use strict';
-  const { ICONS } = root.TY && root.TY.icons ? root.TY.icons : require('./icons.js');
+  const { ICONS, RELS } = root.TY && root.TY.icons ? root.TY.icons : require('./icons.js');
   const MAX_ICONS = 8, GROUPS = 3, SLOTS = 4;
 
   const blank = () => Array.from({ length: GROUPS }, () => Array(SLOTS).fill(null));
   const create = (max = MAX_ICONS) => ({ groups: blank(), active: { g: 0, s: 0 }, max, past: [], future: [] });
   /* 以已发布的一版为起点继续改；历史清空，因此撤销不会越过发布 */
   const from = (groups, max = MAX_ICONS) => ({ groups: groups.map(r => r.slice()), active: null, max, past: [], future: [] });
+  const attrsOf = row => row.slice(1, SLOTS).filter(Boolean), relOf = row => row[SLOTS] || null;
+  const isRel = id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(RELS, id);
   const count = st => st.groups.flat().filter(Boolean).length;
   const slotKind = s => (s === 0 ? 'class' : 'attr');
   const fail = (state, error) => ({ state, error });
@@ -54,6 +57,15 @@
     return { state: commit(st, withCell(st.groups, g, s, null), { g, s }) };
   }
 
+  /* 给第 2 或 3 组写上关系；id 为 null 时去掉 */
+  function relate(st, g, id) {
+    if (!(g > 0 && g < GROUPS)) return fail(st, '第 1 组说的是谜底本身，不写关系');
+    if (id !== null && !isRel(id)) return fail(st, '没有这种关系');
+    if (relOf(st.groups[g]) === id) return { state: st };
+    if (id && !relOf(st.groups[g]) && count(st) >= st.max) return fail(st, `关系也算一个图标，${st.max < MAX_ICONS ? '这一版' : ''}最多放 ${st.max} 个`);
+    return { state: commit(st, st.groups.map((r, i) => (i === g ? [...r.slice(0, SLOTS), ...(id ? [id] : [])] : r)), st.active) };
+  }
+
   function clear(st) {
     if (!count(st)) return fail(st, '还没有放图标');
     return { state: commit(st, blank(), { g: 0, s: 0 }) };
@@ -79,7 +91,7 @@
     if (!main.slice(1).some(Boolean)) return '再说它什么样：给第 1 组选一两个属性';
     if (n >= st.max) return '这一版放满了，可以发布';
     if (!subs.some(r => r[0])) return '可以发布了。想更清楚，点第 2 组加相关事物';
-    if (subs.some(r => r[0] && !r.slice(1).some(Boolean))) return '给相关事物也加个属性，会更好认';
+    if (subs.some(r => r[0] && !attrsOf(r).length)) return '给相关事物也加个属性，会更好认';
     return '可以发布了';
   }
 
@@ -88,10 +100,11 @@
     const errors = [];
     if (!groups[0][0]) errors.push('第 1 组说的是谜底本身，必须有一个物类图标');
     groups.forEach((row, g) => {
-      const attrs = row.slice(1).filter(Boolean);
-      if (g > 0 && !row[0] && attrs.length) errors.push(`第 ${g + 1} 组有属性，还缺物类图标`);
+      const attrs = attrsOf(row), rel = relOf(row);
+      if (g > 0 && !row[0] && (attrs.length || rel)) errors.push(`第 ${g + 1} 组有${attrs.length ? '属性' : '关系'}，还缺物类图标`);
+      if (rel && (!g || !isRel(rel))) errors.push(`第 ${g + 1} 组的关系不对`);
       if (new Set(attrs).size !== attrs.length) errors.push(`第 ${g + 1} 组有重复属性`);
-      row.forEach((id, s) => {
+      row.slice(0, SLOTS).forEach((id, s) => {
         if (id && (!ICONS[id] || ICONS[id].kind !== slotKind(s))) errors.push(`第 ${g + 1} 组有图标放错了格子`);
       });
     });
@@ -100,16 +113,16 @@
   }
 
   /* 猜者可见的线索：只含图标，不含空组 */
-  const snapshot = groups => groups.map((row, g) => ({ no: g + 1, cls: row[0], attrs: row.slice(1).filter(Boolean) })).filter(x => x.cls);
+  const snapshot = groups => groups.map((row, g) => ({ no: g + 1, cls: row[0], attrs: attrsOf(row), ...(relOf(row) ? { rel: relOf(row) } : {}) })).filter(x => x.cls);
 
   /* 内容是否有实质改动：组内属性顺序、两个副组的先后都不算 */
   function contentKey(groups) {
-    const keys = groups.map(row => (row[0] ? [row[0], ...row.slice(1).filter(Boolean).sort()].join('+') : ''));
+    const keys = groups.map(row => (row[0] ? [relOf(row) || '', row[0], ...attrsOf(row).sort()].join('+') : ''));
     return [keys[0], ...keys.slice(1).filter(Boolean).sort()].join('|');
   }
   const changed = (a, b) => contentKey(a) !== contentKey(b);
 
-  const api = { MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, whyNot, place, remove, clear, undo, redo, advice, validate, snapshot, changed };
+  const api = { MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, whyNot, place, remove, relate, isRel, clear, undo, redo, advice, validate, snapshot, changed };
   root.TY = Object.assign(root.TY || {}, { editor: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -60,6 +60,21 @@ input:focus-visible { outline: 3px solid var(--mark); outline-offset: 1px; }
 .slot.full { border-style: solid; color: var(--ink); }
 .slot[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); color: var(--mark); font-weight: 600; }
 
+/* 自由出题：组号换成可点的关系格 */
+#slots.with-rel .row { grid-template-columns: 46px repeat(4, 1fr); }
+.with-rel .row > b:has(+ .rel) { display: none; }
+.rel { padding: 0; min-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.25; color: var(--teal); border-style: dashed; }
+.rel.full, .crow .rel { border-style: solid; border-color: var(--mark); border-radius: 22px; }
+#clues.with-rel .crow { grid-template-columns: 46px repeat(var(--m, 4), minmax(0, 1fr)); }
+.crow .rel svg { height: auto; width: 30px; }
+figure.rel { color: var(--mark); }
+.rels { display: grid; gap: 6px; }
+.rels button { padding: 6px 10px; text-align: left; }
+.rels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); }
+.rel-line { display: flex; align-items: center; gap: 10px; }
+.rel-line strong { margin-right: 8px; }
+.rel-line small { display: block; color: var(--soft); font-size: 13px; }
+
 #app > .palette { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 #hint { margin: 0; font-size: 13px; line-height: 1.3; color: var(--mark); font-weight: 600; text-align: center; }
 #tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
@@ -125,12 +140,12 @@ nav button { padding: 0; font-size: 14px; }
 #home p { margin: 0 0 8px; }
 #warn { color: var(--mark); }
 #home button { min-height: 52px; }
-#solo, #duo, #free { min-height: 68px !important; text-align: left; padding: 8px 14px; }
-#solo strong, #duo strong, #free strong { display: block; font-size: 18px; }
+#solo, #duo, #free, #pair { min-height: 68px !important; text-align: left; padding: 8px 14px; }
+#solo strong, #duo strong, #free strong, #pair strong { display: block; font-size: 18px; }
 #home small { font-size: 13px; color: var(--soft); }
 #home #level-text { font-size: 13px; color: var(--soft); margin: 0; }
 #home .modes button { padding: 8px 10px; }
-.modes button:first-child:has(+ [hidden]) { grid-column: 1 / -1; }
+.modes:has([hidden]) { display: none; }
 #levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #home #levels button, #home #decline { min-height: 44px; }
 #levels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
@@ -181,6 +196,9 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
 .clue { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 0; }
 .clue figure { margin: 0; text-align: center; font-size: 12px; }
 .clue svg { width: 40px; height: 40px; margin: 0 auto; }
+/* 两人选得一样的图标：底色之外还有勾号 */
+.clue .same { background: var(--mark-bg); border-radius: 8px; padding: 2px 6px; font-weight: 600; color: var(--mark); }
+.talk { border-top: 1px solid var(--line); padding-top: 8px; }
 #sheet-actions { display: flex; gap: 8px; margin-top: 12px; }
 #sheet-actions button { flex: 1; }
 @media (min-height: 700px) {
@@ -218,3 +236,19 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
   #choices { grid-template-columns: 1fr 1fr; }
   #choices button { min-height: 84px; font-size: 20px; }
 }
+
+/* 软键盘弹出：只留正在写的东西和按钮，都放进看得见的高度里 */
+#app.typing { position: fixed; left: 0; right: 0; top: var(--vt, 0); height: var(--vh); min-height: 0; padding-top: 4px; padding-bottom: 6px; gap: 6px; }
+.typing #bar, .typing #write > p, .typing #idea { display: none; }
+#app.typing > #write, #app.typing > #guess { display: flex; gap: 6px; overflow-y: auto; }
+.typing #write h2, .typing #guess h2 { font-size: 14px; margin: 0; flex: none; }
+.typing #topics { gap: 4px; }
+.typing input, .typing #written, .typing #confirm { min-height: 44px; flex: none; }
+#app.typing > #guess { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(44px, 1fr) auto auto; gap: 4px 6px; }
+.typing #guess h2, .typing #clues, .typing #reply p { grid-column: 1 / -1; grid-row: auto; }
+.typing #reply { display: contents; }
+.typing #reply p { font-size: 13px; }
+.typing #clues { align-content: start; gap: 4px; flex: 1 1 0; min-height: 44px; }
+.typing .crow button { height: 50px; font-size: 11px; }
+.typing .crow svg { height: 28px; }
+.typing #toast { top: 4px; bottom: auto; }

@@ -10,14 +10,15 @@
   const E = T.editor || require('./editor.js');
   const J = T.judge || require('./judge.js');
   const A = T.ai || require('./ai.js');
+  const I = T.ideas || require('./ideas.js');
   /* 难度：标准每版都能放八个；熟练和进阶逐版放宽，首版不能一口气说完。AI 出题也守同样的上限 */
   const LEVELS = { normal: [8, 8, 8], mid: [4, 6, 8], hard: [3, 5, 8], mini: [3, 3, 3] };
   const isLevel = x => Object.prototype.hasOwnProperty.call(LEVELS, x);
   const SIZE = 6, PASS = 12, MAX = SIZE * J.POINTS[0], VERSION = 1;
   /* 极简只玩四题。过关线都是满分的三分之二 */
   const sizeOf = level => (level === 'mini' ? 4 : SIZE), maxOf = level => sizeOf(level) * J.POINTS[0], passOf = level => maxOf(level) * 2 / 3;
-  /* solo 一人一 AI；duo 两人猜候选词；free 两人自由出题，不经过 AI 和题库 */
-  const MODES = ['solo', 'duo', 'free'];
+  /* solo 一人一 AI；duo 两人猜候选词；free 两人自由出题，不经过 AI 和题库；pair 默契挑战，两人给同一个词配图，不分难度 */
+  const MODES = ['solo', 'duo', 'free', 'pair'];
 
   const OLD_BANK = 8; // 第 5 轮及以前的存档没记题组数
 
@@ -29,13 +30,23 @@
       return { words: GROUPS[g].words, target: GROUPS[g].words[A.draw(seed, 200 + i, 6)] };
     });
   }
+  /* 默契挑战的六个词取自灵感词，六种范围各一个 */
+  function pairPlan(seed) {
+    const pool = [...I.TOPICS];
+    return Array.from({ length: SIZE }, (_, i) => {
+      const [t] = pool.splice(A.draw(seed, 300 + i, pool.length), 1);
+      return { topic: t.name, target: t.words[A.draw(seed, 400 + i, t.words.length)] };
+    });
+  }
   const open = (id, seed, round, level, bank, mode) => {
     if (mode === 'free') return J.compose(`${id}/${round + 1}`, seed + round, LEVELS[level]);
+    if (mode === 'pair') { const q = pairPlan(seed)[round]; return J.twin(`${id}/${round + 1}`, q.target, q.topic, seed + round); }
     const q = plan(seed, bank)[round];
     return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, LEVELS[level]);
   };
   function create({ id, mode, seed, level = 'normal', bank = GROUPS.length, taught = {} }) {
     if (!MODES.includes(mode) || !isLevel(level)) throw new Error('没有这种模式');
+    if (mode === 'pair') level = 'normal';
     return drive({ id, mode, level, seed: seed >>> 0, bank, taught: A.tidy(taught), games: [open(id, seed >>> 0, 0, level, bank, mode)] });
   }
 
@@ -46,7 +57,8 @@
     const second = m.mode === 'solo' ? 'ai' : 'b';
     return r % 2 ? { author: second, guesser: 'a' } : { author: 'a', guesser: second };
   }
-  const SEAT = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author' };
+  const SEAT = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author', echo: 'guesser' };
+  const seat = m => SEAT[current(m).phase] || null;
   /* 此刻该谁行动；结算后为 null */
   const actor = m => (current(m).phase === 'done' ? null : roles(m)[SEAT[current(m).phase]]);
   const view = (m, seat, r = round(m)) => J.view(m.games[r], seat);
@@ -75,7 +87,7 @@
   }
 
   /* 总分每次从各题记录推出，不另存 */
-  const results = m => m.games.map(g => J.settle(g.guesses, g.gaveUp));
+  const results = m => m.games.map(J.result);
   const total = m => results(m).reduce((t, r) => t + (r ? r.points : 0), 0);
 
   /* 本局回顾：双方出题各得几分；真人出的题里，猜中时用图标最少的一版（同数取更早猜中的）。
@@ -83,6 +95,10 @@
   function recap(m) {
     const list = results(m), points = {};
     let best = null;
+    if (m.mode === 'pair') { // 最合拍的一题，同分取先出现的；一个都没对上时为 null
+      list.forEach((x, r) => { if (x && x.points > (best ? best.points : 0)) best = { round: r, target: m.games[r].target, points: x.points, icons: x.same.a.map(k => k.split(':')[1]) }; });
+      return { points, best };
+    }
     m.games.forEach((g, r) => {
       const { author, guesser } = roles(m, r), x = list[r];
       points[author] = (points[author] || 0) + (x ? x.points : 0);
@@ -127,7 +143,7 @@
     if (g.target !== saved.target) throw new Error('题库已变');
     if (saved.guesses.length > saved.versions.length) throw new Error('记录不全');
     saved.versions.forEach((groups, i) => {
-      step('author', { type: 'publish', groups });
+      step(g.phase === 'echo' ? 'guesser' : 'author', { type: 'publish', groups });
       if (i < saved.guesses.length) step('guesser', { type: 'guess', word: saved.guesses[i] });
       if (g.phase === 'judge' && saved.verdicts[i] !== null) step('author', { type: 'judge', ok: saved.verdicts[i] });
     });
@@ -135,9 +151,9 @@
     return g;
   }
   /* 草稿可以未完成，但每格必须合法 */
-  function legalDraft(d, cap) {
-    return Array.isArray(d) && d.length === E.GROUPS && d.every(r => Array.isArray(r) && r.length === E.SLOTS &&
-      r.every((id, s) => id === null || (Object.prototype.hasOwnProperty.call(ICONS, id) && ICONS[id].kind === E.slotKind(s))) &&
+  function legalDraft(d, cap, rel) {
+    return Array.isArray(d) && d.length === E.GROUPS && d.every(r => Array.isArray(r) && (r.length === E.SLOTS || (rel && r.length === E.SLOTS + 1 && E.isRel(r[E.SLOTS]))) &&
+      r.slice(0, E.SLOTS).every((id, s) => id === null || (Object.prototype.hasOwnProperty.call(ICONS, id) && ICONS[id].kind === E.slotKind(s))) &&
       new Set(r.filter(Boolean)).size === r.filter(Boolean).length) && d.flat().filter(Boolean).length <= cap;
   }
   /* 返回 { match, draft }；内容损坏或与现有题库不符时返回 null */
@@ -145,26 +161,28 @@
     try {
       const { v, id, mode, seed, games, draft, level = 'normal', bank = OLD_BANK } = data; // 没有难度的旧存档按标准读
       if (v !== VERSION || typeof id !== 'string' || !MODES.includes(mode) || !isLevel(level) || seed !== seed >>> 0) return null;
+      if (mode === 'pair' && level !== 'normal') return null;
       if (!Number.isInteger(bank) || bank < SIZE || bank > GROUPS.length) return null;
       if (!games.length || games.length > sizeOf(level)) return null;
       const list = games.map((g, r) => replay(id, seed, r, g, level, bank, mode));
       if (list.slice(0, -1).some(g => g.phase !== 'done')) return null;
       const match = drive({ id, mode, level, seed, bank, taught: A.tidy(data.taught), games: list });
-      return { match, draft: actor(match) && current(match).phase === 'edit' && legalDraft(draft, view(match, 'author').cap) ? draft : null };
+      return { match, draft: actor(match) && ['edit', 'echo'].includes(current(match).phase) && legalDraft(draft, view(match, 'author').cap, mode === 'free') ? draft : null };
     } catch (e) { return null; }
   }
 
   /* 选新种子：从若干候选里挑和近期谜底重复最少的一套，越近的重复越要避开。recent 旧在前 */
-  function fresh(recent, random, tries = 60) {
+  function fresh(recent, random, tries = 60, mode = 'solo') {
+    const words = mode === 'pair' ? pairPlan : plan;
     let best = null;
     for (let i = 0; i < tries && !(best && !best.cost); i++) {
-      const seed = Math.floor(random() * 1e9), cost = plan(seed).reduce((t, q) => t + recent.lastIndexOf(q.target) + 1, 0);
+      const seed = Math.floor(random() * 1e9), cost = words(seed).reduce((t, q) => t + recent.lastIndexOf(q.target) + 1, 0);
       if (!best || cost < best.cost) best = { seed, cost };
     }
     return best.seed;
   }
 
-  const api = { LEVELS, isLevel, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { LEVELS, isLevel, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

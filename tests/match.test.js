@@ -290,3 +290,50 @@ test('灵感词：长度合格、互不重复，尽量不重复抽', () => {
   const used = I.TOPICS[0].words.slice(1); assert.equal(I.pick(I.TOPICS[0].name, used, () => 0.99).word, I.TOPICS[0].words[0]);
   assert.ok(I.pick(I.ANY, all, () => 0).word);
 });
+
+// —— 第 9 轮：关系图标与默契挑战 ——
+test('关系图标：只有自由出题能发布，算一个图标，改关系算改动，存取不变，猜者看得到', () => {
+  const E = require('../js/editor.js'), n = null, plain = [['food', 'red', n, n], ['tool', 'hot', n, n], [n, n, n, n]];
+  const rel = id => [plain[0], [...plain[1], id], plain[2]];
+  let m = freeGame(); const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  assert.ok(freeSend(m, 'author', { type: 'publish', groups: [[...plain[0], 'use'], plain[1], plain[2]] }).error, '第 1 组不能写');
+  assert.ok(freeSend(m, 'author', { type: 'publish', groups: rel('x') }).error);
+  assert.deepEqual(M.unpack(clone(M.pack(m, rel('not')))).draft, rel('not')); assert.equal(M.unpack(clone(M.pack(m, rel('x')))).draft, null);
+  m = ok(freeSend(m, 'author', { type: 'publish', groups: rel('use') })); same();
+  assert.equal(M.view(m, 'guesser').snapshots[0][1].rel, 'use');
+  m = ok(freeSend(ok(freeSend(m, 'guesser', { type: 'guess', word: '烤肉' })), 'author', { type: 'judge', ok: false }));
+  assert.ok(freeSend(m, 'author', { type: 'publish', groups: rel('use') }).error); m = ok(freeSend(m, 'author', { type: 'publish', groups: rel('from') })); same();
+  const duo = M.create({ id: 'x', mode: 'duo', seed: 1 });
+  assert.ok(freeSend(duo, 'author', { type: 'publish', groups: rel('use') }).error, '题库模式不收'); assert.equal(M.unpack(clone(M.pack(duo, rel('use')))).draft, null);
+  let st = E.from(plain, 5);
+  assert.ok(E.relate(st, 0, 'use').error); st = ok(E.relate(st, 1, 'use')); assert.equal(E.count(st), 5); assert.ok(E.relate(st, 2, 'not').error, '超出上限');
+  st = ok(E.relate(st, 1, 'not')); st = ok(E.relate(st, 1, null)); assert.deepEqual(st.groups, plain); assert.deepEqual(ok(E.undo(st)).groups, rel('not'));
+  assert.match(E.validate([plain[0], [n, n, n, n, 'use'], plain[2]]).join(), /第 2 组有关系，还缺物类/);
+});
+
+test('默契挑战：按相同图标计分，相关事物不分先后，对换两人结果一样', () => {
+  const s = (...g) => g.map(([no, cls, ...attrs]) => ({ no, cls, attrs })), pts = (a, b) => { const x = J.overlap(a, b), y = J.overlap(b, a); assert.deepEqual([y.b.length, y.a.length], [x.a.length, x.b.length]); return x.a.length; };
+  assert.equal(pts(s([1, 'person', 'love', 'secret']), s([1, 'person', 'secret', 'love'])), 3);
+  assert.equal(pts(s([1, 'person', 'love']), s([1, 'feel', 'love'])), 1, '物类不同，属性仍可对上');
+  assert.equal(pts(s([1, 'person'], [2, 'tool', 'hot']), s([1, 'person'], [3, 'tool', 'hot'])), 3);
+  assert.equal(pts(s([1, 'person'], [2, 'tool', 'hot']), s([1, 'feel'], [2, 'food', 'hot'])), 0);
+  assert.equal(pts(s([1, 'person'], [2, 'tool'], [3, 'tool', 'hot']), s([1, 'feel'], [2, 'tool', 'hot'])), 2, '取最多的配法');
+});
+
+test('默契挑战：先配的图标揭晓前谁也看不到；完整一局，每步可存取', () => {
+  const n = null, none = [n, n, n, n], A1 = [['person', 'love', 'secret', n], none, none], B1 = [['person', 'love', 'red', n], none, none];
+  let m = M.create({ id: 'x', mode: 'pair', seed: 7, level: 'hard' }); assert.equal(m.level, 'normal');
+  const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m), send = (seat, a) => freeSend(m, seat, a);
+  assert.ok(send('guesser', { type: 'publish', groups: A1 }).error); assert.ok(send('author', { type: 'publish', groups: [['person', 'love', 'red', 'hot'], none, none] }).error, '最多三个');
+  for (let r = 0; r < 6; r++) {
+    assert.equal(M.roles(m).author, r % 2 ? 'b' : 'a');
+    m = ok(send('author', { type: 'publish', groups: A1 })); same(); assert.equal(M.seat(m), 'guesser');
+    for (const seat of ['author', 'guesser']) assert.ok(!JSON.stringify(M.view(m, seat)).includes('secret'), '提前露出对方的图标');
+    assert.deepEqual(M.unpack(clone(M.pack(m, B1))).draft, B1);
+    if (r === 5) m = ok(send('guesser', { type: 'giveup' })); else m = ok(send('guesser', { type: 'publish', groups: r ? B1 : A1 }));
+    same(); if (r < 5) m = ok(M.next(m, r));
+  }
+  assert.equal(M.total(m), 3 + 4 * 2); assert.equal(M.over(m), true);
+  assert.deepEqual(M.recap(m).best, { round: 0, target: M.pairPlan(7)[0].target, points: 3, icons: ['person', 'love', 'secret'] });
+  for (let s = 0; s < 500; s++) assert.equal(new Set(M.pairPlan(s).map(q => q.topic)).size, 6);
+});

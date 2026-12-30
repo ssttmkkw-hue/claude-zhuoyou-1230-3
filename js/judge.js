@@ -1,13 +1,14 @@
 /* 裁判：唯一持有谜底的完整局面，纯状态函数。
    界面和机器只能拿 view(局面, 席位)；动作须带局号与动作序号，过期或重复的动作不生效。
    阶段：edit（出题者编辑）→ guess（猜者猜）→ 猜错回 edit，或 done。
-   自由出题没有候选词：先 write（出题者写谜底）；猜的字面不同时进 judge，由出题者判对错。 */
+   自由出题没有候选词：先 write（出题者写谜底）；猜的字面不同时进 judge，由出题者判对错。
+   默契挑战两人都知道词：edit（先配图的人）→ echo（后配图的人）→ done，按相同图标计分。 */
 (function (root) {
   'use strict';
   const E = root.TY && root.TY.editor ? root.TY.editor : require('./editor.js');
   const I = root.TY && root.TY.ideas ? root.TY.ideas : require('./ideas.js');
   const POINTS = [3, 2, 1], MAX_GUESSES = POINTS.length;
-  const ACTOR = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author' };
+  const ACTOR = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author', echo: 'guesser' };
 
   const freeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
   const copy = o => JSON.parse(JSON.stringify(o));
@@ -29,6 +30,28 @@
   const letters = x => tidyWord(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const wordError = x => (!letters(x) ? '先写一个词' : [...tidyWord(x)].length > MAX_WORD ? `最多 ${MAX_WORD} 个字` : '');
 
+  // —— 默契挑战：同一个词，两人各配一次图 ——
+  const TWIN_CAP = 3;
+  const twin = (id, target, topic, seed = 0) =>
+    freeze({ id, pair: true, topic, seed: seed >>> 0, caps: [TWIN_CAP, TWIN_CAP], seq: 0, phase: 'edit', words: [], target, versions: [], guesses: [], gaveUp: null });
+  /* 两份快照里相同的图标，每个记作「组号:图标」。第 1 组对第 1 组；相关事物不分先后，物类相同才接着比属性 */
+  function overlap(a, b) {
+    const main = s => s.find(c => c.no === 1), subs = s => s.filter(c => c.no > 1), none = { a: [], b: [] };
+    const both = (x, y) => { const ids = [...(x.cls === y.cls ? [x.cls] : []), ...x.attrs.filter(id => y.attrs.includes(id))]; return { a: ids.map(id => `${x.no}:${id}`), b: ids.map(id => `${y.no}:${id}`) }; };
+    const join = (p, q) => ({ a: [...p.a, ...q.a], b: [...p.b, ...q.b] });
+    const pair = (xs, ys) => {
+      if (!xs.length) return none;
+      let best = pair(xs.slice(1), ys);
+      ys.forEach((y, i) => {
+        if (y.cls !== xs[0].cls) return;
+        const now = join(both(xs[0], y), pair(xs.slice(1), ys.filter((_, j) => j !== i)));
+        if (now.a.length > best.a.length) best = now;
+      });
+      return best;
+    };
+    return join(both(main(a), main(b)), pair(subs(a), subs(b)));
+  }
+
   /* 分数只由猜测记录推出，不单独累加，因此不会重复结算 */
   function settle(guesses, gaveUp) {
     const hit = guesses.findIndex(x => x.ok);
@@ -39,11 +62,21 @@
     return null;
   }
 
-  const wellFormed = g => Array.isArray(g) && g.length === E.GROUPS && g.every(r => Array.isArray(r) && r.length === E.SLOTS);
+  /* 任何一种题的结算，还没结束时为 null */
+  function result(st) {
+    if (!st.pair) return settle(st.guesses, st.gaveUp);
+    if (st.gaveUp) return { points: 0, reason: 'giveup', by: st.gaveUp };
+    if (st.versions.length < 2) return null;
+    const same = overlap(...st.versions.map(E.snapshot));
+    return { points: same.a.length, reason: 'pair', same };
+  }
+
+  /* 只有自由出题能写关系：每组可多带一格 */
+  const wellFormed = (g, rel) => Array.isArray(g) && g.length === E.GROUPS && g.every(r => Array.isArray(r) && (r.length === E.SLOTS || (rel && r.length === E.SLOTS + 1)));
   const wide = groups => groups.flat().filter(Boolean).length;
   /* 此刻不能发布的原因；空数组表示可以 */
-  function publishErrors(groups, lastGroups, cap = E.MAX_ICONS) {
-    if (!wellFormed(groups)) return ['线索格式有误'];
+  function publishErrors(groups, lastGroups, cap = E.MAX_ICONS, rel = false) {
+    if (!wellFormed(groups, rel)) return ['线索格式有误'];
     const errors = E.validate(groups);
     if (wide(groups) > cap && cap < E.MAX_ICONS) errors.push(`这一版最多 ${cap} 个图标，现在有 ${wide(groups)} 个`);
     if (!errors.length && lastGroups && !E.changed(lastGroups, groups)) errors.push('线索和上一版相同。至少改动一组的内容，只换顺序不算');
@@ -71,9 +104,13 @@
       if (st.guesses.some(x => letters(x.word) === letters(word))) return fail(st, `「${word}」猜过了，换一个`);
       const ok = letters(word) === letters(st.target) || null; // 字面不同不等于猜错，交给出题者
       Object.assign(next, { guesses: [...st.guesses, { word, ok }], phase: ok ? 'done' : 'judge' });
+    } else if (a.type === 'publish' && st.pair) {
+      const errors = publishErrors(a.groups, null, TWIN_CAP); // 和对方一模一样正是目标，不拦
+      if (errors.length) return fail(st, errors[0]);
+      Object.assign(next, { phase: st.phase === 'edit' ? 'echo' : 'done', versions: [...st.versions, copy(a.groups)] });
     } else if (a.type === 'publish' && st.phase === 'edit') {
       const last = st.versions[st.versions.length - 1];
-      const errors = publishErrors(a.groups, last, st.caps[st.versions.length]);
+      const errors = publishErrors(a.groups, last, st.caps[st.versions.length], !!st.free);
       if (errors.length) return fail(st, errors[0]);
       Object.assign(next, { phase: 'guess', versions: [...st.versions, copy(a.groups)] });
     } else if (a.type === 'guess' && st.phase === 'guess') {
@@ -96,13 +133,17 @@
       worth: POINTS[st.guesses.length] || 0
     };
     if (st.free) Object.assign(v, { free: true, topic: st.topic, length: [...letters(st.target || '')].length }); // 范围和字数是公开提示
+    if (st.pair) { // 词是公开的；先配好的图标要等两人都配完才公布
+      Object.assign(v, { pair: true, topic: st.topic, target: st.target });
+      if (!done) v.snapshots = [];
+    }
     if (seat === 'author' || done) v.target = st.target;
-    if (seat === 'author') v.lastGroups = st.versions[st.versions.length - 1] || null;
-    if (done) v.result = settle(st.guesses, st.gaveUp);
+    if (seat === 'author') v.lastGroups = (!st.pair && st.versions[st.versions.length - 1]) || null;
+    if (done) v.result = result(st);
     return copy(v);
   }
 
-  const api = { POINTS, MAX_GUESSES, MAX_WORD, create, compose, wordError, letters, act, view, settle, publishErrors };
+  const api = { POINTS, MAX_GUESSES, MAX_WORD, create, compose, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
   root.TY = Object.assign(root.TY || {}, { judge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

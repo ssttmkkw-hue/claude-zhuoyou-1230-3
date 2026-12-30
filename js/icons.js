@@ -99,9 +99,18 @@
     ICONS[id] = { id, cat, kind: cat === 'class' ? 'class' : 'attr', name, mean, art };
   });
 
-  const svg = id => '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + ICONS[id].art + '</svg>';
+  /* 关系：写在相关事物的组号旁，说明谜底和它怎么连。目前只在自由出题里用，AI 不认，所以不放进 ICONS */
+  const RELS = {};
+  [
+    ['use', '用于', '谜底是拿来对付它、给它用的', '药 → 人物＋危险', '<rect x="6" y="17" width="14" height="14" rx="3"/><path d="M20 24h20M33 17l7 7-7 7"/>'],
+    ['from', '来自', '谜底由它变来、从它那里来', '面包 → 植物＋黄色', '<rect x="28" y="17" width="14" height="14" rx="3"/><path d="M28 24H7M14 17l-7 7 7 7"/>'],
+    ['inside', '里有', '谜底里面有它', '学校 → 人物＋小', `<rect x="7" y="9" width="34" height="30" rx="4"/><circle ${F} cx="24" cy="24" r="6"/>`],
+    ['not', '不是', '谜底没有这一点，别往这边想', '鸵鸟 → 动物＋飞行', '<path d="M11 11l26 26M37 11L11 37"/>']
+  ].forEach(([id, name, mean, eg, art]) => { RELS[id] = { id, kind: 'rel', name, mean, eg, art }; });
 
-  const api = { CATS, ICONS, ORDER: LIST.map(x => x[0]), svg };
+  const svg = id => '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[id] || RELS[id]).art + '</svg>';
+
+  const api = { CATS, ICONS, RELS, ORDER: LIST.map(x => x[0]), svg };
   root.TY = Object.assign(root.TY || {}, { icons: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
