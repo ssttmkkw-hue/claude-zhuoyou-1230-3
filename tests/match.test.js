@@ -818,3 +818,32 @@ test('每日和每周的成绩：完成几次、最长连续、有哪些月份�
   assert.equal(jan.cells.filter(Boolean).length, 31); assert.deepEqual(jan.weeks.map(x => x.day), ['2026-12-28', '2027-01-04']);
   assert.deepEqual(P.calendar('2026-12', daily, weekly).weeks.map(x => x.day), ['2026-12-28']); assert.equal(P.calendar('2028-02', {}, {}).cells.filter(Boolean).length, 29);
 });
+
+/* —— 第 22 轮：常被误会的图标 —— */
+test('误会记进档案：只记真人出的题，坏的丢掉；同样的误会合并，次数多的在前，教过的不列', () => {
+  const P = require('../js/profile.js'), day = '2026-12-31', none = Array(4).fill(null);
+  const seed = [...Array(5000).keys()].find(s => M.plan(s)[0].target === '熊猫');
+  const act = (m, seat, a) => { const v = M.view(m, seat), r = M.act(m, { id: v.id, seq: v.seq, seat, ...a }); assert.equal(r.error, undefined); return r.state; };
+  let m = M.create({ id: 't', mode: 'duo', seed });
+  m = act(m, 'author', { type: 'publish', groups: [['animal', 'stripe', null, null], none, none] }); m = act(m, 'guesser', { type: 'guess', word: '老虎' });
+  m = act(m, 'author', { type: 'publish', groups: [['animal', 'yellow', null, null], none, none] }); m = act(m, 'guesser', { type: 'guess', word: '长颈鹿' });
+  assert.deepEqual(M.mistakes(m).map(x => [x.target, x.word, x.why.id, x.clue.no]), [['熊猫', '老虎', 'stripe', 1], ['熊猫', '长颈鹿', 'yellow', 1]]);
+  while (!M.over(m)) { if (M.actor(m) === null) m = M.next(m, m.games.length - 1).state; else m = act(m, M.seat(m), { type: 'giveup' }); }
+  const x = P.digest(m, day); assert.deepEqual(x.traps[0], ['熊猫', '老虎', 'stripe', '']); assert.deepEqual(P.tidy(clone([x])), [x]);
+  const { traps, ...old } = x; assert.deepEqual(P.tidy([old])[0].traps, []); assert.deepEqual(P.traps([old]), []);
+  assert.deepEqual(P.tidy([{ ...x, traps: [['熊猫', '<b>', 'stripe', ''], ['熊猫', '熊猫', 'stripe', ''], ['熊猫', '老虎', 'constructor', ''], ['熊猫', '老虎', 'stripe', 'bw'], null, ['熊猫', '老虎', 'stripe', '']] }])[0].traps, [['熊猫', '老虎', 'stripe', '']]);
+  const log = [{ traps: [['熊猫', '老虎', 'stripe', ''], ['企鹅', '斑马', 'stripe', '']] }, { traps: [['熊猫', '老虎', 'stripe', ''], ['辣椒', '香蕉', 'yellow', '']] }], rows = P.traps(log);
+  assert.deepEqual(rows.map(y => [y.id, y.n, y.cases.map(c => c.target).join()]), [['stripe', 3, '熊猫,企鹅'], ['yellow', 1, '辣椒']]);
+  assert.deepEqual(P.traps(log, c => c.id === 'stripe').map(y => y.id), ['yellow']);
+  /* 一人局：人只写「物类＋一个惹误会的属性」，猜错就放弃；轮到人猜也放弃 */
+  let n = 0; for (let i = 0; i < 20; i++) {
+    let g = M.create({ id: 's' + i, mode: 'solo', seed: i });
+    while (!M.over(g)) {
+      if (M.actor(g) === null) { g = M.next(g, g.games.length - 1).state; continue; }
+      const v = M.view(g, M.seat(g)); if (M.seat(g) !== 'author' || v.snapshots.length) { g = act(g, M.seat(g), { type: 'giveup' }); continue; }
+      const w = BOOK[v.target], rival = BOOK[v.words.find(x => x !== v.target)], id = rival.attrs.find(a => !w.attrs.includes(a) && !w.also.includes(a)) || rival.attrs[0]; g = act(g, 'author', { type: 'publish', groups: [[w.cls, id, null, null], none, none] });
+    }
+    const mine = g.games.filter((_, r) => !(r % 2)).map(x => x.target); P.digest(g, day).traps.forEach(t => { n++; assert.ok(mine.includes(t[0]), 'AI 出的题不算'); });
+  }
+  assert.ok(n > 0, '二十局里总有几次'); assert.deepEqual(P.tidy([{ ...x, mode: 'free' }])[0].traps, [], '自由出题没有词库可查');
+});

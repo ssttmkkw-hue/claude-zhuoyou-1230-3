@@ -420,6 +420,13 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .lex li { display: grid; grid-template-columns: 28px 3.2em 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
 .lex b { color: var(--teal); }
 .lex span { overflow-wrap: anywhere; }
+/* 常被误会的图标 */
+.traps { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
+.traps li { display: grid; grid-template-columns: 32px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.traps svg { width: 32px; height: 32px; }
+.traps b { color: var(--teal); }
+.traps small { margin-left: 8px; }
+.traps p { margin: 2px 0; }
 
 /* 第 17 轮：接力的「意思一样」、最少图标的其他说法 */
 .same-btn { display: block; min-height: 44px; margin: 4px 0 0; padding: 4px 14px; font-size: 15px; }

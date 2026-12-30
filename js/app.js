@@ -1,9 +1,9 @@
-/* 界面层：把编辑器状态画到页面，处理触控。 */
+/* 界面的总管：弹层、对局流程、存档、换屏、交接、限时、菜单。各画面在 ui-*.js，从这里拿公用工具 */
 (function () {
   'use strict';
-  const { icons: { CATS, ICONS, RELS, ORDER, TAGS, svg }, words: { BOOK, DECKS }, ideas: I, editor: E, judge: J, ai: A, match: M, profile: P, quiz: Q, packs: K, riddle: R } = globalThis.TY;
+  const { icons: { ICONS, RELS, svg }, words: { DECKS }, ideas: I, judge: J, ai: A, match: M, profile: P, quiz: Q, packs: K, riddle: R } = globalThis.TY;
   const $ = id => document.getElementById(id);
-  const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350;
+  const SWITCH_GUARD = 350, USED = 12; // USED：记住最近用过的几个图标
 
   // 首局种子：网址加 ?seed=数字 可重现；其余随机。?six=口令 是朋友发来的同一套六题
   const query = new URLSearchParams(location.search), asked = query.get('seed');
@@ -14,9 +14,7 @@
   const newSeed = mode => { const s = nextSeed === null ? M.fresh(usedFor(mode), Math.random, 60, mode, deckFor(mode)) : nextSeed; nextSeed = null; return s; };
 
   let match = null; // 含谜底，只交给 M 的函数；界面一律经 M.view 取数
-  let screen = 'home', choice = null;
-  let st = E.create(), tab = 'class', infoMode = false, veiled = false;
-  let guardUntil = 0; // 类别自动切换后短暂忽略图标点击，防止双击误放
+  let screen = 'home';
   let screenGuard = 0; // 换屏或弹层刚出现时忽略按钮点击，防止双击穿透到新按钮
 
   const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`); // 玩家自己写的词拼进 HTML 前先转义
@@ -60,288 +58,8 @@
   sheet.addEventListener('pointerdown', e => { downOnBackdrop = e.target === sheet; });
   sheet.addEventListener('click', e => { if (e.target === sheet && downOnBackdrop) sheet.close(); });
 
-  function showMeaning(id, fromPalette) {
-    setInfo(false);
-    const icon = ICONS[id];
-    const actions = [['关闭', null, true]];
-    if (fromPalette && !E.whyNot(st, id)) actions.unshift([`放入第 ${E.resolve(st, id).g + 1} 组`, () => putIcon(id)]);
-    openSheet(icon.name, [
-      make('div', { className: 'zoom' }, svg(id)),
-      make('p', { textContent: icon.kind === 'class' ? '物类图标，说明这一组讲的是什么。' : '属性图标，形容同组的物类。' }),
-      make('ul', {}, icon.mean.map(m => `<li>${m}</li>`).join('')),
-      ...(fromPalette && mixed(id) ? [make('p', { className: 'mixed', textContent: `认图标时，它被看成过「${mixed(id)}」。对方也可能看错。` })] : [])
-    ], actions);
-  }
-
-  /* 这台手机上认图标时，最近一次把它看成了谁 */
-  const mixed = id => { const as = Q.mixed(record.seen, id); return as && Q.ALL[as].name; };
-
-  function setInfo(on) {
-    infoMode = on;
-    $('info').setAttribute('aria-pressed', on);
-    $('app').classList.toggle('info', on);
-  }
-
-  // —— 编辑 ——
-  function act(result, done) {
-    if (result.error) return toast(result.error);
-    st = result.state;
-    followSlot();
-    render();
-    speak(done ? `${done}，共 ${E.count(st)} 个图标` : '');
-    save();
-  }
-  function putIcon(id) {
-    const at = E.resolve(st, id);
-    act(E.place(st, id), at.error ? '' : `${ICONS[id].name}放入第 ${at.g + 1} 组`);
-  }
-  function followSlot() {
-    if (!st.active) return;
-    const wantClass = E.slotKind(st.active.s) === 'class';
-    if (wantClass === (tab === 'class')) return;
-    tab = wantClass ? 'class' : 'color';
-    guardUntil = performance.now() + SWITCH_GUARD;
-    drawGrid();
-  }
-
-  function tapSlot(g, s) {
-    const id = st.groups[g][s];
-    if (infoMode) return id ? showMeaning(id, false) : toast('空格没有词义，点一个图标');
-    if (id) act(E.remove(st, g, s), `已从第 ${g + 1} 组移除${ICONS[id].name}`);
-    else act(E.select(st, g, s));
-  }
-  function tapIcon(id) {
-    if (performance.now() < guardUntil) return;
-    if (infoMode) return showMeaning(id, true);
-    putIcon(id);
-  }
-
-  // —— 关系：谜底和相关事物怎么连，默契挑战没有 ——
-  const relRow = r => `<span class="rel-line">${svg(r.id)}<span><strong>${r.name}</strong>${r.mean}<small>例：${r.eg}</small></span></span>`;
-  function pickRel(g) {
-    const now = st.groups[g][E.SLOTS] || null, put = id => { sheet.close(); act(E.relate(st, g, id), id ? `第 ${g + 1} 组写上关系：${RELS[id].name}` : `已去掉第 ${g + 1} 组的关系`); };
-    const box = make('div', { className: 'rels' });
-    box.append(...Object.values(RELS).map(r => {
-      const b = make('button', { type: 'button', onclick: () => put(r.id) }, relRow(r));
-      b.dataset.rel = r.id;
-      b.setAttribute('aria-pressed', r.id === now);
-      return b;
-    }));
-    openSheet(`谜底和第 ${g + 1} 组是什么关系？`, [make('p', { textContent: '可以不写，写了算一个图标。' + (solo() ? 'AI 也认：说对加 1 分，不对不扣。' : '') }), box], [['关闭', null, true], ...(now ? [['去掉关系', () => put(null)]] : [])]);
-  }
-  const showRel = id => openSheet(`关系：${RELS[id].name}`, [make('div', { className: 'zoom' }, svg(id)), make('p', { textContent: `${RELS[id].mean}。例如 ${RELS[id].eg}。` })], [['关闭', null, true]]);
-
   /* 电脑上鼠标停在图标上就显示词义；手机用长按 */
   const canHover = matchMedia('(hover: hover)').matches, tip = (el, id) => { if (canHover) el.title = id ? ICONS[id].mean.join('；') : ''; };
-
-  // —— 拖动已放的图标换格子：点按仍是移除，移动超过门槛才算拖 ——
-  let drag = null; // { from: {g,s}, x, y, ghost }
-  const cellAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest('.slot'); return b && { b, g: +b.dataset.g, s: +b.dataset.s }; };
-  const clearOver = () => cells.flat().forEach(b => b.classList.remove('over'));
-  function endDrag() {
-    if (drag && drag.ghost) { drag.ghost.remove(); clearOver(); }
-    drag = null;
-  }
-  document.addEventListener('pointermove', e => {
-    if (!drag || !e.isPrimary) return;
-    if (!drag.ghost) {
-      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= MOVE_LIMIT) return;
-      drag.ghost = make('div', { className: 'ghost' }, svg(st.groups[drag.from.g][drag.from.s]));
-      document.body.append(drag.ghost);
-    }
-    drag.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
-    clearOver();
-    const to = cellAt(e);
-    if (to && !E.move(st, drag.from, to).error) to.b.classList.add('over');
-  }, true);
-  document.addEventListener('pointerup', e => {
-    if (!drag || !drag.ghost) return endDrag();
-    const { from } = drag, to = cellAt(e), id = st.groups[from.g][from.s];
-    endDrag();
-    swallow = true; // 松手时浏览器补发的点击不算移除
-    if (to && (to.g !== from.g || to.s !== from.s)) act(E.move(st, from, to), `${ICONS[id].name}移到第 ${to.g + 1} 组`);
-  }, true);
-  document.addEventListener('pointercancel', endDrag, true);
-  // 拖动时不让浏览器当成滑动，否则松手后的下一次点按会被它吞掉
-  document.addEventListener('touchmove', e => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
-
-  // —— 长按看词义：移动、取消或抬手都会中止，触发后吞掉随后的点击 ——
-  let press = null, swallow = false;
-  const endPress = () => { if (press) clearTimeout(press.timer); press = null; };
-  document.addEventListener('pointerdown', e => {
-    endPress();
-    swallow = false;
-    const el = e.target.closest && e.target.closest('[data-icon]');
-    if (!el || !e.isPrimary || e.button) return;
-    if (el.matches('.slot.full') && !infoMode) drag = { from: { g: +el.dataset.g, s: +el.dataset.s }, x: e.clientX, y: e.clientY, ghost: null };
-    press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
-      press = null; swallow = true; endDrag();
-      showMeaning(el.dataset.icon, $('grid').contains(el));
-    }, LONG_PRESS) };
-  }, true);
-  document.addEventListener('pointermove', e => {
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE_LIMIT) endPress();
-  }, true);
-  ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, endPress, true));
-  document.addEventListener('click', e => {
-    if (e.detail && performance.now() < screenGuard && e.target.closest('button')) swallow = true;
-    if (!swallow) return;
-    swallow = false;
-    if (e.detail) { e.preventDefault(); e.stopPropagation(); } // 键盘触发的点击 detail 为 0，不吞
-  }, true);
-  document.addEventListener('contextmenu', e => { if (e.target.closest('[data-icon]')) e.preventDefault(); });
-  document.addEventListener('keydown', e => {
-    const el = e.target.closest && e.target.closest('[data-icon]');
-    if (el && e.key.toLowerCase() === 'i' && !e.ctrlKey && !e.metaKey) showMeaning(el.dataset.icon, $('grid').contains(el));
-  });
-
-  // —— 绘制 ——
-  const cells = [], relButtons = [];
-  for (let g = 0; g < E.GROUPS; g++) {
-    const row = make('div', { className: 'row' }, `<b aria-hidden="true">${g + 1}<small>${g ? '相关' : '谜底'}</small></b>`);
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', `第 ${g + 1} 组，${g ? '相关事物' : '谜底本身'}`);
-    cells.push(Array.from({ length: E.SLOTS }, (_, s) => {
-      const b = make('button', { type: 'button', className: 'slot' + (s ? '' : ' cls'), onclick: () => tapSlot(g, s) });
-      Object.assign(b.dataset, { g, s });
-      row.append(b);
-      return b;
-    }));
-    if (g) {
-      const b = relButtons[g] = make('button', { type: 'button', className: 'rel', onclick: () => pickRel(g) });
-      row.firstElementChild.after(b);
-    }
-    $('slots').append(row);
-  }
-  const tabButtons = CATS.map(c => {
-    const b = make('button', { type: 'button', textContent: c.name, onclick: () => { tab = c.id; drawGrid(); render(); } });
-    $('tabs').append(b);
-    return b;
-  });
-
-  function drawGrid() {
-    const held = $('grid').contains(document.activeElement); // 换类别会换掉整排按钮，焦点要接住
-    $('grid').replaceChildren(...ORDER.filter(id => ICONS[id].cat === tab).map(id => {
-      const b = make('button', { type: 'button', onclick: () => tapIcon(id) }, svg(id) + `<span>${ICONS[id].name}</span>` + (mixed(id) ? '<i aria-hidden="true">？</i>' : ''));
-      if (mixed(id)) b.setAttribute('aria-label', `${ICONS[id].name}，被看成过${mixed(id)}`);
-      b.dataset.icon = id;
-      b.dataset.cat = ICONS[id].cat;
-      tip(b, id);
-      return b;
-    }));
-    $('grid').scrollTop = 0;
-    if (held) $('grid').firstElementChild.focus();
-  }
-
-  function render() {
-    // 非编辑画面不渲染谜底与草稿
-    const editing = screen === 'edit', twin = editing && match.mode === 'pair', v = editing ? M.view(match, 'author') : null;
-    const groups = editing ? st.groups : E.create().groups;
-    $('target').textContent = !editing ? '' : veiled ? '已遮住' : v.target;
-    $('target').classList.toggle('long', $('target').textContent.length > 4);
-    const own = editing && (!!v.free || !!v.relay), party = editing && match.mode === 'party', rel = editing && M.hasRel(match);
-    $('words').hidden = own || twin;
-    $('free-note').hidden = !own && !twin;
-    $('free-hint').textContent = twin ? `两人看到的是同一个词（${v.topic}）。想想${NAME[M.roles(match)[M.seat(match) === 'author' ? 'guesser' : 'author']]}会选哪三个图标。` : !own ? '' : v.relay ? relayHint(v) : party ? (v.guesses.length ? `已经给过 ${v.guesses.length} 版，还没人猜中` : `大家会知道：${hintOf(v)}`) : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `${v.card ? '朋友' : '对方'}会知道：${hintOf(v)}`;
-    $('rewrite').textContent = editing && v.relay ? '换个词' : '换谜底';
-    $('rewrite').hidden = !own || v.snapshots.length > 0 || v.step > 0;
-    $('left').textContent = twin ? '同一个词' : editing && v.relay ? `第 ${v.step + 1} 棒` : editing && v.card ? '谜底' : editing ? `谜底 · 剩 ${v.left} 次` : '';
-    if (twin) $('edit-title').setAttribute('aria-label', `要配图的词，${$('target').textContent}`);
-    else if (editing && v.relay) $('edit-title').setAttribute('aria-label', `第 ${v.step + 1} 棒，要配图的词，${$('target').textContent}`);
-    else if (editing) $('edit-title').setAttribute('aria-label', `谜底，${$('target').textContent}` + (v.card ? '' : `，还能猜 ${v.left} 次`));
-    else $('edit-title').removeAttribute('aria-label');
-    $('veil').textContent = veiled ? '显示' : '遮住';
-    $('veil').setAttribute('aria-pressed', veiled);
-    $('words').replaceChildren(...(editing ? v.words : []).map(w => {
-      const out = v.guesses.some(x => x.word === w);
-      const li = make('li', { textContent: w, className: out ? 'out' : '' });
-      if (out) li.setAttribute('aria-label', w + '，已排除');
-      return li;
-    }));
-
-    cells.forEach((row, g) => row.forEach((b, s) => {
-      const id = groups[g][s], kind = s ? '属性' : '物类';
-      const on = !!st.active && st.active.g === g && st.active.s === s;
-      b.innerHTML = id ? svg(id) + `<span>${ICONS[id].name}</span>` : `<span>${on ? '选' : '＋'}${kind}</span>`;
-      b.classList.toggle('full', !!id);
-      b.classList.toggle('drop', !!id && id !== b.dataset.icon); // 刚放上的图标落下来
-      if (id) { b.dataset.icon = id; b.dataset.cat = ICONS[id].cat; } else { delete b.dataset.icon; delete b.dataset.cat; }
-      tip(b, id);
-      b.setAttribute('aria-pressed', on);
-      b.setAttribute('aria-label', `第 ${g + 1} 组${kind}${s || ''}，${id ? ICONS[id].name + '，点按移除' : '空'}`);
-    }));
-    $('slots').classList.toggle('with-rel', rel);
-    relButtons.forEach((b, g) => {
-      const id = groups[g][E.SLOTS];
-      b.hidden = !rel;
-      b.innerHTML = id ? `${svg(id)}<span>${g + 1} ${RELS[id].name}</span>` : `<span>${g + 1} 相关</span><span>＋关系</span>`;
-      b.classList.toggle('full', !!id);
-      b.setAttribute('aria-label', `第 ${g + 1} 组的关系，${id ? RELS[id].name : '没写'}，点按选择`);
-    });
-    tabButtons.forEach((b, i) => b.setAttribute('aria-pressed', CATS[i].id === tab));
-    $('grid').querySelectorAll('button').forEach(b => b.setAttribute('aria-disabled', !!E.whyNot(st, b.dataset.icon)));
-    const same = editing && v.lastGroups && !E.changed(v.lastGroups, st.groups); // 与上一版相同，还不能发布
-    $('hint').textContent = !editing ? '' : twin ? twinHint() : v.few ? fewHint() : same ? (E.count(st) >= st.max ? '图标已放满，先点掉一个再换' : where(v)) : E.advice(st);
-    $('undo').setAttribute('aria-disabled', !st.past.length);
-    $('redo').setAttribute('aria-disabled', !st.future.length);
-    $('check').setAttribute('aria-disabled', editing && J.publishErrors(st.groups, v.lastGroups, st.max, rel).length > 0); // 原因就写在上面那句提示里
-    $('check').textContent = `${twin ? '配好' : editing && v.card ? '做好' : '发布'} ${E.count(st)}/${st.max}`;
-  }
-  /* 最少图标的下一步提示 */
-  const fewHint = () => (E.validate(st.groups).length ? E.advice(st) : E.count(st) < st.max ? '再放一个：一个属性，或一样相关事物' : 'AI 有把握才会猜，分不清就白用一次');
-  const relayHint = v => (v.step ? `这是${NAME[v.relay[v.step - 1]]}看图写下的词。照它配图就好，对不对先别问。` : `下一棒${NAME[v.relay[1]]}只看得到图标，看不到这个词。`);
-  /* 猜错后还没动手时，指出哪几组分不开谜底和刚才猜的词。自由出题没有词库可查 */
-  function where(v) {
-    const wrong = v.guesses[v.guesses.length - 1], list = v.free || !wrong ? [] : A.blur(v.target, wrong.word, v.snapshots[v.snapshots.length - 1], ofAi() ? match.taught : {});
-    return list.length ? `第 ${list.join('、')} 组也像「${wrong.word}」，改一处分开` : '和上一版还一样，先改一处';
-  }
-  function twinHint() {
-    const rest = st.max - E.count(st);
-    if (E.validate(st.groups).length || !rest) return rest ? E.advice(st) : E.validate(st.groups).length ? '还有一组缺物类，点掉一个图标再补' : '三个都放好了，可以交卷';
-    return `还能放 ${rest} 个：再加属性，或点第 2 组加相关事物`;
-  }
-
-  // —— 按钮 ——
-  $('undo').onclick = () => act(E.undo(st), '已撤销');
-  $('redo').onclick = () => act(E.redo(st), '已重做');
-  const clearButton = () => make('button', { type: 'button', id: 'clear', textContent: '清空这一版图标', onclick: () => { sheet.close(); act(E.clear(st)); if (!E.count(st) && st.past.length) toast('已清空，可撤销'); } });
-
-  // —— 找图标：按意思查，没写字时列出最近用过的 ——
-  const USED = 12;
-  /* 名称对上的在前，其次是词义和近义说法 */
-  function search(q) {
-    const rank = id => (ICONS[id].name.includes(q) ? 0 : TAGS[id].split(' ').some(t => t.includes(q) || q.includes(t)) ? 1 : ICONS[id].mean.some(m => m.includes(q)) ? 2 : 9);
-    return ORDER.map(id => [rank(id), id]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-  }
-  $('find').onclick = () => {
-    setInfo(false);
-    const pen = make('input', { type: 'text', id: 'find-pen', placeholder: '想表达什么？例如 冰、开心', maxLength: 8, autocomplete: 'off', spellcheck: false }), note = make('p', { className: 'fine' }), box = make('div', { className: 'found' });
-    pen.setAttribute('aria-label', '按意思找图标');
-    pen.setAttribute('enterkeyhint', 'search');
-    note.setAttribute('role', 'status');
-    let list = [];
-    const put = id => { sheet.close(); putIcon(id); };
-    const draw = () => {
-      const q = pen.value.trim();
-      list = q ? search(q) : record.used;
-      note.textContent = q ? (list.length ? `找到 ${list.length} 个，点一下就放进去` : '没找到，换个近一点的说法') : list.length ? '最近用过的' : '发布过的图标会记在这里，下次好找。';
-      box.replaceChildren(...list.map(id => {
-        const b = make('button', { type: 'button', onclick: () => put(id) }, `${svg(id)}<span>${ICONS[id].name}</span>`);
-        b.dataset.found = id;
-        b.dataset.cat = ICONS[id].cat;
-        b.setAttribute('aria-disabled', !!E.whyNot(st, id));
-        return b;
-      }));
-    };
-    pen.oninput = draw;
-    pen.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (pen.value.trim() && list.length) put(list[0]); } });
-    draw();
-    openSheet('找图标', [pen, note, box], [['关闭', null]]);
-    sheet.classList.add('high');
-    if (canHover || !record.used.length) pen.focus();
-  };
-  $('info').onclick = () => { setInfo(!infoMode); if (infoMode) toast('点任意图标看词义'); };
-  $('veil').onclick = () => { veiled = !veiled; render(); };
 
   /* same：要标出来的图标，默契挑战用来显示两人选得一样的 */
   function clueRow(c, same) {
@@ -357,24 +75,6 @@
   const anyName = id => (ICONS[id] || RELS[id]).name;
   /* 比上一版加了什么、去掉什么，一句话；没有就返回空串 */
   const changeText = (list, word) => (list.length ? `${word}：${list.map(x => `第 ${x.no} 组「${anyName(x.id)}」`).join('、')}` : '');
-
-  $('check').onclick = () => {
-    const { lastGroups, cap } = M.view(match, 'author'), errors = J.publishErrors(st.groups, lastGroups, cap, M.hasRel(match));
-    if (errors.length) {
-      return toast(errors[0]);
-    }
-    const send = ticket(M.seat(match)), groups = st.groups;
-    if (record.quick) return send({ type: 'publish', groups });
-    if (match.mode === 'pair') {
-      const less = E.count(st) < cap ? `还可以再放 ${cap - E.count(st)} 个，多放才有机会多对上。` : '';
-      return openSheet('就配这几个？', [make('p', { textContent: `${less}确定后不能再改。${M.seat(match) === 'guesser' ? '接着就公布两人的图标。' : `接着交给${NAME[M.roles(match).guesser]}，配同一个词。`}` }), ...E.snapshot(groups).map(c => clueRow(c))],
-        [['继续修改', null], ['配好了', () => send({ type: 'publish', groups }), true]]);
-    }
-    const d = lastGroups && E.diff(E.snapshot(lastGroups), E.snapshot(groups)), change = d ? [changeText(d.added, '新增'), changeText(d.removed, '去掉')].filter(Boolean).join('。') : '';
-    const risky = solo() ? [] : [...new Set(groups.flat())].filter(id => id && mixed(id)); // AI 不会看错图，只提醒真人
-    openSheet(isCard() ? '做成谜题卡片？' : '发布这版线索？', [make('p', { textContent: `${NAME[M.roles(match).guesser]}只看得到下面这些图标。${isCard() ? '做好后不能再改。' : '发布后到猜完前不能修改。'}` }), ...(change ? [make('p', { id: 'change', textContent: `比上一版${change}。` })] : []), ...E.snapshot(groups).map(c => clueRow(c)), ...(risky.length ? [make('p', { className: 'mixed', textContent: `${risky.map(id => `「${anyName(id)}」被看成过「${mixed(id)}」`).join('，')}，对方也可能看错。` })] : [])],
-      [['继续修改', null], [isCard() ? '做好了' : '发布', () => send({ type: 'publish', groups }), true]]);
-  };
 
   // —— 限时出题：每版线索单独计时。切后台、换手、去写谜底时暂停；时间到就用现有图标发布 ——
   let clock = null; // { key: 哪一版, left: 剩余毫秒, since: 本段从何时开始, null 为暂停 }
@@ -407,9 +107,9 @@
   }
   function timeUp() {
     pauseClock();
-    endPress();
+    edit.endPress();
     if (sheet.open) sheet.close();
-    const v = M.view(match, 'author'), groups = J.salvage(st.groups, v.lastGroups, v.cap, M.hasRel(match));
+    const v = M.view(match, 'author'), groups = J.salvage(edit.groups, v.lastGroups, v.cap, M.hasRel(match));
     ticket(M.seat(match))(groups ? { type: 'publish', groups } : { type: 'giveup', late: true });
     toast(groups ? '时间到，已按放好的图标发布' : v.lastGroups ? '时间到，线索没有改动，本题结束' : '时间到，谜底那组还没有物类，本题结束');
   }
@@ -433,7 +133,7 @@
     if (!match || !canSave) return;
     const now = store(s => s.getItem(KEY));
     if (now && now !== lastText && !onlyClock(now)) return show('stale'); // 别的标签页走得更新，不覆盖它
-    const text = JSON.stringify(Object.assign(M.pack(match, st.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, daily, weekly, mate, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
+    const text = JSON.stringify(Object.assign(M.pack(match, edit.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, daily, weekly, mate, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
     if (store(s => { s.setItem(KEY, text); return true; })) { lastText = text; return; }
     canSave = false;
     store(s => s.removeItem(KEY)); // 旧进度已过时，不留着误导
@@ -525,7 +225,7 @@
   /* 快速操作：发布和选候选词都点一下就算；两人局看完结算，下一位直接接着出题，不再单独停一屏 */
   const QUICK = '快速操作：发布、选词点一下就算，不再确认；两人局看完结算，下一位直接接着出题。';
   const quickButton = () => {
-    const b = make('button', { type: 'button', id: 'quick', onclick: () => { record.quick = !record.quick; keep(); draw(); if (screen === 'guess') drawChoice(); if (screen === 'done') result.drawGo(); } });
+    const b = make('button', { type: 'button', id: 'quick', onclick: () => { record.quick = !record.quick; keep(); draw(); if (screen === 'guess') guess.drawChoice(); if (screen === 'done') result.drawGo(); } });
     const draw = () => { b.textContent = `快速操作：${record.quick ? '开' : '关'}`; b.setAttribute('aria-pressed', record.quick); };
     draw();
     return b;
@@ -561,18 +261,7 @@
     if (solo() && byAi() && action.type === 'guess' && v.phase === 'guess') toast(`不是「${action.word}」，线索已增补`);
     save();
   }
-  const lines = n => Array.from({ length: n }, () => Array(E.SLOTS).fill(null));
-  /* 编辑区从最近发布的一版或给定草稿开始，并选中主组空格 */
-  function draft(groups) {
-    const { lastGroups, cap, few, target } = M.view(match, 'author');
-    const from = groups || (few && target ? [[BOOK[target].cls, null, null, null], ...lines(2)] : lastGroups); // 最少图标每版从物类重新配，省得先删
-    st = from ? E.from(from, cap) : E.create(cap);
-    const free = st.groups[0].indexOf(null);
-    if (from && free >= 0) st = E.select(st, 0, free).state;
-    tab = !st.active || st.active.s === 0 ? 'class' : 'color';
-    choice = null;
-    drawGrid();
-  }
+  const draft = groups => { edit.draft(groups); guess.forget(); };
   /* 按局面决定画面。两人局换手前一律先遮屏 */
   function enter() {
     const v = M.view(match, 'guesser');
@@ -587,18 +276,17 @@
   const SCREENS = ['home', 'write', 'edit', 'cover', 'guess', 'judge', 'done', 'final', 'stale'];
   function show(name) {
     screen = name;
-    if (name === 'edit') drawGrid(); // 认图标的结果可能变了，「？」要跟上
+    if (name === 'edit') edit.drawGrid(); // 认图标的结果可能变了，「？」要跟上
     hideToast();
     speak('');
     screenGuard = performance.now() + SWITCH_GUARD;
-    setInfo(false);
-    veiled = false;
+    edit.reset();
     $('app').dataset.screen = name;
     SCREENS.forEach(s => document.querySelectorAll('.v-' + s).forEach(el => { el.hidden = s !== name; }));
     ['clues', 'choices', 'ledger', 'cover-why', 'board', 'judge-title', 'judge-target', 'reply-hint', 'gone'].forEach(id => $(id).replaceChildren());
     $('pen').value = $('answer').value = ''; // 写过的词不留在换手后的页面里
     $('bar').hidden = name === 'home' || name === 'stale';
-    render();
+    edit.render();
     if (name === 'home') drawHome();
     else if (name !== 'stale') {
       const v = M.view(match, 'guesser'); // 公开信息；编辑画面的谜底由 render 另取
@@ -607,7 +295,7 @@
       if (name === 'cover') drawCover(v);
       if (name === 'write') drawWrite();
       if (name === 'judge') drawJudge(v);
-      if (name === 'guess') drawGuess(v);
+      if (name === 'guess') guess.draw(v);
       if (name === 'done') result.draw(v);
       if (name === 'final') final.draw();
     }
@@ -794,84 +482,10 @@
     app.classList.toggle('typing', on);
     document.body.classList.toggle('typing', on);
     if (on) { app.style.setProperty('--vh', vp.height + 'px'); app.style.setProperty('--vt', vp.offsetTop + 'px'); }
-    if (screen === 'guess') drawChoice();
+    if (screen === 'guess') guess.drawChoice();
   }
   if (vp) ['resize', 'scroll'].forEach(t => vp.addEventListener(t, fitKeyboard));
   ['pen', 'answer'].forEach(id => $(id).addEventListener('focus', fitKeyboard));
-
-  function drawGuess(v) {
-    const now = v.snapshots[v.snapshots.length - 1], prev = v.snapshots[v.snapshots.length - 2];
-    const change = prev ? E.diff(prev, now) : { added: [], removed: [] }, isNew = (no, id) => change.added.some(x => x.no === no && x.id === id);
-    $('gone').hidden = !change.removed.length;
-    $('gone').textContent = changeText(change.removed, '这一版去掉了');
-    $('clues').style.setProperty('--n', now.length); // 组数与最宽的一组决定卡片大小
-    $('clues').classList.toggle('with-rel', now.some(c => c.rel));
-    $('clues').style.setProperty('--m', Math.max(2, ...now.map(c => 1 + c.attrs.length)));
-    $('guess-title').textContent = v.relay ? `第 ${v.step + 1} 棒：这些图标说的是什么？` : v.party ? `第 ${v.snapshots.length} 版线索，最先喊对的人得 ${v.worth} 分` : `第 ${v.snapshots.length} 版线索，还能猜 ${v.left} 次，这次猜中得 ${v.worth} 分`;
-    $('clues').replaceChildren(...now.map(c => {
-      const row = make('div', { className: 'crow' }, `<b aria-hidden="true">${c.no}<small>${c.no > 1 ? '相关' : '谜底'}</small></b>`);
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', `第 ${c.no} 组，${c.no > 1 ? '相关事物' : '谜底本身'}`);
-      if (c.rel) {
-        const fresh = isNew(c.no, c.rel);
-        const b = make('button', { type: 'button', className: 'rel', onclick: () => showRel(c.rel) }, `${svg(c.rel)}<span>${c.no} ${RELS[c.rel].name}</span>` + (fresh ? '<i>新</i>' : ''));
-        b.setAttribute('aria-label', `第 ${c.no} 组和谜底的关系：${RELS[c.rel].name}${fresh ? '，新增' : ''}，点按看解释`);
-        row.firstElementChild.replaceWith(b);
-      }
-      [c.cls, ...c.attrs].forEach((id, i) => {
-        const fresh = isNew(c.no, id);
-        const b = make('button', { type: 'button', className: i ? '' : 'cls', onclick: () => showMeaning(id, false) },
-          svg(id) + `<span>${ICONS[id].name}</span>` + (fresh ? '<i>新</i>' : ''));
-        b.dataset.icon = id;
-        b.dataset.cat = ICONS[id].cat;
-        tip(b, id);
-        b.setAttribute('aria-label', `第 ${c.no} 组${i ? '属性' : '物类'}，${ICONS[id].name}${fresh ? '，新增' : ''}，点按看词义`);
-        row.append(b);
-      });
-      return row;
-    }));
-    $('choices').hidden = !!v.relay || (!!v.free && !v.party);
-    $('choices').setAttribute('aria-label', v.party ? '谁最先喊对' : '六个候选词');
-    $('answer').hidden = !!v.party;
-    $('reply').hidden = !v.free && !v.relay;
-    if (v.free || v.relay) {
-      $('reply-hint').textContent = v.relay ? (v.step < v.relay.length - 1 ? `下一棒${NAME[v.relay[v.step + 1]]}只看得到你写的词。` : '这是最后一棒，写完就揭晓。') : `提示：${hintOf(v)}。${v.party ? `${NAME[M.roles(match).author]}来点最先喊对的人。` : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : ''}`;
-      $('answer').value = choice || '';
-    }
-    if (v.party) {
-      $('choices').replaceChildren(...[...v.party, J.NOBODY].map(k => {
-        const b = make('button', { type: 'button', textContent: k === J.NOBODY ? '没人猜中' : NAME[k], onclick: () => { choice = k; drawChoice(); } });
-        b.dataset.word = k;
-        return b;
-      }));
-      return drawChoice();
-    }
-    $('choices').replaceChildren(...v.words.map(w => {
-      const out = v.guesses.some(x => x.word === w);
-      const b = make('button', { type: 'button', textContent: w, onclick: () => {
-        if (out) return toast(`「${w}」已排除，换一个`);
-        if (record.quick) return ticket('guesser')({ type: 'guess', word: w });
-        choice = w;
-        drawChoice();
-      } });
-      b.dataset.word = w;
-      b.setAttribute('aria-disabled', out);
-      if (out) b.setAttribute('aria-label', w + '，已排除');
-      return b;
-    }));
-    drawChoice();
-  }
-  const blankChoice = () => (match.mode === 'party' ? '先点谁喊对了' : match.mode === 'relay' ? '先写一个词' : match.mode === 'free' ? '先写下答案' : record.quick ? '点一个词就猜' : '先选一个词');
-  $('answer').oninput = () => { choice = $('answer').value.trim() || null; drawChoice(); };
-  function drawChoice() {
-    $('choices').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.word === choice));
-    $('confirm').textContent = match.mode === 'party' ? (!choice ? blankChoice() : choice !== J.NOBODY ? `${NAME[choice]}猜中了，看谜底` : M.view(match, 'guesser').left > 1 ? '没人猜中，补线索' : '没人猜中，看谜底') : match.mode === 'relay' ? (choice ? `写好了，${M.view(match, 'guesser').step < M.view(match, 'guesser').relay.length - 1 ? '传下去' : '揭晓'}` : blankChoice()) : $('app').classList.contains('typing') ? '就猜这个' : choice ? `就猜「${choice}」` : blankChoice();
-    $('confirm').setAttribute('aria-disabled', !choice);
-  }
-  $('confirm').onclick = () => {
-    if (!choice) return toast(blankChoice() + (record.quick && !M.ownWord(match) ? '' : '，再确认'));
-    ticket('guesser')({ type: 'guess', word: choice });
-  };
 
   /* 接力里把一处改动标成意思一样，或取消 */
   function mark(r, i) {
@@ -942,24 +556,26 @@
         [['取消', null, true], [relay ? '揭晓' : '放弃', () => send({ type: 'giveup' })]])]);
     }
     if (screen === 'done' && match.mode === 'relay' && !M.over(match)) actions.splice(1, 0, ['就到这，看全部', () => show('final')]);
-    openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), ...(screen === 'edit' && E.count(st) ? [clearButton()] : []), soundButton(), quickButton(), make('p', { className: 'fine', textContent: QUICK })], actions);
+    openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), ...(screen === 'edit' && edit.count ? [edit.clearButton()] : []), soundButton(), quickButton(), make('p', { className: 'fine', textContent: QUICK })], actions);
   };
 
   $('help').onclick = () => help(daily || weekly ? 'daily' : match.mode);
   $('home-help').onclick = () => help();
 
-  // —— 分到别的文件里的界面：首页、结算、总成绩、玩法说明、档案、教学、认图标、谜题、词包 ——
+  // —— 分到别的文件里的界面：出题、猜题、首页、结算、总成绩、玩法说明、档案、教学、认图标、谜题、词包 ——
   const app = {
     $, esc, make, say, button, names, clueRow, sheet, openSheet, toast, chime, record, keep, store, query, canHover, paint, hintOf, drawHome, dropCode, shareText, holdTaps,
     begin, start, ask, replay, quickButton, QUICK, MATES, LEVEL, MODE, COUNT, isTwo, plain, unit, deckName, deckTitle, deckFor, bestOf, levelNow, isCard, dayName, streakText,
     get invite() { return invite; }, get canSave() { return canSave; }, get riddles() { return riddles; }, get packs() { return packs; },
     get daily() { return daily; }, get weekly() { return weekly; }, get shared() { return daily || weekly; }, // shared：人人同题的，不能漏题
     get match() { return match; }, get screen() { return screen; }, get rerun() { return rerun; }, get mate() { return mate; }, get result() { return result; }, get final() { return final; },
-    NAME, solo, byAi, ofAi, anyName, speak, mark,
+    NAME, solo, byAi, ofAi, anyName, changeText, tip, speak, mark, ticket, save,
+    learnt: c => A.isTaught(record.taught, c.target, { cls: c.cls || null, attrs: c.id === c.cls ? [] : [c.id] }), // 一次误会里的联想是不是已经教给 AI 了
+    get holding() { return performance.now() < screenGuard; }, get edit() { return edit; },
     goneHome: () => { if (screen === 'home') drawHome(); },
     playMini: () => { invite = null; dropCode(); record.level = 'mini'; keep(); $('solo').onclick(); }
   };
-  const UI = globalThis.TY.ui, home = UI.home(app), result = UI.result(app), final = UI.final(app), help = UI.help(app), lesson = UI.lesson(app), quiz = UI.quiz(app), riddles = UI.riddle(app), packs = UI.packs(app);
+  const UI = globalThis.TY.ui, edit = UI.edit(app), guess = UI.guess(app), home = UI.home(app), result = UI.result(app), final = UI.final(app), help = UI.help(app), lesson = UI.lesson(app), quiz = UI.quiz(app), riddles = UI.riddle(app), packs = UI.packs(app);
   $('profile-go').onclick = UI.profile(app);
   $('notes').onclick = result.notebook;
   $('demo').onclick = $('learn').onclick = lesson;
@@ -972,7 +588,7 @@
   // —— 启动：有没玩完的局就接着玩，主动回过首页的停在首页 ——
   canSave = !!store(s => { s.setItem(KEY + ':t', '1'); s.removeItem(KEY + ':t'); return true; });
   const saved = restore();
-  if (!saved) drawGrid();
+  if (!saved) edit.drawGrid();
   if (invite && saved && M.code(match) === M.code(invite)) invite = null; // 这六题已经在玩或玩过
   if (!saved || away || invite || riddles.waiting() || packs.waiting()) show('home');
   else if (M.over(match)) wrapUp();

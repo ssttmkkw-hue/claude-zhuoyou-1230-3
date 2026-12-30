@@ -25,16 +25,17 @@ function novice(v, rand) {
 const drop = groups => { const g = groups.map(r => r.slice()); const r = [...g].reverse().find(x => x.slice(1, 4).some(Boolean)); for (let s = 3; s; s--) if (r[s]) { r[s] = null; break; } return g; };
 function single(words, target, level, seed, author) {
   let st = J.create(1, words, target, seed, M.LEVELS[level], true);
-  const rivals = [];
+  const rivals = [], wrong = [];
   const send = (seat, a) => { const r = J.act(st, { id: 1, seq: st.seq, seat, ...a }); if (r.error) throw new Error(r.error); st = r.state; };
   while (st.phase !== 'done') {
     let groups = author(J.view(st, 'author'));
     if (J.publishErrors(groups, J.view(st, 'author').lastGroups, J.view(st, 'author').cap, true).length) groups = A.author(J.view(st, 'author'), level).groups || drop(groups);
     send('author', { type: 'publish', groups });
     const g = A.guess(J.view(st, 'guesser')); rivals.push(g.tied.length);
+    if (g.word !== target) wrong.push([g.word, J.view(st, 'guesser').snapshots.at(-1)]);
     send('guesser', { type: 'guess', word: g.word });
   }
-  return { points: J.settle(st.guesses, st.gaveUp).points, rivals };
+  return { points: J.settle(st.guesses, st.gaveUp).points, rivals, wrong };
 }
 // 进阶的候选词换成相像的六个；另列一行用原题组，看换词的影响
 const POOL = GROUPS.flatMap(g => g.words), rows = [...Object.keys(M.LEVELS), 'hard-old'].map(name => {
@@ -118,4 +119,16 @@ console.table(LV.map((level, i) => ({ 难度: level, 认得全均分: know[i][0]
     const sums = Array.from({ length: 1000 }, (_, s) => M.plan(s, t.bank, t.id).reduce((sum, q, r) => sum + single(q.words, q.target, M.DAILY, s + r, v => A.author(v, M.DAILY)).points, 0));
     return { 主题: t.name, 题组数: t.groups.length, 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.PASS)))).toFixed(0) + '%' };
   }));
+}
+/* 逐词抽查：新手出题（属性三成选不典型的，四分之一乱放），列出最难猜中的词，以及谜底只加 1 分、别的候选却加 2 分的图标。第 22 轮据此补了 words.js 的 SURE */
+{
+  const rows = [], traps = {};
+  GROUPS.forEach(g => g.words.forEach(t => { const pts = []; for (let s = 1; s <= 200; s++) {
+    const rand = rng(s * 97 + 3); for (let i = 0; i < 5; i++) rand();
+    const w = BOOK[t], pick = v => { const out = novice(v, rand); if (!v.snapshots.length && w.far.length && rand() < 0.5) { const id = w.far[Math.floor(rand() * w.far.length)]; if (!out[0].includes(id)) out[0][out[0][2] ? 2 : 1] = id; } return out; };
+    const x = single(g.words, t, 'normal', s, v => pick(v)); pts.push(x.points);
+    x.wrong.forEach(([word, snap]) => { const q = A.trip(t, word, snap, {}); if (q && q.no === 1 && w.far.includes(q.id)) { const k = `${t} ${ICONS[q.id].name}`; traps[k] = (traps[k] || 0) + 1; } });
+  } rows.push({ 词: t, 单题均分: mean(pts).toFixed(2), 失败率: (100 * mean(pts.map(x => +!x))).toFixed(1) + '%' }); }));
+  console.table(rows.sort((a, b) => a.单题均分 - b.单题均分).slice(0, 12));
+  console.log('常把人带偏的不典型说法：' + Object.entries(traps).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => `${k} ${n} 次`).join('，'));
 }

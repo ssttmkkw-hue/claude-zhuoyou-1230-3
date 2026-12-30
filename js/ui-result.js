@@ -6,6 +6,8 @@
   const { $, esc, make, say, clueRow, sheet, openSheet, toast, speak, record, keep, isTwo, isCard, NAME, solo, byAi, ofAi, anyName } = app;
   // —— 解释：按公开词义资料重算某一版，逐图标对照两个词 ——
   const level0 = ranking => ranking[0].total;
+  /* 怎么把谜底和猜错的词分开，用在题目结束后的建议里 */
+  const partText = (target, wrong) => { const { attr, cls } = A.part(target, wrong), list = [attr && `用「${ICONS[attr].name}」`, cls && `加一组「${ICONS[cls].name}」`].filter(Boolean); return list.length ? `要和「${wrong}」分开，可以${list.join('，或')}。` : ''; };
   function explain(v, i, target, r) {
     const { word, ok } = v.guesses[i];
     const { ranking } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) }, ofAi(r) ? app.match.taught : {});
@@ -19,6 +21,7 @@
     else if (ofAi(r)) say = `在 AI 看来，「${word}」${mine.total} 分领先，「${other.word}」只有 ${other.total} 分。`;
     else say = `按词库资料，「${other.word}」有 ${other.total} 分，「${word}」是 ${mine.total} 分。`;
     const wrong = !ok && !unsure && A.trip(target, word, v.snapshots[i], ofAi(r) ? app.match.taught : {});
+    const tip = v.result && ofAi(r) && !v.few && !ok ? partText(target, word) : ''; // 还没猜完时不给答案
     const near = mine.parts.some((p, k) => p.near || other.parts[k].near); // 只是意思相近的，说明为什么是 0
     const cell = d => (d === null ? '不计' : d > 0 ? '+' + d : d < 0 ? '−' + -d : '0');
     const table = make('table', { className: 'why' }, `<thead><tr><th scope="col">图标</th><th scope="col">${mine.word}</th><th scope="col">${other.word}</th></tr></thead><tbody>` +
@@ -26,7 +29,7 @@
         const q = other.parts[k], sub = k > 0 && mine.parts[k - 1].no === p.no;
         return `<tr class="${p.delta === q.delta ? '' : 'diff'}${sub ? '' : ' head'}"><th scope="row"><b>${sub ? '' : p.no}</b>${svg(p.id)}${anyName(p.id)}</th><td>${cell(p.delta)}</td><td>${cell(q.delta)}</td></tr>`;
       }).join('') + `</tbody><tfoot><tr><th scope="row">合计</th><td>${mine.total}</td><td>${other.total}</td></tr></tfoot>`);
-    return [make('p', { textContent: say }), ...(wrong ? [make('p', { className: 'trip', textContent: `最容易误会的是第 ${wrong.no} 组「${anyName(wrong.id)}」：「${word}」${cell(wrong.wrong)}，「${target}」${cell(wrong.target)}。` })] : []), table, ...(near ? [make('p', { className: 'fine', textContent: '意思相近的图标，例如「发光」和「闪烁」，对不上也不扣分。' })] : [])];
+    return [make('p', { textContent: say }), ...(wrong ? [make('p', { className: 'trip', textContent: `最容易误会的是第 ${wrong.no} 组「${anyName(wrong.id)}」：「${word}」${cell(wrong.wrong)}，「${target}」${cell(wrong.target)}。` })] : []), ...(tip ? [make('p', { className: 'part', textContent: tip })] : []), table, ...(near ? [make('p', { className: 'fine', textContent: '意思相近的图标，例如「发光」和「闪烁」，对不上也不扣分。' })] : [])];
   }
 
   // —— 教 AI：合理但词库没收录的联想，题目结束后由玩家认可，从下一局起生效 ——
@@ -183,6 +186,6 @@
     $('go').replaceChildren(`我是${NAME[role.author]}，${{ duo: '看下一题谜底', free: '写下一题谜底', pair: '先配下一题' }[app.match.mode]}`, make('small', { textContent: `${NAME[role.guesser]}请先别看屏幕` }));
   }
 
-  return { draw: drawDone, drawGo, skipCover, explain, teachText, ledger, notebook, relayWords, relayName, relayEnd };
+  return { draw: drawDone, drawGo, skipCover, explain, partText, teachText, ledger, notebook, relayWords, relayName, relayEnd };
   } });
 })(globalThis);

@@ -651,6 +651,16 @@
   /* 第 15 轮：同组里原先只靠一个属性分得开的词，各补一个区分点，格式同 MORE。
      香蕉皮会滑倒，礼服配白手套，毛笔蘸墨，象棋两人对下，想家想的是屋里，后悔像被刺了一下，公鸡好斗，春节烟花升空，哪吒是莲花化身 */
   const EDGE = { 香蕉: 'fall', 手套: 'white', 毛笔: 'water', 象棋: 'pair', 想家: 'indoor', 后悔: 'sharp', 公鸡: 'danger', 春节: 'up', 哪吒: 'pink' };
+  /* 第 22 轮：按 tests/sim.js 的新手出题逐词查过，这些属性本来列在 FAR，谜底只加 1 分，同组别的词却加 2 分，说得越直白 AI 越往别处猜。
+     确实典型的移到 also。sure 另外记下来，算候选词有多像时（ai.js 的 alike）不看它，进阶的候选词和发出去的链接才不会变 */
+  const SURE = {
+    老虎: 'watch', 熊猫: 'watch', 斑马: 'tail', 天鹅: 'tail', 鹦鹉: 'up', 金鱼: 'many', 章鱼: 'quiet', 螃蟹: 'under',
+    辣椒: 'yellow', 香蕉: 'hot', 汉堡: 'yellow', 豆腐: 'smell', 松树: 'quiet', 仙人掌: 'many', 柳树: 'watch',
+    闪电: 'water', 乌云: 'loud', 极光: 'vanish', 火山: 'fast hard', 山洞: 'big', 图书馆: 'watch', 直升机: 'big', 帆船: 'up',
+    中秋节: 'joy', 端午节: 'joy colorful', 万圣节: 'glow', 灰姑娘: 'vanish glow', 警察: 'red', 尴尬: 'sad', 犹豫: 'hard',
+    象棋: 'indoor watch', 灯笼: 'watch colorful', 笛子: 'yellow', 铃铛: 'joy', 草帽: 'hot', 领带: 'red'
+  };
+  Object.keys(FAR).forEach(id => { FAR[id] = L(FAR[id]).filter(w => !L(SURE[w] || '').includes(id)).join(' '); });
   /* 第 11 轮：谜底和两组主要相关事物的关系，按 links 的顺序写，几种都说得通时用 / 隔开，- 是没有合适的。
      第一种供机器出题时写上，全部供机器猜词时承认 */
   const REL = Object.fromEntries(`熊猫 need at;斑马 at -;企鹅 at need;长颈鹿 need at;老虎 at need;蜗牛 at need/at;西瓜 from at/use;香蕉 from use;辣椒 from use/at;冰淇淋 from at/use;面条 from need;汤圆 like/at from/inside
@@ -683,6 +693,8 @@
         if (strong) mix(strong.also, L(attrs), strong.attrs); else if (weak) mix(weak.attrs, L(attrs)); else w.weak.push({ cls, attrs: L(attrs), rel: weakRel(w.cls, cls) });
       });
     });
+    w.sure = L(SURE[w.name] || '');
+    mix(w.also, w.sure, w.attrs);
     w.links.forEach((l, i) => { l.rel = REL[w.name][i]; });
     w.far = Object.keys(FAR).filter(id => L(FAR[id]).includes(w.name) && !w.attrs.includes(id) && !w.also.includes(id));
   }));

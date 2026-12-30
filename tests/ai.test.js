@@ -287,7 +287,7 @@ test('新手练习：任意点法都先猜错、再猜中得 2 分；说不通�
 /* —— 第 13 轮：不典型的属性、意思相近的图标、改线索的位置 —— */
 test('属性四档：常用加 2，不典型加 1，意思相近记 0，其余扣 1；不典型和相近的都能教成常用', () => {
   const main = (...a) => ['animal', ...a, n, n, n].slice(0, 4);
-  assert.deepEqual([total('熊猫', main('bw')), total('熊猫', main('watch')), total('熊猫', main('read')), total('熊猫', main('red'))], [6, 5, 3, 3]);
+  assert.deepEqual([total('企鹅', main('bw')), total('企鹅', main('watch')), total('企鹅', main('read')), total('企鹅', main('red'))], [6, 5, 3, 3]);
   assert.equal(total('萤火虫', main('twinkle')), 6); assert.equal(total('鲨鱼', main('music')), 3); assert.equal(total('斑马', main('music')), 4, '有声的动物，写成乐声不扣分');
   const clue = snap(main('music')); assert.deepEqual(A.missed('斑马', [clue], {}), [{ cls: null, attrs: ['music'] }]);
   assert.equal(A.score('斑马', clue, A.teach({}, '斑马', { cls: null, attrs: ['music'] })).total, 6);
@@ -390,4 +390,22 @@ test('误会来自哪个图标：取差距最大的；两词都说得通时没�
   const s = (...g) => E.snapshot([...g, none, none].slice(0, 3));
   assert.deepEqual(A.trip('熊猫', '老虎', s(['animal', 'soft', 'stripe', n])), { no: 1, id: 'stripe', target: -1, wrong: 2 });
   assert.equal(A.trip('熊猫', '斑马', s(['animal', 'bw', n, n])), null);
+});
+
+/* —— 第 22 轮：分开两个词的说法、补典型属性 —— */
+test('分开两个词：同物类的任意两词都给得出说法，照着说谜底一定比另一个词得分高', () => {
+  const all = Object.values(BOOK); let n = 0;
+  all.forEach(a => all.filter(b => b !== a && b.cls === a.cls).forEach(b => {
+    const { attr, cls } = A.part(a.name, b.name), lead = (...g) => { const s = snap(...g); return A.score(a.name, s).total - A.score(b.name, s).total; };
+    assert.ok(attr || cls, `${a.name} ${b.name}`); n++;
+    if (attr) assert.ok(lead([a.cls, attr, null, null]) > 0, `${a.name} ${b.name} ${attr}`);
+    if (cls) assert.ok(lead([a.cls, null, null, null], [cls, null, null, null]) > 0, `${a.name} ${b.name} ${cls}`);
+  }));
+  assert.ok(n > 2000);
+});
+test('补成典型的属性：加满 2 分，不再让同组的词抢走；进阶的候选词不因此改变', () => {
+  const pick = (w, id) => A.guess({ seed: 1, words: GROUPS.find(g => g.words.includes(w)).words, guesses: [], snapshots: [snap([BOOK[w].cls, id, null, null])] }).tied;
+  [['辣椒', 'yellow'], ['中秋节', 'joy'], ['老虎', 'watch'], ['熊猫', 'watch'], ['灰姑娘', 'vanish'], ['象棋', 'indoor']].forEach(([w, id]) => assert.ok(pick(w, id).includes(w), `${w} ${id}`));
+  Object.values(BOOK).forEach(w => w.sure.forEach(id => assert.ok(w.also.includes(id) && !w.far.includes(id), `${w.name} ${id}`)));
+  assert.deepEqual(['熊猫', '灰姑娘', '闪电', '老虎', '象棋'].map(w => A.rack(w, GROUPS.flatMap(g => g.words), 7).join(' ')), ['鲸鱼 企鹅 海龟 天鹅 熊猫 金鱼', '老师 嫦娥 美人鱼 医生 灰姑娘 画家', '乌云 流星 月亮 龙卷风 闪电 台风', '鲨鱼 斑马 长颈鹿 公鸡 老虎 蜜蜂', '剪刀 毛笔 沙发 钢琴 象棋 魔方'], '改之前算出来的，发出去的 close- 链接要靠它');
 });

@@ -1,8 +1,9 @@
 /* 战绩档案：每局结束留一条，只存在本机。纯函数，不碰页面和存储。
-   一条 = { id, mode, level, day, sum, mine, theirs, same, best, mate, said }
+   一条 = { id, mode, level, day, sum, mine, theirs, same, best, mate, said, traps }
    mine 是真人出的题，theirs 是 AI 出的题（只有一人局有），各为 [题数, 猜中, 第一次就中, 猜中时的图标总数]。
    same 只有默契挑战有，为 [题数, 对上的图标总数]。mate 是两人局搭档的名字，没记名或其他模式为空串。
    said 只有两人局有，是说通了的线索 [[词, [图标]]]：猜中那一版的图标，默契挑战则是两人选得一样的。供默契词典用。
+   traps 是真人出题时惹出误会的图标 [[谜底, 猜成, 图标, 所在相关事物的物类，谜底那组为空串]]，自由出题和默契挑战没有词库可查，为空。
    best 是本局最精炼的线索 { target, icons, snapshot }，可为 null。
    聚会每次人不同，不记；重玩的题已经知道答案，也不记，由界面把关。 */
 (function (root) {
@@ -11,7 +12,8 @@
   const { ICONS, RELS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
   const M = T.match || require('./match.js');
-  const MODES = ['solo', 'duo', 'free', 'pair'], KEEP = 60, TOP = 3;
+  const { BOOK } = T.words || require('./words.js');
+  const MODES = ['solo', 'duo', 'free', 'pair'], KEEP = 60, TOP = 3, MOST = 18; // MOST：一局最多猜错几次
 
   const uniq = list => [...new Set(list)];
   /* 默契词典的原料。只收物类和属性，关系说的是两件事怎么连，单列出来看不懂 */
@@ -21,10 +23,15 @@
     return ids.length ? [[m.games[r].target, ids]] : [];
   });
 
+  /* 一人局只记你出的题；关系图标和「不是」那一组不算，说的不是图标像什么 */
+  const trapsOf = m => (['solo', 'duo'].includes(m.mode) ? M.mistakes(m) : []).filter(x => x.why && has(ICONS, x.why.id) && x.clue.rel !== 'not' && M.roles(m, x.round).author !== 'ai')
+    .map(x => [x.target, x.word, x.why.id, x.why.no > 1 ? x.clue.cls : '']);
+
   /* 从打完的一局算出一条 */
   function digest(m, day, mate = '') {
     const out = { id: m.id, mode: m.mode, level: m.level, day, sum: M.total(m), mine: null, theirs: null, same: null, best: null, mate: m.mode === 'solo' ? '' : M.tidyName(mate) }, list = M.results(m);
     out.said = m.mode === 'solo' ? [] : said(m, list);
+    out.traps = trapsOf(m);
     if (m.mode === 'pair') { out.same = [list.length, out.sum]; return out; }
     const row = ai => {
       const t = [0, 0, 0, 0];
@@ -52,9 +59,10 @@
   const isClue = c => !!c && int(c.no, E.GROUPS) && c.no > 0 && has(ICONS, c.cls, 'class') && Array.isArray(c.attrs) && c.attrs.length < E.SLOTS && c.attrs.every(a => has(ICONS, a, 'attr')) && (c.rel === undefined || has(RELS, c.rel));
   const isBest = b => !!b && typeof b.target === 'string' && b.target.length > 0 && b.target.length <= 20 && int(b.icons, E.MAX_ICONS) && b.icons > 0 && Array.isArray(b.snapshot) && b.snapshot.length > 0 && b.snapshot.length <= E.GROUPS && b.snapshot.every(isClue);
   const isSaid = s => Array.isArray(s) && typeof s[0] === 'string' && s[0].length > 0 && s[0].length <= 20 && Array.isArray(s[1]) && s[1].length > 0 && s[1].length <= E.MAX_ICONS && s[1].every(id => has(ICONS, id));
+  const isTrap = t => Array.isArray(t) && t.length === 4 && has(BOOK, t[0]) && has(BOOK, t[1]) && t[0] !== t[1] && has(ICONS, t[2]) && (t[3] === '' || has(ICONS, t[3], 'class'));
   function clean(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !MODES.includes(x.mode) || !M.isLevel(x.level) || !M.isDay(x.day) || !int(x.sum, M.MAX)) return null;
-    const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate), said: mode !== 'solo' && Array.isArray(x.said) ? x.said.filter(isSaid).slice(0, M.SIZE) : [] }; // 第 15 轮及以前的记录没有 said
+    const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate), said: mode !== 'solo' && Array.isArray(x.said) ? x.said.filter(isSaid).slice(0, M.SIZE) : [], traps: ['solo', 'duo'].includes(mode) && Array.isArray(x.traps) ? x.traps.filter(isTrap).slice(0, MOST) : [] }; // 第 15 轮及以前的记录没有 said，第 21 轮及以前没有 traps
     if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null } : null;
     if (!isRow(x.mine) || (mode === 'solo' && !isRow(x.theirs))) return null;
     return { ...out, mine: x.mine, theirs: mode === 'solo' ? x.theirs : null };
@@ -97,6 +105,19 @@
     return [...book.values()].sort((a, b) => b.words.length - a.words.length || b.last - a.last).map(({ id, words }) => ({ id, words }));
   }
 
+  /* 常被误会的图标：惹出误会次数多的在前，同数取最近的。cases 里最近的在前，同样的误会只列一次；known 判断哪些已经教过 AI，不再列 */
+  function traps(log, known = () => false) {
+    const book = new Map();
+    log.forEach((x, i) => (x.traps || []).map(([target, wrong, id, cls]) => ({ target, wrong, id, cls })).filter(c => !known(c)).forEach(c => {
+      const row = book.get(c.id) || { id: c.id, n: 0, cases: [] };
+      row.n++;
+      row.last = i;
+      row.cases = [c, ...row.cases.filter(y => y.target !== c.target || y.wrong !== c.wrong || y.cls !== c.cls)];
+      book.set(c.id, row);
+    }));
+    return [...book.values()].sort((a, b) => b.n - a.n || b.last - a.last).map(({ id, n, cases }) => ({ id, n, cases }));
+  }
+
   /* 记过名字的搭档，最近一起玩的在前 */
   const mates = log => [...new Set(log.map(x => x.mate).filter(Boolean).reverse())];
   /* 只看和某人的两人局，空串是没记名的；一人局不受影响 */
@@ -129,7 +150,7 @@
       weeks: all.filter((d, i) => i % 7 === 0 && (d.slice(0, 7) === month || M.shift(d, 6).slice(0, 7) === month)).map(d => read(weekly, d)).filter(x => x.score !== undefined) };
   }
 
-  const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, mates, withMate };
+  const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, traps, mates, withMate };
   root.TY = Object.assign(root.TY || {}, { profile: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

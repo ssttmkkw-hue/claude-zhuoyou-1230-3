@@ -123,8 +123,15 @@
     return lead(worst) > 0 ? worst : null;
   }
 
+  /* 怎么把谜底和猜错的词分开：各挑分差最大的一个属性、一样相关事物，同分取更典型的。只比这两个词，返回 { attr, cls }，没有就是 null */
+  function part(target, wrong) {
+    const w = BOOK[target], lead = clue => score(target, clue).total - score(wrong, clue).total, main = attrs => ({ no: 1, cls: w.cls, attrs }), none = lead([main([])]);
+    const best = (ids, clue) => { const top = ids.map(id => ({ id, n: lead(clue(id)) - none })).filter(x => x.n > 0).reduce((a, b) => (a && a.n >= b.n ? a : b), null); return top && top.id; };
+    return { attr: best([...w.attrs, ...w.also], id => [main([id])]), cls: best(w.links.map(l => l.cls), id => [main([]), { no: 2, cls: id, attrs: [] }]) };
+  }
+
   // —— 相像的候选词：进阶难度用，从同一物类的全部词里挑，不限原来的题组 ——
-  const marks = w => new Set([...w.attrs, ...w.also, ...w.links.map(l => '/' + l.cls)]);
+  const marks = w => new Set([...w.attrs, ...w.also.filter(id => !w.sure.includes(id)), ...w.links.map(l => '/' + l.cls)]);
   /* 两个词有多像，0 到 1：共有的属性和相关物类占多少 */
   function alike(a, b) {
     const x = marks(BOOK[a]), y = marks(BOOK[b]), both = [...x].filter(k => y.has(k)).length;
@@ -300,7 +307,7 @@
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };
   }
 
-  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, duets, ease, blur, trip, alike, rack, NEAR, tidy, teach, isTaught, missed };
+  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, duets, ease, blur, trip, part, alike, rack, NEAR, tidy, teach, isTaught, missed };
   root.TY = Object.assign(root.TY || {}, { ai: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

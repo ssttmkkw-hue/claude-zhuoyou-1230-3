@@ -208,18 +208,23 @@
     return { points, best };
   }
 
-  /* 一局的亮点：猜中几题、几题一次就中、最有趣的误会。误会先挑能指出是哪个图标惹的，差得越多越靠前；没猜错过时为 null */
-  function story(m) {
-    const list = results(m), oops = [];
+  /* 每一次猜错：第几题、谜底、猜成什么、多半是哪个图标惹的。why 查不出或没有词库可查时为 null */
+  function mistakes(m) {
+    const oops = [];
     m.games.forEach((g, r) => {
       if (m.mode === 'pair' || m.mode === 'relay' || g.target === null) return;
       const taught = roles(m, r).guesser === 'ai' ? m.taught : {}, known = !g.free;
       g.guesses.forEach((x, i) => {
         if (x.ok || x.word === J.NOBODY || m.mode === 'party') return;
         const why = known ? A.trip(g.target, x.word, E.snapshot(g.versions[i]), taught) : null;
-        oops.push({ round: r, target: g.target, word: x.word, why, size: why ? why.wrong - why.target : 0 });
+        oops.push({ round: r, target: g.target, word: x.word, why, clue: why && E.snapshot(g.versions[i]).find(c => c.no === why.no), size: why ? why.wrong - why.target : 0 });
       });
     });
+    return oops;
+  }
+  /* 一局的亮点：猜中几题、几题一次就中、最有趣的误会。误会先挑能指出是哪个图标惹的，差得越多越靠前；没猜错过时为 null */
+  function story(m) {
+    const list = results(m), oops = mistakes(m);
     const hits = list.filter(x => x && x.reason === 'hit');
     return { size: list.length, hits: hits.length, first: hits.filter(x => x.attempt === 1).length, oops: oops.reduce((a, b) => (!a || b.size > a.size ? b : a), null) };
   }
@@ -339,7 +344,7 @@
   /* 最近几周，不含这一周，近的在前；玩法上线以前的不算 */
   const pastWeeks = (week, n) => Array.from({ length: n }, (_, i) => shift(week, -7 * (i + 1))).filter(x => x >= WEEKS[0][0]);
 
-  const api = { WEEKS, FEASTS, weekOf, isWeek, weekly, shift, weekday, pastWeeks, deckOf, callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { WEEKS, FEASTS, weekOf, isWeek, weekly, shift, weekday, pastWeeks, deckOf, callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, mistakes, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
