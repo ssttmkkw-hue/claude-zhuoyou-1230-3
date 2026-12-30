@@ -378,7 +378,7 @@ test('限时：到点时去掉没放完的相关事物；发布不了返回空�
 });
 
 test('默契挑战的同题口令：还原同样六个词；词表指纹不符时拒绝', () => {
-  const m = M.create({ id: 'x', mode: 'pair', seed: 77 }), x = M.decode(M.code(m)); assert.deepEqual(x, { mode: 'pair', level: 'normal', seed: 77 }); assert.equal(M.code(x), M.code(m));
+  const m = M.create({ id: 'x', mode: 'pair', seed: 77 }), x = M.decode(M.code(m)); assert.deepEqual(x, { mode: 'pair', level: 'normal', seed: 77, deal: 24 }); assert.equal(M.code(x), M.code(m));
   for (const t of ['pair-1-77', 'pair-7', M.code(m) + '9999999999', 'pair--1']) assert.equal(M.decode(t), null);
 });
 
@@ -447,4 +447,33 @@ test('战绩档案：逐题数得对，同一局只记一次，坏记录丢掉�
   assert.deepEqual(P.summary([]).solo.mine, { n: 0, hit: null, first: null, icons: null });
   let many = []; for (let i = 0; i < P.KEEP + 5; i++) many = P.add(many, { ...pair, id: String(i) }); assert.deepEqual([many.length, many[0].id], [P.KEEP, '5']);
   assert.deepEqual(P.tidy(clone(many)), P.tidy(many));
+});
+
+/* —— 第 13 轮：每日题库按日期固定、默契挑战词表分版 —— */
+test('每日挑战：题库版本按日期取，以后加题不影响加题前的日子', () => {
+  M.DAILY_BANKS.forEach(([from, bank], i) => { assert.ok(M.isDay(from) && bank >= M.SIZE && bank <= GROUPS.length); if (i) assert.ok(from > M.DAILY_BANKS[i - 1][0]); });
+  const table = [['2026-12-30', 18], ['2027-02-01', 21]];
+  assert.deepEqual(['2020-01-01', '2026-12-30', '2027-01-31', '2027-02-01', '2027-12-31'].map(d => M.dailyBank(d, table)), [18, 18, 18, 21, 21]);
+  assert.equal(M.dailyBank('2026-12-31'), 18);
+  // 写死一天的题目：谁改动了抽题或前 18 组，这里会报错
+  assert.deepEqual(M.plan(M.dailySeed('2026-12-31'), M.dailyBank('2026-12-31')).map(q => q.target), ['洗衣机', '圣诞节', '瀑布', '想家', '笛子', '高跟鞋']);
+});
+
+test('默契挑战词表：旧链接和没记版本的旧存档仍是原来的词，新局用新词表', () => {
+  const I = require('../js/ideas.js');
+  assert.equal(I.PRINTS[12], 727635, '第 9 到 12 轮发出的链接用的指纹');
+  I.TOPICS.forEach(t => assert.equal(t.words.length, I.DEAL, t.name));
+  const old = M.decode('pair-727635-77'); assert.equal(old.deal, 12);
+  const first = I.TOPICS.flatMap(t => t.words.slice(0, 12)), seen = new Set();
+  for (let s = 0; s < 1500; s++) { M.pairPlan(s, 12).forEach(q => assert.ok(first.includes(q.target))); M.pairPlan(s).forEach(q => seen.add(q.target)); }
+  assert.equal(seen.size, I.TOPICS.length * I.DEAL, '每个词都抽得到');
+  const m = M.create({ id: 'x', mode: 'pair', seed: 77, deal: 12 }), saved = clone(M.pack(m)); assert.equal(M.code(m), 'pair-727635-77'); delete saved.deal;
+  assert.deepEqual(M.unpack(saved).match, m); assert.equal(M.unpack({ ...saved, deal: 13 }), null);
+  assert.throws(() => M.create({ id: 'x', mode: 'pair', seed: 1, deal: 5 })); assert.throws(() => M.create({ id: 'x', mode: 'solo', seed: 1, deal: 12 }));
+});
+
+test('默契挑战：记着近八局的词，连玩二十局，新局与近八局不重复', () => {
+  const recent = []; let k = 5, again = 0; const random = () => (k = (k * 48271) % 2147483647) / 2147483647;
+  for (let i = 0; i < 20; i++) { const t = M.pairPlan(M.fresh(recent.slice(-48), random, 60, 'pair')).map(q => q.target); again += t.filter(w => recent.slice(-48).includes(w)).length; recent.push(...t); }
+  assert.ok(again <= 2, `重复 ${again} 个`);
 });

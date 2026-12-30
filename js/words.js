@@ -2,6 +2,7 @@
    cls    主类
    attrs  常用属性，机器出题只用这些。每个都至少和同组另一词共有，所以第一版不会一眼看穿
    also   机器猜词时也认、但出题时不用的属性
+   far    说得通但不典型的属性，机器猜词时只加 1 分，见下方 FAR
    links  最多两组主要的相关事物，同一词的物类不重复；note 只在结算后显示
    rel    谜底和这组相关事物的关系，见下方 REL
    weak   更多说得通的相关事物，只在机器猜词时用，见下方 MORE
@@ -399,6 +400,37 @@
     钢琴: 'old white', 大鼓: 'old | time:joy', 吉他: '| feel:sad', 笛子: 'old | person:old | feel:sad', 小提琴: 'old | feel:sad | animal:tail white', 铃铛: 'twinkle old | feel:joy',
     蝴蝶: 'white', 蜜蜂: '', 萤火虫: 'twinkle tail vanish wish | sky:twinkle | time:twinkle | feel:wish', 水母: 'white tail | tool:tail', 章鱼: 'tail vanish', 金鱼: 'tail | feel:wish'
   };
+  /* 第 13 轮：逐类、逐图标把题库过了两遍。MORE_LINK 是玩家可能会用、此前整组都不认的相关事物，格式同 MORE。
+     FAR 按图标列词：说得通但不典型的属性，机器猜词时加 1 分，比常用的 2 分少，典型的词仍然领先 */
+  const MORE_LINK = {
+    斑马: '| person:watch many | place:stripe bw', 企鹅: '| person:slow small love', 长颈鹿: '| person:watch small', 老虎: '| person:danger', 蜗牛: '| animal:soft slow | tool:hard round',
+    西瓜: '| person:joy many', 香蕉: '| tool:curve', 辣椒: '| sky:hot', 汤圆: '| place:indoor hot', 轮船: '| time:slow', 高铁: '| animal:fast slim', 雨伞: '| time:water', 剪刀: '| food:sharp', 闹钟: '| sky:glow',
+    蜡烛: '| person:old wish', 冰箱: '| person:many | feel:cold', 风扇: '| tool:spin electric | person:hot', 向日葵: '| person:watch joy', 仙人掌: '| person:danger', 荷花: '| person:watch | plant:green round', 玫瑰: '| plant:sharp green', 蒲公英: '| animal:small fly', 松树: '| person:old',
+    医院: '| place:white', 沙滩: '| plant:up big', 电影院: '| place:dark | wear:pair', 雪山: '| animal:white | plant:cold', 游乐园: '| animal:joy colorful',
+    消防员: '| person:danger | sky:hot | time:fast', 厨师: '| person:many | feel:joy', 宇航员: '| time:slow', 歌手: '| time:party dark',
+    彩虹: '| person:watch joy', 闪电: '| person:danger | place:dark | animal:fast', 台风: '| person:danger', 月亮: '| tool:round glow', 流星: '| tool:glow | vehicle:fast', 大雪: '| animal:cold white',
+    围巾: '| wear:cold hot | place:cold', 手套: '| wear:hot cold | place:cold', 高跟鞋: '| wear:pink | tool:sharp slim', 草帽: '| wear:hot', 雨靴: '| feel:joy | tool:water', 墨镜: '| wear:hot',
+    端午节: '| animal:big fast', 万圣节: '| tool:sharp fly', 圣诞节: '| place:indoor hot', 生日: '| time:party | place:indoor', 大鼓: '| place:loud many', 吉他: '| sky:dark | plant:hard', 笛子: '| time:old | tool:slim', 小提琴: '| time:old | tool:slim', 铃铛: '| person:small joy',
+    蝴蝶: '| person:watch', 萤火虫: '| person:small joy watch', 水母: '| person:danger watch', 章鱼: '| feel:danger | animal:small', 金鱼: '| animal:small',
+    医生: '| vehicle:fast white', 农民: '| person:many old', 画家: '| time:old slow', 快递员: '| sky:hot water', 毛笔: '| place:water dark', 折扇: '| wear:old', 风筝: '| vehicle:fly up', 花瓶: '| food:water', 想家: '| wear:hot love', 得意: '| sky:up',
+    海豚: '| animal:many', 鲨鱼: '| animal:small many | time:old', 海龟: '| tool:hard round | person:love', 小岛: '| time:slow hot'
+  };
+  const FAR = {
+    bw: '鲸鱼 蝴蝶 电视机 折扇 冰箱', stripe: '彩虹 雨伞 手套 折扇 吉他 钢琴 热气球 蝴蝶 沙发 沙漠 瀑布', spot: '冰淇淋 章鱼 海星 雨伞 香蕉 仙人掌 大雪 月亮 海龟 鲸鱼 金鱼 水母 手套 雨靴',
+    red: '警察 厨师 沙发 雨靴 折扇 电影院 轮船 手套 雨伞 生日 歌手 紧张 暗恋 魔术师 自行车 沙漠', green: '蜗牛 蒲公英 医生 萤火虫 雨靴 台灯 沙发 瀑布 高铁', yellow: '蜡烛 灯笼 萤火虫 雨伞 闪电 流星 快递员 蝴蝶 玫瑰 消防员 万圣节 辣椒 折扇 笛子',
+    blue: '飞机 轮船 潜水艇 高铁 医生 雨伞 雪山 水母 蝴蝶 海龟 寂寞 闪电 渔夫 宇航员 企鹅 台风 风扇 雨靴 快递员 洗衣机 草原 冰箱', pink: '蝴蝶 汤圆 围巾 手套 高跟鞋 生日 水母 雨伞 海星 沙发 吹风机 章鱼',
+    clear: '墨镜 金鱼 台灯 洗衣机 电视机', colorful: '沙滩 灯笼 水母 折扇 自行车 汤圆 高跟鞋 玫瑰 蜡烛 大鼓 端午节 沙发 瀑布 草原', twinkle: '宇航员 魔术师 沙滩 春节 生日 警察 消防员 游乐园 海星 电视机 大雪 瀑布',
+    round: '面条 剪刀 玫瑰 圣诞节 春节 火山 山洞 吹风机 蜜蜂 围巾 大雪', sharp: '企鹅 飞机 渔夫 医生 风筝 火山 圣诞节 端午节 镜子', big: '消防员 闪电 春节 灯笼 山洞 章鱼 花瓶', small: '花瓶 灯笼 折扇 章鱼 水母 海龟 雨靴 镜子', flat: '面条 画家 冰箱 电影院 手套 风扇',
+    hollow: '荷花 高铁 高跟鞋 火山 电影院 台灯', pair: '企鹅 玫瑰 象棋 暗恋 大鼓 沙发 海豚', many: '西瓜 金鱼 海豚 蝴蝶 冰箱 吉他 洗衣机 电视机 消防员 厨师 风筝 仙人掌 鲨鱼', slow: '小提琴 笛子 毛笔 蒲公英 荷花 风筝 折扇 沙滩 小岛 洗衣机',
+    fast: '企鹅 金鱼 吉他 钢琴 彩虹 火山 医生', tail: '斑马 蒲公英', spin: '向日葵 蜗牛 雨伞 海豚 宇航员 飞机 灯笼 月亮', curve: '雨伞 鲸鱼 蒲公英',
+    cold: '雨伞 雨靴 围巾 手套 潜水艇 水母 鲸鱼 蜗牛', hot: '荷花 萤火虫 香蕉 草帽 墨镜 玫瑰 大鼓 斑马 长颈鹿 蜜蜂 电视机 台风', water: '吹风机 闪电 大雪 雪山 花瓶 毛笔 游乐园 画家', fly: '台风 流星 圣诞节 山洞',
+    soft: '月亮 向日葵 小提琴 吉他 想家 暗恋 海豚 彩虹', hard: '图书馆 医院 雨伞 折扇 宇航员 火山 小岛', glow: '沙滩 消防员 万圣节 沙漠 警察 台风', dark: '蜡烛 台灯 水母 章鱼 灯笼 春节 圣诞节 鲸鱼 暗恋 电视机 警察', electric: '灯笼 电影院 警察 游乐园 水母 快递员',
+    up: '熊猫 蜗牛 萤火虫 蝴蝶 蜜蜂 闹钟 长颈鹿', loud: '圣诞节 草原 剪刀', quiet: '仙人掌 玫瑰 松树 向日葵 章鱼 雨伞 墨镜 灯笼 风筝 老师', danger: '热气球 轮船 自行车 吹风机 鲸鱼 大雪 渔夫 魔术师 台灯', old: '面条 汤圆 自行车 雨伞 镜子 鲨鱼 瀑布 厨师',
+    joy: '沙滩 冰淇淋 热气球 中秋节 端午节 大鼓 吉他 铃铛 蝴蝶 西瓜 老师', sad: '小提琴 笛子 蜡烛 月亮 歌手 玫瑰 镜子', wish: '蜡烛 月亮 灯笼 蒲公英 热气球 医院 医生 海星 飞机', fall: '闪电 飞机 热气球 花瓶 风筝 台风 山洞', vanish: '玫瑰 万圣节 水母 小岛 暗恋 台风 月亮',
+    watch: '墨镜 熊猫 老虎 企鹅 春节 端午节 灯笼 闹钟 玫瑰 小岛 象棋 宇航员 风筝 医生 图书馆 游乐园', read: '春节 灯笼 紧张 钢琴 暗恋 快递员 闹钟', music: '春节 游乐园 闹钟 鲸鱼 老师', smell: '蜡烛 毛笔 西瓜 冰淇淋 汤圆 螃蟹 花瓶 渔夫 鲨鱼 春节 想家', tasty: '章鱼 冰箱 万圣节 圣诞节 蜜蜂 渔夫 荷花 向日葵 想家 农民',
+    store: '高铁 渔夫 圣诞节 山洞 潜水艇', surface: '企鹅 水母 雨靴 瀑布', under: '鲨鱼 海龟 金鱼 螃蟹 火山', indoor: '象棋 毛笔 蜡烛 厨师 歌手 魔术师 小提琴 生日 春节 圣诞节 紧张 剪刀 想家',
+    love: '向日葵 钢琴 小提琴 歌手 彩虹 流星 沙滩 花瓶 荷花 小岛 电影院 雨伞 镜子', secret: '月亮 水母 宇航员 生日 流星 蜗牛 海龟 螃蟹 玫瑰 鲸鱼 蜡烛', party: '吉他 歌手 魔术师 热气球 沙滩 玫瑰 西瓜 冰淇淋'
+  };
   /* 第 11 轮：谜底和两组主要相关事物的关系，按 links 的顺序写，几种都说得通时用 / 隔开，- 是没有合适的。
      第一种供机器出题时写上，全部供机器猜词时承认 */
   const REL = Object.fromEntries(`熊猫 need at;斑马 at -;企鹅 at need;长颈鹿 need at;老虎 at need;蜗牛 at need/at;西瓜 from at/use;香蕉 from use;辣椒 from use/at;冰淇淋 from at/use;面条 from need;汤圆 like/at from/inside
@@ -417,7 +449,7 @@
   const mix = (list, extra, but = []) => { extra.forEach(a => { if (!list.includes(a) && !but.includes(a)) list.push(a); }); };
   GROUPS.forEach(g => g.items.forEach(w => {
     w.weak = [];
-    [MORE, MORE_NEW].forEach(book => {
+    [MORE, MORE_NEW, MORE_LINK].forEach(book => {
       const [own, ...rest] = (book[w.name] || '').split('|');
       mix(w.also, L(own), w.attrs);
       rest.forEach(part => {
@@ -426,6 +458,7 @@
       });
     });
     w.links.forEach((l, i) => { l.rel = REL[w.name][i]; });
+    w.far = Object.keys(FAR).filter(id => L(FAR[id]).includes(w.name) && !w.attrs.includes(id) && !w.also.includes(id));
   }));
   /* 题包：每包正好六组，一局六题仍取自六个不同题组。bank 是题包出现时的题组数，更早的口令和存档没有题包 */
   const DECKS = [
@@ -437,7 +470,7 @@
   GROUPS.forEach(g => { g.words = g.items.map(w => w.name); });
   const BOOK = Object.fromEntries(GROUPS.flatMap(g => g.items.map(w => [w.name, w])));
 
-  const api = { GROUPS, BOOK, DECKS, DECK_BANK };
+  const api = { GROUPS, BOOK, DECKS, DECK_BANK, FAR };
   root.TY = Object.assign(root.TY || {}, { words: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

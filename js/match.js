@@ -1,8 +1,9 @@
 /* 一局六题：选题、轮换、累计、存取，纯状态函数。
-   整局 = { id, mode, level, seed, bank, deck, taught, limit, players, names, games }，games 是逐题的裁判局面，最后一个是当前题。
+   整局 = { id, mode, level, seed, bank, deck, deal, taught, limit, players, names, games }，games 是逐题的裁判局面，最后一个是当前题。
    bank 是开局时的题组数，taught 是开局时玩家教过 AI 的联想，两者整局不变。
    limit 是每版线索的出题限时（秒），0 为不限，计时由界面做。players 是聚会模式的人数，其余模式为 0。
    deck 是题包，all 为不限，只有一人局和两人局能选。names 是聚会模式各座位的名字，其余模式为空。
+   deal 是默契挑战用的词表版本（每种范围取前几个词），其余模式为 0。
    选题由种子、题组数和题包决定，三者相同即同一套题。单人局里机器只拿 J.view 副本。 */
 (function (root) {
   'use strict';
@@ -56,25 +57,27 @@
     });
   }
   /* 默契挑战的六个词取自灵感词，六种范围各一个 */
-  function pairPlan(seed) {
+  function pairPlan(seed, deal = I.DEAL) {
     const pool = [...I.TOPICS];
     return Array.from({ length: SIZE }, (_, i) => {
       const [t] = pool.splice(A.draw(seed, 300 + i, pool.length), 1);
-      return { topic: t.name, target: t.words[A.draw(seed, 400 + i, t.words.length)] };
+      return { topic: t.name, target: t.words[A.draw(seed, 400 + i, deal)] };
     });
   }
   const open = (m, round) => {
-    const { id, seed, level, bank, mode, deck } = m;
+    const { id, seed, level, bank, mode, deck, deal } = m;
     if (mode === 'party') return J.party(`${id}/${round + 1}`, SEATS.slice(0, m.players).filter(x => x !== roles(m, round).author), seed + round, LEVELS[level]);
     if (mode === 'free') return J.compose(`${id}/${round + 1}`, seed + round, LEVELS[level]);
-    if (mode === 'pair') { const q = pairPlan(seed)[round]; return J.twin(`${id}/${round + 1}`, q.target, q.topic, seed + round); }
+    if (mode === 'pair') { const q = pairPlan(seed, deal)[round]; return J.twin(`${id}/${round + 1}`, q.target, q.topic, seed + round); }
     const q = plan(seed, bank, deck)[round];
     return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, LEVELS[level], true);
   };
-  function create({ id, mode, seed, level = 'normal', bank = GROUPS.length, deck = 'all', taught = {}, limit = 0, players = 0, names = [] }) {
-    if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players) || !isDeck(deck, mode, bank)) throw new Error('没有这种模式');
+  const OLD_DEAL = 12; // 第 12 轮及以前的存档没记词表版本
+  const legalDeal = (mode, n) => (mode === 'pair' ? I.DEALS.includes(n) : n === 0);
+  function create({ id, mode, seed, level = 'normal', bank = GROUPS.length, deck = 'all', deal = mode === 'pair' ? I.DEAL : 0, taught = {}, limit = 0, players = 0, names = [] }) {
+    if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players) || !isDeck(deck, mode, bank) || !legalDeal(mode, deal)) throw new Error('没有这种模式');
     if (mode === 'pair') level = 'normal';
-    const m = { id, mode, level, seed: seed >>> 0, bank, deck, taught: A.tidy(taught), limit, players, names: callNames(names, players) };
+    const m = { id, mode, level, seed: seed >>> 0, bank, deck, deal, taught: A.tidy(taught), limit, players, names: callNames(names, players) };
     return drive({ ...m, games: [open(m, 0)] });
   }
 
@@ -160,10 +163,13 @@
 
   // —— 同题口令：难度、题组数、种子，选了题包再加一段，定下同一套六题，不含谜底 ——
   /* 默契挑战不分难度，口令是 pair-词表指纹-种子。自己写谜底的模式没有口令 */
-  const code = m => (ownWord(m) ? null : m.mode === 'pair' ? `pair-${I.PRINT}-${m.seed}` : `${m.level}-${m.bank}-${m.seed}${m.deck === 'all' ? '' : '-' + m.deck}`);
+  const code = m => (ownWord(m) ? null : m.mode === 'pair' ? `pair-${I.PRINTS[m.deal]}-${m.seed}` : `${m.level}-${m.bank}-${m.seed}${m.deck === 'all' ? '' : '-' + m.deck}`);
   function decode(text) {
     const p = /^pair-(\d{1,7})-(\d{1,10})$/.exec(text || '');
-    if (p) return +p[1] === I.PRINT && +p[2] === +p[2] >>> 0 ? { mode: 'pair', level: 'normal', seed: +p[2] } : null;
+    if (p) {
+      const deal = I.DEALS.find(n => I.PRINTS[n] === +p[1]);
+      return deal && +p[2] === +p[2] >>> 0 ? { mode: 'pair', level: 'normal', seed: +p[2], deal } : null;
+    }
     const x = /^([a-z]+)-(\d{1,3})-(\d{1,10})(?:-([a-z]+))?$/.exec(text || '');
     if (!x || !isLevel(x[1]) || +x[2] < SIZE || +x[2] > GROUPS.length || +x[3] !== +x[3] >>> 0 || x[4] === 'all' || !isDeck(x[4] || 'all', 'solo', +x[2])) return null;
     return { level: x[1], bank: +x[2], seed: +x[3], deck: x[4] || 'all' };
@@ -171,7 +177,7 @@
 
   // —— 存取：只存真实发生的动作，读取时由裁判重放，对不上就作废 ——
   const pack = (m, draft) => ({
-    v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, bank: m.bank, deck: m.deck, taught: m.taught, limit: m.limit, players: m.players, names: m.names, draft: draft || null,
+    v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, bank: m.bank, deck: m.deck, deal: m.deal, taught: m.taught, limit: m.limit, players: m.players, names: m.names, draft: draft || null,
     games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp, ...(g.late ? { late: true } : {}), ...(g.free ? { topic: g.topic, verdicts: g.guesses.map(x => x.ok) } : {}) }))
   });
 
@@ -202,12 +208,12 @@
   /* 返回 { match, draft }；内容损坏或与现有题库不符时返回 null */
   function unpack(data) {
     try {
-      const { v, id, mode, seed, games, draft, level = 'normal', bank = OLD_BANK, deck = 'all', limit = 0, players = 0 } = data; // 没有难度的旧存档按标准读
+      const { v, id, mode, seed, games, draft, level = 'normal', bank = OLD_BANK, deck = 'all', deal = mode === 'pair' ? OLD_DEAL : 0, limit = 0, players = 0 } = data; // 没有难度的旧存档按标准读
       if (v !== VERSION || typeof id !== 'string' || !MODES.includes(mode) || !isLevel(level) || seed !== seed >>> 0) return null;
       if (!LIMITS.includes(limit) || !legalPlayers(mode, players)) return null;
       if (mode === 'pair' && level !== 'normal') return null;
-      if (!Number.isInteger(bank) || bank < SIZE || bank > GROUPS.length || !isDeck(deck, mode, bank)) return null;
-      const m = { id, mode, level, seed, bank, deck, taught: A.tidy(data.taught), limit, players, names: callNames(Array.isArray(data.names) ? data.names : [], players) };
+      if (!Number.isInteger(bank) || bank < SIZE || bank > GROUPS.length || !isDeck(deck, mode, bank) || !legalDeal(mode, deal)) return null;
+      const m = { id, mode, level, seed, bank, deck, deal, taught: A.tidy(data.taught), limit, players, names: callNames(Array.isArray(data.names) ? data.names : [], players) };
       if (!games.length || games.length > size(m)) return null;
       const list = games.map((g, r) => replay(m, r, g));
       if (list.slice(0, -1).some(g => g.phase !== 'done')) return null;
@@ -218,7 +224,7 @@
 
   /* 选新种子：从若干候选里挑和近期谜底重复最少的一套，越近的重复越要避开。recent 旧在前 */
   function fresh(recent, random, tries = 60, mode = 'solo', deck = 'all') {
-    const words = mode === 'pair' ? pairPlan : s => plan(s, undefined, deck);
+    const words = mode === 'pair' ? s => pairPlan(s) : s => plan(s, undefined, deck);
     let best = null;
     for (let i = 0; i < tries && !(best && !best.cost); i++) {
       const seed = Math.floor(random() * 1e9), cost = words(seed).reduce((t, q) => t + recent.lastIndexOf(q.target) + 1, 0);
@@ -228,6 +234,9 @@
   }
 
   // —— 每日挑战：同一天、同一版题库下人人同题，固定为一人局的熟练难度 ——
+  /* 每天用哪一版题库：[从哪天起, 题组数]，按日期从早到晚排。加了题组后在末尾添一行，日期至少写到发布的第二天，当天的题就不会变 */
+  const DAILY_BANKS = [['2026-12-30', 18]];
+  const dailyBank = (day, table = DAILY_BANKS) => (table.filter(([from]) => from <= day).pop() || table[0])[1];
   const DAILY = 'mid', isDay = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
   const dayOf = d => [String(d.getFullYear()).padStart(4, '0'), ...[d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0'))].join('-'); // 按玩家手机上的日期
   const dailySeed = day => A.draw(+day.replace(/-/g, ''), 500, 1e9);
@@ -239,7 +248,7 @@
     return n;
   }
 
-  const api = { callNames, MAX_NAME, DAILY, isDay, dayOf, dailySeed, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, size, scores, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { callNames, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, size, scores, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

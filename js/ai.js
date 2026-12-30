@@ -43,7 +43,7 @@
       snap.forEach(c => {
         const mine = parts.filter(p => p.no === c.no);
         if (c.no > 1 && (mine[0].delta === P.noLink || (mine[0].weak && mine.some(p => !p.rel && !p.delta)))) { if (!w.links.some(l => l.cls === c.cls)) add({ cls: c.cls, attrs: [...c.attrs].sort(), link: true }); }
-        else mine.slice(1).filter(p => p.delta === P.miss).forEach(p => add({ cls: c.no > 1 ? c.cls : null, attrs: [p.id] }));
+        else mine.slice(1).filter(p => p.delta === P.miss || p.near).forEach(p => add({ cls: c.no > 1 ? c.cls : null, attrs: [p.id] }));
       });
     });
     return out;
@@ -66,8 +66,17 @@
   }
 
   const sum = parts => parts.reduce((t, p) => t + (p.delta || 0), 0);
-  const attrParts = (clue, owner) => clue.attrs.map(id =>
-    ({ no: clue.no, id, delta: owner.attrs.includes(id) || owner.also.includes(id) ? P.hit : P.miss }));
+  /* 意思相近的图标：词库只写了其中一个时，用另一个也不扣分。只收换着用很自然的，不收因果关系 */
+  const NEAR = {};
+  'glow twinkle;water surface;water under;loud music;smell tasty;fly up;dark secret;joy party;pink love;round spin;watch read'.split(';').map(x => x.split(' '))
+    .forEach(([a, b]) => { (NEAR[a] = NEAR[a] || []).push(b); (NEAR[b] = NEAR[b] || []).push(a); });
+  const owns = (owner, id) => owner.attrs.includes(id) || owner.also.includes(id);
+  /* 常用的加 2；不典型的加 1；只是意思相近的记 0，标上 near；都不是才扣 1 */
+  const attrParts = (clue, owner) => clue.attrs.map(id => {
+    if (owns(owner, id)) return { no: clue.no, id, delta: P.hit };
+    if (owner.far && owner.far.includes(id)) return { no: clue.no, id, delta: P.weakHit };
+    return (NEAR[id] || []).some(x => owns(owner, x)) ? { no: clue.no, id, delta: 0, near: true } : { no: clue.no, id, delta: P.miss };
+  });
   /* 弱关联：物类和属性各加一点，没列出的属性记 0，不倒扣 */
   const weakParts = (clue, owner) => [{ no: clue.no, id: clue.cls, delta: P.weak, weak: true },
     ...clue.attrs.map(id => ({ no: clue.no, id, delta: owner.attrs.includes(id) ? P.weakHit : 0 }))];
@@ -98,6 +107,12 @@
     const w = known(name, taught), main = snapshot.find(c => c.no === 1), subs = snapshot.filter(c => c.no !== 1);
     const parts = [{ no: 1, id: main.cls, delta: main.cls === w.cls ? P.cls : 0 }, ...attrParts(main, w), ...pair(subs, [...w.links, ...(w.weak || [])], w)];
     return { word: name, total: sum(parts), parts };
+  }
+
+  /* 猜错的词在哪几组和谜底一样说得通：没有哪组把两者分开，就从这些组改起。按公开词库算，组号从小到大 */
+  function blur(target, wrong, snapshot, taught) {
+    const [mine, other] = [target, wrong].map(w => score(w, snapshot, taught).parts), of = (parts, no) => sum(parts.filter(p => p.no === no));
+    return snapshot.map(c => c.no).filter(no => of(other, no) >= of(mine, no));
   }
 
   /* 平分抽签：只由公开种子和第几猜决定 */
@@ -231,7 +246,7 @@
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };
   }
 
-  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, tidy, teach, isTaught, missed };
+  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, blur, NEAR, tidy, teach, isTaught, missed };
   root.TY = Object.assign(root.TY || {}, { ai: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -67,3 +67,15 @@ console.table(Object.entries(WAYS).map(([name, pick]) => {
   });
   return out;
 }));
+
+// 不典型的说法：玩家每个属性有一半机会选词库列为「不典型」的。同一批线索，比较 AI 认不认这些属性和相近图标
+const strip = () => { const kept = Object.values(BOOK).map(w => [w, w.far]), near = { ...A.NEAR }; Object.values(BOOK).forEach(w => { w.far = []; }); Object.keys(near).forEach(k => delete A.NEAR[k]); return () => { kept.forEach(([w, far]) => { w.far = far; }); Object.assign(A.NEAR, near); }; };
+const FARS = Object.fromEntries(Object.values(BOOK).map(w => [w.name, w.far]));
+const loose = (t, seed, odd) => { // 首版：物类加两个属性，直接看 AI 第一次猜不猜得中
+  const w = BOOK[t], rand = rng(seed), one = () => { const l = rand() < odd && FARS[t].length ? FARS[t] : w.attrs; return l[Math.floor(rand() * l.length)]; };
+  for (let i = 0; i < 5; i++) rand(); // 小种子的头几个数偏小，先丢掉
+  return [[w.cls, ...new Set([one(), one()]), null, null].slice(0, 4), [null, null, null, null], [null, null, null, null]];
+};
+const first = odd => { let hit = 0, all = 0; GROUPS.forEach(g => g.words.forEach((t, k) => { for (let s = 1; s <= 200; s++) { all++; hit += A.guess({ seed: s, words: g.words, guesses: [], snapshots: [E.snapshot(loose(t, s * 97 + k, odd))] }).word === t; } })); return (100 * hit / all).toFixed(1) + '%'; };
+const ODDS = { 全用典型的: 0, 一半不典型: 0.5, 全不典型: 1 }, back = strip(), without = Object.values(ODDS).map(first); back();
+console.table(Object.keys(ODDS).map((name, i) => ({ 首版两个属性: name, '不认时首猜命中': without[i], '认时首猜命中': first(ODDS[name]) })));

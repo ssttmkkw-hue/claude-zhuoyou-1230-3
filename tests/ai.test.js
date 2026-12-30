@@ -283,3 +283,26 @@ test('新手练习：任意点法都先猜错、再猜中得 2 分；说不通�
   };
   walk(L.create()); assert.ok(ends > 20, String(ends));
 });
+
+/* —— 第 13 轮：不典型的属性、意思相近的图标、改线索的位置 —— */
+test('属性四档：常用加 2，不典型加 1，意思相近记 0，其余扣 1；不典型和相近的都能教成常用', () => {
+  const main = (...a) => ['animal', ...a, n, n, n].slice(0, 4);
+  assert.deepEqual([total('熊猫', main('bw')), total('熊猫', main('watch')), total('熊猫', main('read')), total('熊猫', main('red'))], [6, 5, 3, 3]);
+  assert.equal(total('萤火虫', main('twinkle')), 6); assert.equal(total('鲨鱼', main('music')), 3); assert.equal(total('斑马', main('music')), 4, '有声的动物，写成乐声不扣分');
+  const clue = snap(main('music')); assert.deepEqual(A.missed('斑马', [clue], {}), [{ cls: null, attrs: ['music'] }]);
+  assert.equal(A.score('斑马', clue, A.teach({}, '斑马', { cls: null, attrs: ['music'] })).total, 6);
+  assert.equal(A.score('斑马', snap(main('bw'), ['person', 'music', n, n, 'not'])).total, 6, '「不是」只看有没有，不管相近');
+});
+
+test('不典型的属性：词和图标都存在，不与常用重复；相近的图标两两对称', () => {
+  const { FAR } = require('../js/words.js');
+  Object.entries(FAR).forEach(([id, list]) => { assert.equal(ICONS[id].kind, 'attr', id); const all = list.split(' '); assert.equal(new Set(all).size, all.length, id); all.forEach(w => { assert.ok(BOOK[w], `${id}：没有「${w}」`); assert.ok(BOOK[w].far.includes(id), `${w} 的 ${id} 已是常用属性，不必再写`); }); });
+  Object.entries(A.NEAR).forEach(([a, list]) => list.forEach(b => { assert.equal(ICONS[a].kind, 'attr'); assert.ok(A.NEAR[b].includes(a)); }));
+});
+
+test('改线索的位置：指出哪几组分不开谜底和猜错的词', () => {
+  assert.deepEqual(A.blur('熊猫', '斑马', snap(['animal', 'bw', n, n])), [1]);
+  assert.deepEqual(A.blur('熊猫', '斑马', snap(['animal', 'bw', n, n], ['plant', 'slim', n, n])), [1]);
+  assert.deepEqual(A.blur('熊猫', '斑马', snap(['animal', 'soft', n, n], ['plant', 'slim', n, n])), []);
+  assert.deepEqual(A.blur('熊猫', '斑马', snap(['animal', 'bw', n, n], ['place', 'big', n, n])), [1, 2]);
+});

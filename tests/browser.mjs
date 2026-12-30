@@ -1,4 +1,5 @@
 // 真实浏览器回归，无第三方依赖。运行：node tests/browser.mjs [截图目录]
+// 默认分四份同时跑，各用各的浏览器和服务器；JOBS=1 改为一份。单次浏览器调用超过 5 秒会打印「慢」，便于查停顿。
 // 需要 Node 22+ 与 Chrome；可用环境变量 CHROME 指定路径；SITE=网址/ 可改测线上页面。站点挂在 /repo-name/ 子路径下。
 import http from 'node:http';
 import fs from 'node:fs';
@@ -11,6 +12,18 @@ import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.argv[2];
+const JOBS = Math.max(1, Math.floor(+process.env.JOBS || (process.env.ONLY ? 1 : 4)));
+if (!process.env.SHARD && JOBS > 1) { // 父进程只管分派和汇总
+  const t = Date.now(), codes = await Promise.all(Array.from({ length: JOBS }, (_, i) => new Promise(r => {
+    const p = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, SHARD: `${i}/${JOBS}` }, stdio: ['ignore', 'pipe', 'inherit'] });
+    let rest = '';
+    p.stdout.on('data', d => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(x => console.log(`[${i + 1}] ${x}`)); });
+    p.on('close', code => r(code ?? 1)); // 被信号终止时没有退出码，也算失败
+  })));
+  console.log(`${codes.some(Boolean) ? '有失败' : '全部通过'}，共 ${((Date.now() - t) / 60000).toFixed(1)} 分钟`);
+  process.exit(codes.some(Boolean) ? 1 : 0);
+}
+const [SHARD, SHARDS] = (process.env.SHARD || '0/1').split('/').map(Number);
 const M = createRequire(import.meta.url)('../js/match.js');
 // 固定种子：第 1 题熊猫、第 2 题香蕉；另备一批首题为熊猫的种子
 const target = (s, i) => M.plan(s)[i].target, range = [...Array(20000).keys()];
@@ -54,7 +67,7 @@ try {
     if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') problems.push(d.params.entry.text);
     if (d.method === 'Network.requestWillBeSent') requests.push(d.params.request.url);
   };
-  const cdp = (method, params = {}) => new Promise((yes, no) => { const id = ++seq; wait.set(id, { yes, no }); ws.send(JSON.stringify({ id, method, params })); });
+  const cdp = (method, params = {}) => new Promise((yes, no) => { const id = ++seq, t = Date.now(), slow = fn => x => { if (Date.now() - t > 5000) console.log(`慢 ${method} ${((Date.now() - t) / 1000).toFixed(1)} 秒 ${(params.expression || params.type || '').slice(0, 80)}`); fn(x); }; wait.set(id, { yes: slow(yes), no }); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async expression => {
     const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
@@ -91,7 +104,7 @@ try {
     const url = BASE + '?seed=' + seed;
     await ev('window.__old=1');
     await cdp('Page.navigate', { url });
-    for (let i = 0; i < 50; i++) { await sleep(60); if (await ev(`!window.__old&&document.readyState==='complete'&&location.href===${J(url)}&&!!document.querySelector('#grid button')`)) return; }
+    for (let i = 0; i < 50; i++) { await sleep(60); if (await Promise.race([ev(`!window.__old&&document.readyState==='complete'&&location.href===${J(url)}&&!!document.querySelector('#grid button')`).catch(() => false), sleep(3000)])) return; } // 换页途中问的话偶尔很久才有回音，三秒没答就再问
     throw new Error('页面未就绪');
   };
   const load = async (seed = SEED, mode = 'solo') => { // 清空存档，从首页开局；mode 为空则停在首页
@@ -115,8 +128,9 @@ try {
 
   // 只跑名称含某段文字的项目：ONLY=文字 node tests/browser.mjs
   const ONLY = process.env.ONLY || '';
-  const check = async (name, fn) => {
-    if (!name.includes(ONLY)) return;
+  let turn = 0;
+  const check = async (name, fn, all) => { // all：每一份都要跑
+    if (!name.includes(ONLY) || (!all && turn++ % SHARDS !== SHARD)) return;
     const t = Date.now(), took = () => `${((Date.now() - t) / 1000).toFixed(1)} 秒`;
     try { await load(); await fn(); console.log('通过', name, took()); }
     catch (e) { failed++; console.log('失败', name, took(), '\n  ', e.message, problems.join('\n   ')); }
@@ -216,7 +230,7 @@ try {
       assert.equal(await ev(`document.getElementById('target').textContent+document.getElementById('words').textContent`), '');
       await guess('斑马'); assert.equal(await screen(), 'cover'); assert.match(await text('#cover-text'), /斑马.*2 次/);
       await go('#take'); assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), '熊猫');
-      assert.equal(await text('#words .out'), '斑马'); assert.equal(await grid(), 'animal,bw,,|,,,|,,,'); await audit('回编'); assert.equal(await ev(`document.querySelector('#slots [aria-pressed=true]').getAttribute('aria-label')`), '第 1 组属性2，空'); assert.equal(await ev(`document.getElementById('toast').classList.contains('on')`), false); await shot(`${w}-rework`); await settle();
+      assert.equal(await text('#words .out'), '斑马'); assert.equal(await grid(), 'animal,bw,,|,,,|,,,'); await audit('回编'); assert.equal(await text('#hint'), '第 1 组也像「斑马」，改一处分开'); assert.equal(await ev(`document.querySelector('#slots [aria-pressed=true]').getAttribute('aria-label')`), '第 1 组属性2，空'); assert.equal(await ev(`document.getElementById('toast').classList.contains('on')`), false); await shot(`${w}-rework`); await settle();
       await tap('#undo'); assert.equal(await grid(), 'animal,bw,,|,,,|,,,', '撤销越过了发布');
       assert.equal(await ev(`document.getElementById('check').getAttribute('aria-disabled')`), 'true'); await tap('#check'); assert.match(await toastText(), /只换顺序不算/);
       await tap(slot(1, 0)); await settle(); await tap(icon('plant')); await settle();
@@ -757,6 +771,27 @@ try {
       await tap('#sheet-actions button:first-child'); assert.equal(await title(), '清空档案？'); await tap('#sheet-actions button:last-child'); await go('#profile-go'); assert.match(await text('#sheet-content'), /打完一局/);
     });
   }
+  // —— 第 13 轮：意思相近的图标、改线索的位置、每日题库版本、默契挑战词表 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} AI 认相近的图标，算分表写明；猜错后提示从哪组改，动手后换回普通提示`, async () => {
+      await tap(icon('animal')); await settle(); await tap(slot(1, 0)); await settle(); await tap(icon('place')); await settle(); await tap('#tabs button:nth-child(3)'); await tap(icon('big')); await publish();
+      const wrong = await screen() === 'cover'; if (!wrong) return assert.fail('这个种子应先猜错');
+      const word = /「(.+)」/.exec(await text('#cover-title'))[1]; await go('#take'); await settle(); const tip = await text('#hint'); assert.match(tip, new RegExp(`^第 1(、2)? 组也像「${word}」，改一处分开$`)); await audit('改线索提示'); await shot(`${w}-blur`);
+      assert.equal(await ev(`(()=>{const e=document.getElementById('hint'),r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length})()`), 1, '提示只占一行');
+      await tap(slot(0, 1)); await settle(); await tap('#tabs button:nth-child(6)'); await tap(icon('party')); assert.doesNotMatch(await text('#hint'), /也像/); await giveUp();
+      await load(PANDAS[1]); await tap(icon('animal')); await settle(); await tap('#tabs button:nth-child(6)'); await tap(icon('music')); await publish();
+      if (await screen() === 'done') return; await settle(); assert.match(await text('#cover-why'), /意思相近的图标.*不扣分/); await audit('相近说明'); await shot(`${w}-near`);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('每日挑战用按日期定的题库；默契挑战记词另放一份，旧链接仍是旧词表的六个词', async () => {
+    const saved = k => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:${k}'))`);
+    await load(SEED, null); await tap('#daily'); await tap('#sheet-actions button:last-child'); const m = await saved('match'), day = m.daily; assert.equal(m.bank, M.dailyBank(day)); assert.equal(await text('#target'), M.plan(M.dailySeed(day), m.bank)[0].target);
+    await load(SEED, 'pair'); assert.deepEqual((await saved('record')).pairs, M.pairPlan(SEED).map(q => q.target)); assert.deepEqual((await saved('record')).recent, []);
+    await ev(`Storage.prototype.setItem=()=>{};localStorage.clear()`); await cdp('Page.navigate', { url: BASE + '?six=pair-727635-77' }); await sleep(800); await tap('#pair'); await go('#take');
+    assert.equal(await text('#target'), M.pairPlan(77, 12)[0].target); await open(77); await go('#take'); assert.equal(await text('#target'), M.pairPlan(77, 12)[0].target, '刷新后不换词');
+  });
   if (!process.env.SITE) await check('服务器停掉后仍能重新打开并续玩，带参数的网址也行；恢复后换上新版', async () => {
     await ev(`navigator.serviceWorker.ready.then(()=>1)`); for (let i = 0; i < 50 && !(await ev(`!!navigator.serviceWorker.controller`)); i++) await sleep(100);
     await tap(icon('animal'));
@@ -781,7 +816,7 @@ try {
   await check('控制台无错误，全部请求在本站子路径内', async () => {
     assert.deepEqual(problems, []);
     assert.deepEqual([...new Set(requests)].filter(u => !u.startsWith(BASE) && !u.startsWith('data:') && u !== 'about:blank'), []);
-  });
+  }, true);
   finished = true;
   ws.close();
 } catch (e) { failed++; console.error(e); } finally {
