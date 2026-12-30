@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f4e5f">
 <title>图标翻译社</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
 <main id="app">
@@ -18,12 +18,13 @@
 
   <section id="home" class="v-home" aria-label="开局">
     <h2 id="home-title" tabindex="-1">图标翻译社</h2>
-    <p>用图标说出一个词，让搭档猜中。六题合作，满分 18，拿到 12 分过关。</p>
+    <p id="home-text">用图标说出一个词，让搭档猜中。六题合作，满分 18，拿到 12 分过关。</p>
     <p id="warn" hidden>这个浏览器不能保存进度，刷新后本局无法续玩，但可以照常玩。</p>
     <button id="resume" type="button" class="primary" hidden></button>
     <button id="solo" type="button"><strong>一人玩</strong><small id="solo-text"></small></button>
     <button id="duo" type="button"><strong>两人玩</strong><small id="duo-text"></small></button>
-    <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="hard">进阶</button></div>
+    <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="mid">熟练</button><button type="button" data-level="hard">进阶</button></div>
+    <button id="decline" type="button" hidden>不玩这六题，随机开局</button>
     <p id="level-text"></p>
     <div class="pair trio"><button id="demo" type="button">看例子</button><button id="home-help" type="button">玩法</button><button id="notes" type="button">AI 笔记</button></div>
   </section>
@@ -82,7 +83,7 @@
     <p id="final-text"></p>
     <div id="board"></div>
     <button id="fresh" type="button" class="primary">换六题再来</button>
-    <div class="pair"><button id="again" type="button">重玩这六题</button><button id="home-go" type="button">回首页</button></div>
+    <div class="pair trio"><button id="again" type="button">重玩这六题</button><button id="share" type="button">发给朋友</button><button id="home-go" type="button">回首页</button></div>
   </section>
 </main>
 
@@ -98,12 +99,12 @@
 </dialog>
 
 <noscript>请开启 JavaScript 后再玩。</noscript>
-<script src="js/icons.js"></script>
-<script src="js/words.js"></script>
-<script src="js/editor.js"></script>
-<script src="js/judge.js"></script>
-<script src="js/ai.js"></script>
-<script src="js/match.js"></script>
-<script src="js/app.js"></script>
+<script src="js/icons.js?v=7"></script>
+<script src="js/words.js?v=7"></script>
+<script src="js/editor.js?v=7"></script>
+<script src="js/judge.js?v=7"></script>
+<script src="js/ai.js?v=7"></script>
+<script src="js/match.js?v=7"></script>
+<script src="js/app.js?v=7"></script>
 </body>
 </html>

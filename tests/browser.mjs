@@ -1,5 +1,5 @@
 // 真实浏览器回归，无第三方依赖。运行：node tests/browser.mjs [截图目录]
-// 需要 Node 22+ 与 Chrome；可用环境变量 CHROME 指定路径。站点挂在 /repo-name/ 子路径下。
+// 需要 Node 22+ 与 Chrome；可用环境变量 CHROME 指定路径；SITE=网址/ 可改测线上页面。站点挂在 /repo-name/ 子路径下。
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,7 +26,7 @@ const server = http.createServer((q, r) => {
   r.end(fs.readFileSync(f));
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const BASE = `http://127.0.0.1:${server.address().port}/repo-name/`;
+const BASE = process.env.SITE || `http://127.0.0.1:${server.address().port}/repo-name/`;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ty-'));
 const chrome = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run',
@@ -111,7 +111,7 @@ try {
   };
   const audit = async where => {
     const r = await ev(`(()=>{const top=document.querySelector('dialog[open]')||document,W=innerWidth,H=innerHeight,g=document.getElementById('grid');
-      const small=[],off=[];top.querySelectorAll('button').forEach(b=>{if(!b.offsetParent&&!b.closest('dialog[open]'))return;const r=b.getBoundingClientRect(),n=b.id||b.textContent;if(r.width<44||r.height<44)small.push(n+' '+r.width.toFixed(1)+'×'+r.height.toFixed(1));if(r.left<0||r.right>W||(!g.contains(b)&&(r.top<0||r.bottom>H)))off.push(n)});
+      const small=[],off=[];top.querySelectorAll('button').forEach(b=>{if(!b.offsetParent&&!b.closest('dialog[open]'))return;const r=b.getBoundingClientRect(),n=b.id||b.textContent;if(r.width<44||r.height<44)small.push(n+' '+r.width.toFixed(1)+'×'+r.height.toFixed(1));if(r.left<0||r.right>W||(!g.contains(b)&&!b.closest('#board')&&(r.top<0||r.bottom>H)))off.push(n)});
       const clipped=[...document.querySelectorAll('.slot span,#grid span,#words li,nav button,#tabs button,#clues span,#choices button,#confirm,#take,h1 small,#home button,#board button')].filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth).map(e=>e.textContent);
       return{small,off,clipped,over:document.documentElement.scrollWidth>W,vert:document.documentElement.scrollHeight>H,gridH:g.clientHeight}})()`);
     assert.deepEqual([r.small, r.off, r.clipped, r.over, r.vert], [[], [], [], false, false], where);
@@ -123,7 +123,7 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
 
     await check(`${V} 布局、热区与各弹层`, async () => {
-      for (const i of [1, 2, 3, 4, 5]) { await tap(`#tabs button:nth-child(${i})`); assert.ok(await audit('类别' + i) >= 110, '图标库过矮'); }
+      for (const i of [1, 2, 3, 4, 5]) { await tap(`#tabs button:nth-child(${i})`); assert.ok(await audit('类别' + i) >= 110, '图标库过矮'); assert.equal(await ev(`(()=>{const g=document.getElementById('grid');return g.scrollHeight<=g.clientHeight})()`), true, '图标库要滚动：类别' + i); await shot(`${w}-tab${i}`); }
       await tap('#help'); await audit('玩法'); await shot(`${w}-help`);
       await tap('#sheet-actions button'); assert.equal(await isOpen(), false);
     });
@@ -317,7 +317,7 @@ try {
       assert.deepEqual(roles, ['edit', 'guess', 'edit', 'guess', 'edit', 'guess']);
       assert.equal(await screen(), 'final'); assert.match(await text('#final-title'), /没过关：9 \/ 18/); assert.match(await text('#final-text'), /差 3 分/);
       assert.equal(await ev(`document.querySelectorAll('#board button').length`), 6); await audit('总成绩'); await shot(`${w}-final`);
-      await go('#board button:nth-child(2)'); assert.match(await text('#sheet-content'), /谜底是 香蕉.*第 1 次猜中得 3 分/); await audit('回看'); await tap('#sheet-actions button');
+      await go('#board button:nth-of-type(2)'); assert.match(await text('#sheet-content'), /谜底是 香蕉.*第 1 次猜中得 3 分/); await audit('回看'); await tap('#sheet-actions button');
       await open(); assert.equal(await screen(), 'final', '刷新后仍是总成绩'); assert.match(await text('#final-title'), /9 \/ 18/);
       await go('#again'); assert.equal(await text('#target'), '熊猫'); assert.match(await text('#status'), /第 1\/6 题.*共 0 分/);
     });
@@ -476,6 +476,39 @@ try {
     await ev(`localStorage.setItem('tubiao-fanyishe:match',${J(J(old))})`); await open();
     assert.equal(await screen(), 'done'); assert.match(await text('#ledger'), new RegExp(q.target)); await go('#go'); await go('#take'); assert.equal(await text('#target'), M.plan(7, 8)[1].target);
   });
+  // —— 第 7 轮：熟练难度、本局回顾、同题链接 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} 熟练难度整局、回顾、发给朋友，对方打开后同样六题`, async () => {
+      await load(SEED, null); await tap('#levels [data-level=mid]'); assert.match(await text('#level-text'), /4、6、8/); await audit('首页熟练');
+      await tap('#duo');
+      for (let i = 0; i < 6; i++) {
+        await go('#take'); await settle(); assert.match(await text('#check'), /\/4$/);
+        await tap('#grid button'); if (i !== 2) { await settle(); await tap('#grid button'); } await publish(); await go('#take'); await guess(target(SEED, i)); await go('#go');
+      }
+      assert.match(await text('#recap'), new RegExp(`甲出题共得 9 分，乙出题共得 9 分。最精炼的线索：第 1 题，2 个图标说出「熊猫」。当时还有 2 个词同样说得通，很有默契`));
+      assert.equal(await ev(`document.querySelectorAll('#recap svg').length`), 2); await audit('回顾'); await shot(`${w}-recap`); await go('#board button:nth-of-type(6)'); assert.match(await title(), /第 6 题/); await tap('#sheet-actions button');
+      await go('#share'); await audit('发给朋友'); await shot(`${w}-share`);
+      const msg = await ev(`document.querySelector('#sheet textarea').value`), link = msg.split('\n').pop();
+      assert.match(msg, /两人局 · 熟练\n18\/18 分，过关（3 3 3 3 3 3）/); assert.equal(link, `${BASE}?six=mid-12-${SEED}`);
+      M.plan(SEED).forEach(q => assert.ok(!msg.includes(q.target), '战绩泄露谜底'));
+      await go('#copy'); await sleep(200); assert.match(await text('#sheet-content'), /已复制|手动复制/); assert.equal(await isOpen(), true); await tap('#sheet-actions button');
+      // 朋友那边：没有存档
+      const visit = async (url, keepSave) => { if (!keepSave) await ev('localStorage.clear()'); await ev('window.__old=1'); await cdp('Page.navigate', { url }); for (let i = 0; i < 50; i++) { await sleep(60); if (await ev(`!window.__old&&document.readyState==='complete'&&!!document.querySelector('#grid button')`)) break; } await settle(); };
+      await visit(link); assert.equal(await screen(), 'home'); assert.match(await text('#home-text'), /朋友发来了六题，熟练/); await audit('受邀首页'); await shot(`${w}-invite`);
+      await tap('#solo'); assert.equal(await text('#target'), '熊猫'); assert.match(await text('#check'), /\/4$/); assert.equal(await ev('location.search'), '');
+      await settle(); await tap(icon('animal')); await visit(BASE, true); assert.equal(await grid(), 'animal,,,|,,,|,,,', '开局后刷新照常续玩');
+      // 自己有没玩完的局时收到链接：旧局不丢，确认后才换
+      const other = `${BASE}?six=hard-12-${PANDAS[1]}`;
+      await visit(other, true); assert.equal(await screen(), 'home'); assert.equal(await ev(`document.getElementById('resume').hidden`), false); await audit('受邀且有旧局'); await shot(`${w}-invite-resume`);
+      assert.equal(await ev(`(()=>{const h=document.getElementById('home');return h.scrollHeight<=h.clientHeight+1})()`), true, '受邀首页溢出');
+      await tap('#resume'); assert.equal(await grid(), 'animal,,,|,,,|,,,'); assert.equal(await ev('location.search'), '');
+      await visit(other, true); await tap('#decline'); assert.equal(await ev(`document.getElementById('levels').hidden`), false); assert.match(await text('#home-text'), /用图标说出/);
+      await visit(other, true); await tap('#solo'); await tap('#sheet-actions button:last-child'); assert.equal(await text('#target'), '熊猫'); assert.match(await text('#check'), /\/3$/);
+      await visit(BASE + '?six=bad-1-1'); assert.equal(await screen(), 'home'); assert.match(await toastText(), /读不出来/);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
   await check('断网后从发布玩到总成绩并重开', async () => {
     await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     try {

@@ -55,7 +55,7 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--soft)
 #tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 #tabs button { font-size: 13px; padding: 0 2px; }
 #tabs button[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
-#grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; align-content: start; padding: 2px; }
+#grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; align-content: start; padding: 2px 0; }
 #grid button { height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; line-height: 1.2; padding: 0; }
 #app.info #grid button, #app.info .slot.full { border-color: var(--teal); border-style: double; border-width: 4px; }
 
@@ -112,18 +112,25 @@ nav button { padding: 0; font-size: 14px; }
 #solo strong, #duo strong { display: block; font-size: 18px; }
 #home small { font-size: 13px; color: var(--soft); }
 #home #level-text { font-size: 13px; color: var(--soft); margin: 0; }
-#levels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#home #levels button { min-height: 44px; }
+#levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#home #levels button, #home #decline { min-height: 44px; }
 #levels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
 #home .primary small { color: #fff; font-weight: 400; }
 #final h2 { font-size: 22px; margin: 4px 0 0; }
 #final p { margin: 0; }
+#recap { background: var(--mark-bg); border-radius: 10px; padding: 6px 10px; font-size: 14px; }
+#recap .icons { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin-top: 2px; }
+#recap .icons b { color: var(--teal); }
+#recap .icons b:not(:first-child) { margin-left: 8px; }
+#recap svg { width: 26px; height: 26px; }
+#sheet-content textarea { width: 100%; height: 10em; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: none; }
 #board { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 6px; align-content: start; padding: 2px; }
-#board button { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 0 8px; align-items: center; text-align: left; min-height: 48px; padding: 2px 10px; }
+#board button { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 0 8px; align-items: center; align-content: center; text-align: left; min-height: 48px; padding: 2px 10px; }
 #board b { color: var(--teal); grid-row: span 2; }
 #board i { font-style: normal; font-weight: 600; grid-row: 1 / span 2; grid-column: 3; font-size: 17px; }
 #board small { font-size: 12px; color: var(--soft); grid-column: 2; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair button { padding: 0 2px; }
 .trio { grid-template-columns: 1fr 1fr 1fr; }
 .teach button { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 4px 10px; text-align: left; }
 .teach button span { flex: 1; }
@@ -151,6 +158,7 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
 #sheet-actions button { flex: 1; }
 @media (min-height: 700px) {
   #app { gap: 10px; }
+  #grid { grid-template-columns: repeat(4, 1fr); }
   .slot { height: 62px; } #grid button { height: 66px; }
   .crow button { height: 92px; } .crow svg { width: 54px; height: 54px; } #choices button { min-height: 60px; }
   .slot svg, #grid svg { width: 34px; height: 34px; }

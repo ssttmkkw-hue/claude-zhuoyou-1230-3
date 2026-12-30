@@ -173,3 +173,34 @@ test('教过的联想随整局保存、中途不变，AI 猜题用得上且仍�
   const first = new Set(GROUPS[0].words.map(w => A.guess(J.view(J.act(J.create('g', GROUPS[0].words, w, 77), { id: 'g', seq: 0, seat: 'author', type: 'publish', groups }).state, 'guesser'), m.taught).word));
   assert.deepEqual([...first], ['蜗牛']);
 });
+
+test('本局回顾：只评真人出的题，取图标最少的猜中版；总和等于总分', () => {
+  const n = null, none = [n, n, n, n];
+  let m = M.create({ id: 'x', mode: 'duo', seed: 3 });
+  const play = (groups, wrong) => { // wrong 为真时先猜错一次再猜中
+    if (wrong) { m = ok(send(m, { type: 'publish', groups: wrong })); const v = M.view(m, 'author'); m = ok(send(m, { type: 'guess', word: v.words.find(w => w !== v.target) })); }
+    m = ok(send(m, { type: 'publish', groups })); m = ok(send(m, { type: 'guess', word: M.view(m, 'author').target }));
+  };
+  assert.equal(M.recap(m).best, null);
+  const clue = () => A.author(M.view(m, 'author')).groups, lone = () => [[clue()[0][0], n, n, n], none, none];
+  play(lone()); assert.equal(M.recap(m).best, null, '一个词都没排除，不参评'); m = ok(M.next(m, 0));
+  play(clue(), lone()); assert.deepEqual([M.recap(m).best.round, M.recap(m).best.attempt], [1, 2]); m = ok(M.next(m, 1));
+  play(clue());
+  const { best, points } = M.recap(m);
+  assert.deepEqual([best.round, best.icons, best.attempt], [2, 2, 1], '同为两个图标，取更早猜中的');
+  assert.deepEqual(points, { a: 6, b: 2 });
+  for (let seed = 0; seed < 30; seed++) {
+    const s = finishAll(M.create({ id: 'x', mode: 'solo', seed, level: 'mid' })), r = M.recap(s);
+    assert.equal(r.points.a + r.points.ai, M.total(s));
+    if (r.best) assert.equal(r.best.round % 2, 0, 'AI 出的题不参评');
+  }
+  let zero = M.create({ id: 'x', mode: 'solo', seed: 3 }); for (let i = 0; i < 6; i++) { zero = giveUp(zero); if (i < 5) zero = ok(M.next(zero, i)); }
+  assert.deepEqual(M.recap(zero), { points: { a: 0, ai: 0 }, best: null });
+});
+
+test('同题口令：往返一致，读出同一套六题；写错的口令不认', () => {
+  const m = M.create({ id: 'x', mode: 'solo', seed: 123456789, level: 'mid', bank: 8 }), x = M.decode(M.code(m));
+  assert.deepEqual(x, { level: 'mid', bank: 8, seed: 123456789 });
+  assert.deepEqual(M.plan(x.seed, x.bank), M.plan(123456789, 8));
+  [null, '', 'mid-8', 'toString-8-1', 'mid-5-1', 'mid-99-1', 'mid-8--1', 'mid-8-9999999999', 'mid-8-1x'].forEach(t => assert.equal(M.decode(t), null, String(t)));
+});

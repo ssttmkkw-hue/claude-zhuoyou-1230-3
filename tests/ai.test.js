@@ -155,25 +155,26 @@ test('AI 两边对打：任意种子都能在三次内猜中', () => {
 });
 
 /* 设计稿的递进要求：每个谜底三版快照逐版核对，结果写明最小分差 */
-test('进阶出题：遍历全部谜底与错猜顺序，守住 3、5、8 上限，前两版更含蓄，终版唯一领先', () => {
-  const caps = M.LEVELS.hard, wide = { normal: [0, 0], hard: [0, 0] };
+test('熟练与进阶出题：遍历全部谜底与错猜顺序，守住各版上限，逐档更含蓄，终版唯一领先', () => {
+  const wide = { normal: [0, 0], mid: [0, 0], hard: [0, 0] };
   everyTarget((words, t) => {
     const others = words.filter(w => w !== t);
-    ['normal', 'hard'].forEach(level => others.forEach(a => others.filter(b => b !== a).forEach(b => {
+    Object.keys(wide).forEach(level => others.forEach(a => others.filter(b => b !== a).forEach(b => {
       let st = J.create(1, words, t, 0, M.LEVELS[level]), last = null;
       [a, b, t].forEach((w, i) => {
         const v = J.view(st, 'author'), { groups, source } = A.author(v, level);
         assert.notEqual(source, 'best', t);
         if (last) oneStep(last, groups, t);
         const rest = words.filter(x => !v.guesses.some(g => g.word === x));
-        if (level === 'hard') assert.ok(groups.flat().filter(Boolean).length <= caps[i], `${t} 第 ${i + 1} 版超出上限`);
+        assert.ok(groups.flat().filter(Boolean).length <= M.LEVELS[level][i], `${t} 第 ${i + 1} 版超出上限`);
         if (i < 2) wide[level][i] += rest.filter(x => A.score(x, E.snapshot(groups)).total >= A.score(t, E.snapshot(groups)).total).length;
         else assert.ok(A.gap(t, groups, rest) > 0, t);
         last = groups; st = guess(pub(st, groups), w);
       });
     })));
   });
-  assert.ok(wide.hard[0] > wide.normal[0] && wide.hard[1] > wide.normal[1], JSON.stringify(wide));
+  assert.ok(wide.mid[0] > wide.normal[0] && wide.hard[0] >= wide.mid[0] && wide.hard[1] > wide.mid[1], JSON.stringify(wide));
+  console.log('前两版并列累计', wide);
 });
 
 /* —— 教 AI —— */

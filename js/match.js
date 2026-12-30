@@ -10,8 +10,8 @@
   const E = T.editor || require('./editor.js');
   const J = T.judge || require('./judge.js');
   const A = T.ai || require('./ai.js');
-  /* 难度：标准每版都能放八个；进阶逐版放宽，首版不能一口气说完。AI 出题也守同样的上限 */
-  const LEVELS = { normal: [8, 8, 8], hard: [3, 5, 8] };
+  /* 难度：标准每版都能放八个；熟练和进阶逐版放宽，首版不能一口气说完。AI 出题也守同样的上限 */
+  const LEVELS = { normal: [8, 8, 8], mid: [4, 6, 8], hard: [3, 5, 8] };
   const isLevel = x => Object.prototype.hasOwnProperty.call(LEVELS, x);
   const SIZE = 6, PASS = 12, MAX = SIZE * J.POINTS[0], VERSION = 1;
 
@@ -73,6 +73,33 @@
   const results = m => m.games.map(g => J.settle(g.guesses, g.gaveUp));
   const total = m => results(m).reduce((t, r) => t + (r ? r.points : 0), 0);
 
+  /* 本局回顾：双方出题各得几分；真人出的题里，猜中时用图标最少的一版（同数取更早猜中的）。
+     rivals 是当时按词库同样说得通的其他候选数；一个词都没排除的线索只是蒙中，不参评。没有合格的题时 best 为 null */
+  function recap(m) {
+    const list = results(m), points = {};
+    let best = null;
+    m.games.forEach((g, r) => {
+      const { author, guesser } = roles(m, r), x = list[r];
+      points[author] = (points[author] || 0) + (x ? x.points : 0);
+      if (author === 'ai' || !x || x.reason !== 'hit') return;
+      const groups = g.versions[x.attempt - 1], snapshot = E.snapshot(groups), taught = guesser === 'ai' ? m.taught : {};
+      const icons = groups.flat().filter(Boolean).length, mine = A.score(g.target, snapshot, taught).total;
+      if (best && (icons > best.icons || (icons === best.icons && x.attempt >= best.attempt))) return;
+      const rest = g.words.filter(w => w !== g.target && !g.guesses.slice(0, x.attempt - 1).some(k => k.word === w));
+      const rivals = rest.filter(w => A.score(w, snapshot, taught).total >= mine).length;
+      if (rivals < rest.length) best = { round: r, target: g.target, icons, attempt: x.attempt, snapshot, rivals };
+    });
+    return { points, best };
+  }
+
+  // —— 同题口令：难度、题组数、种子，三者定下同一套六题，不含谜底 ——
+  const code = m => `${m.level}-${m.bank}-${m.seed}`;
+  function decode(text) {
+    const x = /^([a-z]+)-(\d{1,3})-(\d{1,10})$/.exec(text || '');
+    if (!x || !isLevel(x[1]) || +x[2] < SIZE || +x[2] > GROUPS.length || +x[3] !== +x[3] >>> 0) return null;
+    return { level: x[1], bank: +x[2], seed: +x[3] };
+  }
+
   // —— 存取：只存真实发生的动作，读取时由裁判重放，对不上就作废 ——
   const pack = (m, draft) => ({
     v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, bank: m.bank, taught: m.taught, draft: draft || null,
@@ -125,7 +152,7 @@
     return best.seed;
   }
 
-  const api = { LEVELS, fresh, SIZE, PASS, MAX, plan, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { LEVELS, isLevel, recap, code, decode, fresh, SIZE, PASS, MAX, plan, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

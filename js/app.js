@@ -5,8 +5,9 @@
   const $ = id => document.getElementById(id);
   const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350;
 
-  // 首局种子：网址加 ?seed=数字 可重现；其余随机
-  const asked = new URLSearchParams(location.search).get('seed');
+  // 首局种子：网址加 ?seed=数字 可重现；其余随机。?six=口令 是朋友发来的同一套六题
+  const query = new URLSearchParams(location.search), asked = query.get('seed');
+  let invite = M.decode(query.get('six'));
   let nextSeed = /^\d{1,9}$/.test(asked || '') ? +asked : null;
   const newSeed = () => { const s = nextSeed === null ? M.fresh(record.recent, Math.random) : nextSeed; nextSeed = null; return s; };
 
@@ -265,16 +266,17 @@
   };
 
   /* 跨局记录：上次的难度、近期谜底、各模式最好成绩、教过 AI 的联想。读不到或损坏时从空白开始 */
-  const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'] };
+  const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], mid: ['熟练', '三版线索最多 4、6、8 个图标，AI 的首版更含蓄。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'] };
   const readRecord = () => {
     const r = store(s => JSON.parse(s.getItem(RECORD))) || {};
-    return { taught: A.tidy(r.taught), level: r.level === 'hard' ? 'hard' : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
+    return { taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
   };
   const record = readRecord();
   // 别的标签页改了跨局记录，跟着更新，免得之后用旧内容盖掉
   window.addEventListener('storage', e => { if (e.key === RECORD) { Object.assign(record, readRecord()); if (screen === 'home' && !sheet.open) drawHome(); } });
   const keep = () => store(s => { s.setItem(RECORD, JSON.stringify(record)); return true; });
-  const bestOf = mode => { const n = record.best[mode + '-' + record.level]; return Number.isInteger(n) ? ` · 最好 ${n} 分` : ''; };
+  const levelNow = () => (invite ? invite.level : record.level);
+  const bestOf = mode => { const n = record.best[mode + '-' + levelNow()]; return Number.isInteger(n) ? ` · 最好 ${n} 分` : ''; };
 
   // —— 对局流程 ——
   const NAME = { a: '甲', b: '乙', ai: 'AI ' };
@@ -341,6 +343,9 @@
   }
 
   // —— 首页 ——
+  const HOME_TEXT = $('home-text').textContent;
+  /* 口令用过就从网址里拿掉，之后刷新照常续玩 */
+  const dropCode = () => { if (query.has('six')) try { history.replaceState(null, '', location.pathname); } catch (e) { /* 本地文件打开时可能不允许 */ } };
   function drawHome() {
     $('warn').hidden = canSave;
     $('resume').hidden = !match;
@@ -348,7 +353,10 @@
     $('solo').classList.toggle('primary', !match);
     $('solo-text').textContent = '和 AI 搭档，轮流出题和猜' + bestOf('solo');
     $('duo-text').textContent = '共用一台手机，换人时遮住谜底' + bestOf('duo');
-    $('level-text').textContent = LEVEL[record.level][1];
+    $('home-text').textContent = invite ? `朋友发来了六题，${LEVEL[invite.level][0]}难度。选一人或两人开始，看你能拿几分。` : HOME_TEXT;
+    $('levels').hidden = !!invite;
+    $('decline').hidden = !invite;
+    $('level-text').textContent = LEVEL[levelNow()][1];
     $('levels').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === record.level));
   }
   $('levels').querySelectorAll('button').forEach(b => { b.onclick = () => { record.level = b.dataset.level; keep(); drawHome(); }; });
@@ -362,14 +370,21 @@
     enter();
     save();
   }
+  const start = mode => {
+    const x = invite;
+    invite = null;
+    dropCode();
+    if (x) begin(mode, x.seed, x.level, false, x.bank); else begin(mode, newSeed());
+  };
+  $('decline').onclick = () => { invite = null; dropCode(); drawHome(); $('home-title').focus(); };
   const ask = mode => () => {
-    if (!match || M.over(match)) return begin(mode, newSeed());
+    if (!match || M.over(match)) return start(mode);
     openSheet('开始新的一局？', [make('p', { textContent: `上一局停在第 ${M.round(match) + 1} 题，开新局后不能再继续。` })],
-      [['取消', null, true], ['开新局', () => begin(mode, newSeed())]]);
+      [['取消', null, true], ['开新局', () => start(mode)]]);
   };
   $('solo').onclick = ask('solo');
   $('duo').onclick = ask('duo');
-  $('resume').onclick = () => { away = false; if (M.over(match)) show('final'); else enter(); save(); };
+  $('resume').onclick = () => { away = false; dropCode(); if (M.over(match)) show('final'); else enter(); save(); };
   const goHome = () => { away = true; save(); show('home'); };
   $('home-go').onclick = goHome;
 
@@ -555,7 +570,7 @@
     const key = match.mode + '-' + match.level;
     if (!rerun && !(record.best[key] >= sum)) { record.best[key] = sum; keep(); }
     $('final-text').textContent = (pass ? `过关线是 ${M.PASS} 分。` : `离过关还差 ${M.PASS - sum} 分。`) + '点一题可看依据。';
-    $('board').replaceChildren(...M.results(match).map((x, r) => {
+    $('board').replaceChildren(recapBox(), ...M.results(match).map((x, r) => {
       const v = M.view(match, 'guesser', r), role = M.roles(match, r), name = k => (solo() ? (role[k] === 'ai' ? 'AI ' : '你') : NAME[role[k]]);
       const end = x.reason === 'hit' ? `第 ${x.attempt} 次猜中` : x.reason === 'miss' ? '三次没中' : '放弃';
       return make('button', { type: 'button', onclick: () => {
@@ -564,7 +579,42 @@
         openSheet(`第 ${r + 1} 题：得 ${x.points} 分`, [box], [['关闭', null, true]]);
       } }, `<b>${r + 1}</b><span>${v.target}</span><small>${name('author')}出题，${end}</small><i>${x.points} 分</i>`);
     }), make('p', { className: 'seed', textContent: `${LEVEL[match.level][0]}难度 · 本局种子 ${match.seed}` }));
+    $('board').scrollTop = 0;
   }
+  function recapBox() {
+    const { points, best } = M.recap(match), who = k => (solo() ? (k === 'ai' ? 'AI ' : '你') : NAME[k]);
+    const out = [make('div', { textContent: Object.keys(points).map(k => `${who(k)}出题共得 ${points[k]} 分`).join('，') + '。' })];
+    if (best) {
+      const row = make('div', { className: 'icons' }, best.snapshot.map(c => `<b>${c.no}</b>` + [c.cls, ...c.attrs].map(svg).join('')).join(''));
+      row.setAttribute('role', 'img');
+      row.setAttribute('aria-label', best.snapshot.map(c => `第 ${c.no} 组：${names(c)}`).join('；'));
+      out.push(make('div', { textContent: `最精炼的线索：第 ${best.round + 1} 题，${best.icons} 个图标说出「${best.target}」。${best.rivals ? `当时还有 ${best.rivals} 个词同样说得通，${solo() ? '运气不错' : '很有默契'}。` : ''}` }), row);
+    }
+    const box = make('div', { id: 'recap' });
+    box.append(...out);
+    return box;
+  }
+  /* 战绩只有分数和口令，不含谜底 */
+  $('share').onclick = () => {
+    const sum = M.total(match), web = /^https?:$/.test(location.protocol);
+    const box = make('textarea', { readOnly: true, value: [`图标翻译社 · ${solo() ? '一人局' : '两人局'} · ${LEVEL[match.level][0]}`,
+      `${sum}/${M.MAX} 分，${sum >= M.PASS ? '过关' : '没过关'}（${M.results(match).map(x => x.points).join(' ')}）`,
+      ...(web ? ['同样六题，换你来：', `${location.origin}${location.pathname}?six=${M.code(match)}`] : [])].join('\n') });
+    box.setAttribute('aria-label', '要发送的文字');
+    const copy = async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(box.value); ok = true; } catch (e) {
+        box.focus(); box.select();
+        try { ok = document.execCommand('copy'); } catch (x) { /* 留给玩家手动复制 */ }
+      }
+      note.textContent = ok ? '已复制，去粘贴给朋友吧。' : '没能自动复制，请长按上面的文字手动复制。';
+    };
+    const note = make('p', { textContent: '不含谜底。朋友打开链接会玩到同样的六题。' });
+    note.setAttribute('role', 'status');
+    if (!web) note.textContent = '现在是从本地文件打开的，没有可以发送的链接。';
+    openSheet('发给朋友', [box, note], [['关闭', null]]);
+    $('sheet-actions').append(make('button', { type: 'button', className: 'primary', id: 'copy', textContent: '复制', onclick: copy })); // 复制后不关闭，好看到结果
+  };
   $('again').onclick = () => begin(match.mode, match.seed, match.level, true, match.bank);
   $('fresh').onclick = () => begin(match.mode, newSeed(), match.level);
 
@@ -584,7 +634,7 @@
     `每题最多猜三次，依次猜中得 3、2、1 分。总分 ${M.PASS} 过关，满分 ${M.MAX}。`,
     '出题：先点空格，再点下方图标。主组必须有一个物类，副组写相关事物，例如它吃什么、住哪里。',
     '每组最多三个不同属性，全部图标最多八个。点已放的图标可移除。',
-    '进阶难度下，三版线索依次最多 3、5、8 个图标，双方都一样。',
+    '熟练和进阶难度限制每版的图标数，依次最多 4、6、8 个和 3、5、8 个，双方都一样。',
     '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',
     'AI 按图标算分：主组物类对上加 4，副组物类对上加 2、对不上减 2，属性对上加 2、对不上减 1。分最高的就是它的答案，同分抽签。',
     '合理的联想被 AI 扣了分，可以在结算页教它，从下一局起生效。首页「AI 笔记」能查看和忘掉。',
@@ -608,9 +658,11 @@
   canSave = !!store(s => { s.setItem(KEY + ':t', '1'); s.removeItem(KEY + ':t'); return true; });
   const saved = restore();
   if (!saved) drawGrid();
-  if (!saved || away) show('home');
+  if (invite && saved && M.code(match) === M.code(invite)) invite = null; // 这六题已经在玩或玩过
+  if (!saved || away || invite) show('home');
   else if (M.over(match)) show('final');
   else enter();
   if (lastText && !saved) toast('上一局的存档已失效，请开新局');
+  else if (query.has('six') && !M.decode(query.get('six'))) toast('这条链接里的题目读不出来，可以随机开局');
   screenGuard = 0; // 首屏前面没有画面，不必防穿透
 })();

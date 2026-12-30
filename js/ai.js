@@ -165,7 +165,7 @@
     return out;
   }
 
-  // —— 进阶：前两版都留悬念，第三版才保证唯一领先 ——
+  // —— 留悬念：熟练只在首版，进阶在前两版；第三版才保证唯一领先 ——
   const rivals = (name, groups, rest) => { const s = E.snapshot(groups), t = score(name, s).total; return rest.filter(x => x !== name && score(x, s).total >= t).length; };
   /* 从这一版起，在第三版之前能否走到唯一领先 */
   const reach = (w, groups, made, rest) => (made >= VERSIONS ? gap(w.name, groups, rest) > 0
@@ -180,9 +180,11 @@
     return list.length ? list.reduce((a, b) => (b.n > a.n ? b : a)).groups : null;
   }
 
+  /* 各难度里哪几版要留悬念，下标从 0 起；没列出的版本按标准策略走 */
+  const SHY = { mid: [0], hard: [0, 1] };
   function author(v, level) {
     const w = BOOK[v.target], made = v.snapshots.length, rest = remaining(v);
-    const shy = level === 'hard' && veiled(w, v.lastGroups, made, rest);
+    const shy = (SHY[level] || []).includes(made) && veiled(w, v.lastGroups, made, rest);
     if (shy) return { groups: shy, source: 'veiled' };
     const plan = greedy(w, v.lastGroups, made, rest);
     if (plan) return { groups: plan[0], source: 'greedy' };
@@ -191,7 +193,7 @@
     return { groups: extend(w, v.lastGroups, rest), source: 'best' };
   }
 
-  const api = { P, VERSIONS, score, draw, guess, author, reviewed, gap, tidy, teach, isTaught, missed };
+  const api = { P, VERSIONS, SHY, score, draw, guess, author, reviewed, gap, tidy, teach, isTaught, missed };
   root.TY = Object.assign(root.TY || {}, { ai: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
