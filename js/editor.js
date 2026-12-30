@@ -8,6 +8,8 @@
 
   const blank = () => Array.from({ length: GROUPS }, () => Array(SLOTS).fill(null));
   const create = () => ({ groups: blank(), active: { g: 0, s: 0 }, past: [], future: [] });
+  /* 以已发布的一版为起点继续改；历史清空，因此撤销不会越过发布 */
+  const from = groups => ({ groups: groups.map(r => r.slice()), active: null, past: [], future: [] });
   const count = st => st.groups.flat().filter(Boolean).length;
   const slotKind = s => (s === 0 ? 'class' : 'attr');
   const fail = (state, error) => ({ state, error });
@@ -88,7 +90,14 @@
   /* 猜者可见的线索：只含图标，不含空组 */
   const snapshot = groups => groups.map((row, g) => ({ no: g + 1, cls: row[0], attrs: row.slice(1).filter(Boolean) })).filter(x => x.cls);
 
-  const api = { MAX_ICONS, GROUPS, SLOTS, create, count, slotKind, select, whyNot, place, remove, clear, undo, redo, validate, snapshot };
+  /* 内容是否有实质改动：组内属性顺序、两个副组的先后都不算 */
+  function contentKey(groups) {
+    const keys = groups.map(row => (row[0] ? [row[0], ...row.slice(1).filter(Boolean).sort()].join('+') : ''));
+    return [keys[0], ...keys.slice(1).filter(Boolean).sort()].join('|');
+  }
+  const changed = (a, b) => contentKey(a) !== contentKey(b);
+
+  const api = { MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, whyNot, place, remove, clear, undo, redo, validate, snapshot, changed };
   root.TY = Object.assign(root.TY || {}, { editor: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

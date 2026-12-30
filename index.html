@@ -11,12 +11,12 @@
 <body>
 <main id="app">
   <header>
-    <h1>图标翻译社</h1>
+    <h1>图标翻译社<small id="status"></small></h1>
     <button id="help" type="button">玩法</button>
     <button id="next" type="button">换题</button>
   </header>
 
-  <section class="brief" aria-label="本题">
+  <section class="brief v-edit" aria-label="本题">
     <div class="target">
       <span>谜底</span><strong id="target"></strong>
       <button id="veil" type="button" aria-pressed="false">遮住</button>
@@ -24,20 +24,39 @@
     <ul id="words" aria-label="六个候选词"></ul>
   </section>
 
-  <section id="slots" aria-label="线索编辑区"></section>
+  <section id="slots" class="v-edit" aria-label="线索编辑区"></section>
 
-  <section class="palette" aria-label="图标库">
+  <section class="palette v-edit" aria-label="图标库">
     <div id="tabs" role="group" aria-label="图标类别"></div>
     <div id="grid"></div>
   </section>
 
-  <nav aria-label="编辑操作">
+  <nav class="v-edit" aria-label="编辑操作">
     <button id="undo" type="button">撤销</button>
     <button id="redo" type="button">重做</button>
     <button id="clear" type="button">清空</button>
     <button id="info" type="button" aria-pressed="false">词义</button>
-    <button id="check" type="button" class="primary">检查</button>
+    <button id="check" type="button" class="primary">发布</button>
   </nav>
+
+  <section id="cover" class="v-cover" hidden>
+    <h2 id="cover-title" tabindex="-1"></h2>
+    <p id="cover-text"></p>
+    <button id="take" type="button" class="primary"></button>
+  </section>
+
+  <section id="guess" class="v-guess" aria-label="看图标猜词" hidden>
+    <h2 id="guess-title" tabindex="-1"></h2>
+    <div id="clues"></div>
+    <div id="choices" role="group" aria-label="六个候选词"></div>
+    <button id="confirm" type="button" class="primary"></button>
+  </section>
+
+  <section id="done" class="v-done" aria-label="本题结算" hidden>
+    <h2 id="done-title" tabindex="-1"></h2>
+    <div id="ledger"></div>
+    <button id="go" type="button" class="primary">下一题</button>
+  </section>
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -54,6 +73,7 @@
 <script src="js/icons.js"></script>
 <script src="js/words.js"></script>
 <script src="js/editor.js"></script>
+<script src="js/judge.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

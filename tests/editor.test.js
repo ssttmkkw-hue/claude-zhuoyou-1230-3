@@ -1,4 +1,4 @@
-// 运行：node --test tests/
+// 运行：node --test tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ICONS, CATS } = require('../js/icons.js');
@@ -89,5 +89,5 @@ test('内容：图标字段完整且画面不重复，词义不含题库词', ()
     words.forEach(w => assert.ok(!(i.name + i.mean.join()).includes(w), `${i.id} 泄露 ${w}`));
   });
   GROUPS.forEach(g => assert.equal(new Set(g.words).size, 6));
-  SAMPLES.forEach(([g, w]) => assert.ok(GROUPS[g].words[w]));
+  SAMPLES.forEach(q => assert.ok(GROUPS[q.group].words[q.word]));
 });
