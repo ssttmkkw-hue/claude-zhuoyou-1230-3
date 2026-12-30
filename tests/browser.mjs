@@ -28,6 +28,8 @@ const M = createRequire(import.meta.url)('../js/match.js');
 // 固定种子：第 1 题熊猫、第 2 题香蕉；另备一批首题为熊猫的种子
 const target = (s, i) => M.plan(s)[i].target, range = [...Array(20000).keys()];
 const SEED = range.find(s => target(s, 0) === '熊猫' && target(s, 1) === '香蕉'), PANDAS = range.filter(s => target(s, 0) === '熊猫');
+// 首题是熊猫、发布这版线索后 AI 第一次会猜错的种子；加题或改 AI 后自动换一个
+const missSeed = groups => { const full = [0, 1, 2].map(i => Array.from({ length: 4 }, (_, k) => (groups[i] || [])[k] || null)); return PANDAS.find(seed => { const m = M.create({ id: 'x', mode: 'solo', seed }), v = M.view(m, 'author'), r = M.act(m, { id: v.id, seq: v.seq, seat: 'author', type: 'publish', groups: full }); assert.ok(!r.error, r.error); return M.view(r.state, 'author').guesses.length === 1 && !M.view(r.state, 'author').result; }); };
 const BANK = createRequire(import.meta.url)('../js/words.js').GROUPS.length; // 题组数写在口令里
 const FILES = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/(?:src|href)="(?:css|js)\//g).length; // 离线缓存还要加上首页自己
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -46,7 +48,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const BASE = process.env.SITE || `http://127.0.0.1:${server.address().port}/repo-name/`;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ty-'));
-const chrome = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run',
+const chrome = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--disable-audio-output', // 测试机可能没有声卡，用虚拟输出
   '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 let failed = 0;
 try {
@@ -720,11 +722,11 @@ try {
       await guess('熊猫'); assert.equal(await text('#gone'), '');
     });
     await check(`${w}×${h} 每日挑战：说明、开局、续玩、记分、再玩不计分`, async () => {
-      await load(SEED, null); const day = await ev(`TY.match.dayOf(new Date())`), seed = M.dailySeed(day), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).daily`);
+      await load(SEED, null); const day = await ev(`TY.match.dayOf(new Date())`), six = M.plan(M.dailySeed(day), M.dailyBank(day)), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).daily`);
       await tap('#daily'); await settle(); await audit('每日说明'); await shot(`${w}-daily`); await tap('#sheet-actions button:last-child');
-      assert.equal(await text('#target'), M.plan(seed)[0].target); assert.deepEqual(await log(), { [day]: null }); await open(); assert.equal(await text('#target'), M.plan(seed)[0].target);
+      assert.equal(await text('#target'), six[0].target); assert.deepEqual(await log(), { [day]: null }); await open(); assert.equal(await text('#target'), six[0].target);
       await go('#menu'); await tap('#sheet-actions button:last-child'); assert.match(await text('#resume'), /继续每日挑战，第 1 题|继续每日挑战（熟练），第 1 题/); await go('#daily'); assert.equal(await screen(), 'edit', '没玩完时直接接着玩');
-      for (let i = 0; i < 6; i++) { await settle(); if (await screen() === 'edit') await giveUp(); else await guess(M.plan(seed)[i].target); await go('#go'); }
+      for (let i = 0; i < 6; i++) { await settle(); if (await screen() === 'edit') await giveUp(); else await guess(six[i].target); await go('#go'); }
       assert.match(await text('#final-text'), /每日挑战/); assert.deepEqual(await log(), { [day]: 9 }); await settle(); await audit('每日成绩'); await shot(`${w}-daily-final`);
       await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /每日挑战 · 熟练/); await tap('#sheet-actions button'); await go('#home-go'); assert.equal(await text('#daily-text'), '今天 9 分');
       await go('#daily'); assert.match(await text('#sheet'), /得 9 分.*不计成绩/); await go('#sheet-actions button:last-child'); for (let i = 0; i < 6; i++) { await settle(); if (await screen() === 'guess') await giveUp(); else if (await screen() === 'edit') await giveUp(); await go('#go'); }
@@ -738,7 +740,7 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     const seen = () => ev(`[...document.querySelectorAll('.modes button')].filter(b=>b.offsetParent).map(b=>b.id).join()`);
     await check(`${V} 首页按人数分页，刷新后记得；选题包后六题都出自它，朋友打开链接也一样`, async () => {
-      await load(SEED, null); assert.equal(await seen(), 'solo,daily'); await audit('一个人'); await shot(`${w}-home12-1`);
+      await load(SEED, null); assert.equal(await seen(), 'solo,daily,quiz'); await audit('一个人'); await shot(`${w}-home12-1`);
       await tap('#who [data-who="2"]'); assert.equal(await seen(), 'duo,free,pair'); await audit('两个人'); await shot(`${w}-home12-2`);
       await tap('#who [data-who="3"]'); assert.equal(await seen(), 'party'); assert.match(await text('#home-text'), /抢答/); await audit('三人以上'); await open(SEED); assert.equal(await seen(), 'party');
       await tap('#deck'); await settle(); await audit('题包'); await shot(`${w}-deck`); await tap('[data-deck=nature]'); assert.equal(await isOpen(), false); assert.equal(await text('#deck'), '题包：自然'); await settle();
@@ -775,13 +777,13 @@ try {
   for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await check(`${w}×${h} AI 认相近的图标，算分表写明；猜错后提示从哪组改，动手后换回普通提示`, async () => {
-      await tap(icon('animal')); await settle(); await tap(slot(1, 0)); await settle(); await tap(icon('place')); await settle(); await tap('#tabs button:nth-child(3)'); await tap(icon('big')); await publish();
+      await load(missSeed([['animal'], ['place', 'big']])); await tap(icon('animal')); await settle(); await tap(slot(1, 0)); await settle(); await tap(icon('place')); await settle(); await tap('#tabs button:nth-child(3)'); await tap(icon('big')); await publish();
       const wrong = await screen() === 'cover'; if (!wrong) return assert.fail('这个种子应先猜错');
       const word = /「(.+)」/.exec(await text('#cover-title'))[1]; await go('#take'); await settle(); const tip = await text('#hint'); assert.match(tip, new RegExp(`^第 1(、2)? 组也像「${word}」，改一处分开$`)); await audit('改线索提示'); await shot(`${w}-blur`);
       assert.equal(await ev(`(()=>{const e=document.getElementById('hint'),r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length})()`), 1, '提示只占一行');
       await tap(slot(0, 1)); await settle(); await tap('#tabs button:nth-child(6)'); await tap(icon('party')); assert.doesNotMatch(await text('#hint'), /也像/); await giveUp();
-      await load(PANDAS[1]); await tap(icon('animal')); await settle(); await tap('#tabs button:nth-child(6)'); await tap(icon('music')); await publish();
-      if (await screen() === 'done') return; await settle(); assert.match(await text('#cover-why'), /意思相近的图标.*不扣分/); await audit('相近说明'); await shot(`${w}-near`);
+      await load(missSeed([['animal', 'music']])); await tap(icon('animal')); await settle(); await tap('#tabs button:nth-child(6)'); await tap(icon('music')); await publish();
+      await settle(); assert.match(await text('#cover-why'), /意思相近的图标.*不扣分/); await audit('相近说明'); await shot(`${w}-near`);
     });
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });

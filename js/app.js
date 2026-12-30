@@ -1170,14 +1170,14 @@
         $('sheet-title').textContent = `认出 ${q.list.length - bad.length} 个，共 ${q.list.length} 个`;
         box.replaceChildren(say(bad.length ? '这几个没认出来，下一轮会再出现：' : '全都认得，出题时放心用。'), ...bad.map(x => {
           const row = make('div', { className: 'qmiss' });
-          row.append(card(x.id), make('p', { textContent: `${line(x.id)}。你选的是「${Q.ALL[x.as].name}」` }));
+          row.append(card(x.id), make('p', { textContent: `${line(x.id)}。你选的是「${Q.ALL[x.as].name}」。` }));
           return row;
         }));
         $('sheet-content').scrollTop = 0;
         return $('sheet-actions').replaceChildren(button('关闭', () => { sheet.close(); drawHome(); }), button('再认十个', e => act(Q.create(record.seen, Math.random), e), true));
       }
       const { id, options } = Q.now(q), got = Q.picked(q), kind = Q.ALL[id].kind;
-      $('sheet-title').textContent = `第 ${q.at + 1}/${q.list.length} 个：这个图标是什么意思？`;
+      $('sheet-title').textContent = `第 ${q.at + 1}/${q.list.length} 个是什么意思？`;
       const keys = make('div', { className: 'qkeys' });
       keys.append(...options.map(x => {
         const b = button(Q.ALL[x].name + (got && x === id ? ' ✓' : got === x ? ' ✕' : ''), e => {
