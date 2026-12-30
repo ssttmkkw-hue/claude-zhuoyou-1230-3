@@ -1,0 +1,152 @@
+// 运行：node --test tests/*.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { GROUPS, BOOK, SAMPLES } = require('../js/words.js');
+const { ICONS } = require('../js/icons.js');
+const E = require('../js/editor.js');
+const J = require('../js/judge.js');
+const A = require('../js/ai.js');
+
+const n = null, none = [n, n, n, n], W = GROUPS[0].words;
+const snap = (...groups) => E.snapshot([...groups, none, none].slice(0, 3));
+const total = (w, ...g) => A.score(w, snap(...g)).total;
+const act = (st, seat, type, extra) => { const r = J.act(st, { id: st.id, seq: st.seq, seat, type, ...extra }); assert.equal(r.error, undefined); return r.state; };
+const pub = (st, groups) => act(st, 'author', 'publish', { groups });
+const guess = (st, word) => act(st, 'guesser', 'guess', { word });
+const everyTarget = fn => GROUPS.forEach(g => g.words.forEach(t => fn(g.words, t)));
+
+test('熊猫例：主组两者均 6 分，加副组后 10 对 4', () => {
+  const main = ['animal', 'bw', n, n], bamboo = ['plant', 'slim', n, n];
+  assert.deepEqual([total('熊猫', main), total('斑马', main)], [6, 6]);
+  assert.deepEqual([total('熊猫', main, bamboo), total('斑马', main, bamboo)], [10, 4]);
+});
+
+test('逐项计分：类别、命中、缺失、无分支时属性不计', () => {
+  assert.equal(total('熊猫', ['animal', 'red', n, n]), 3);
+  assert.equal(total('熊猫', ['food', 'bw', n, n]), 2);
+  assert.equal(total('熊猫', ['animal', n, n, n], ['plant', 'red', n, n]), 5);
+  assert.equal(total('熊猫', ['animal', n, n, n], ['vehicle', 'red', 'fast', n]), 2);
+  assert.equal(total('熊猫', ['animal', 'slim', n, n]), 3, '副组的细长不能算到主组');
+});
+
+test('副组一对一：同一分支不能重复用，配对取总分最高，与先后无关', () => {
+  const m = ['animal', n, n, n];
+  assert.equal(total('熊猫', m, ['plant', 'slim', n, n], ['plant', 'green', n, n]), 4 + 4 - 2);
+  // 造一个有两条同类分支的词，先到先得会配错
+  BOOK['试'] = { name: '试', cls: 'animal', attrs: [], also: [], links: [
+    { cls: 'plant', attrs: ['slim', 'green'], also: [] }, { cls: 'plant', attrs: ['slim'], also: [] }] };
+  const a = ['plant', 'slim', n, n], b = ['plant', 'green', n, n];
+  assert.equal(total('试', m, a, b), 12);
+  assert.equal(total('试', m, b, a), 12);
+  delete BOOK['试'];
+});
+
+test('猜者决策不随谜底变化，同种子可重现，且不猜已排除的词', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const run = t => {
+      let st = pub(J.create(1, W, t, seed), [['animal', 'bw', n, n], none, none]);
+      const first = A.guess(J.view(st, 'guesser'));
+      if (first.word === t) return [first];
+      st = pub(guess(st, first.word), [['animal', 'bw', 'soft', n], none, none]);
+      const second = A.guess(J.view(st, 'guesser'));
+      assert.notEqual(second.word, first.word);
+      return [first, second];
+    };
+    assert.deepEqual(run('蜗牛'), run('长颈鹿'));
+    assert.deepEqual(run('蜗牛'), run('蜗牛'));
+  }
+});
+
+test('平分抽签只在并列者中选，且各词都有机会', () => {
+  const seen = {};
+  for (let seed = 0; seed < 600; seed++) {
+    const g = A.guess(J.view(pub(J.create(1, W, '蜗牛', seed), [['animal', 'cold', 'bw', n], none, none]), 'guesser'));
+    assert.equal(g.word, '企鹅', '唯一领先时不抽签');
+    const t = A.guess(J.view(pub(J.create(1, W, '蜗牛', seed), [['animal', 'stripe', n, n], none, none]), 'guesser'));
+    assert.deepEqual(t.tied, ['斑马', '老虎']);
+    seen[t.word] = (seen[t.word] || 0) + 1;
+  }
+  assert.ok(Object.values(seen).length === 2 && Math.min(...Object.values(seen)) > 200, JSON.stringify(seen));
+});
+
+test('题库资料：六词一组、图标存在、分支不超过两组、常用属性不独占', () => {
+  assert.equal(new Set(GROUPS.flatMap(g => g.words)).size, GROUPS.length * 6);
+  GROUPS.forEach(g => {
+    assert.equal(g.items.length, 6);
+    g.items.forEach(w => {
+      const attrs = [...w.attrs, ...w.also];
+      assert.equal(new Set(attrs).size, attrs.length, w.name);
+      assert.equal(w.cls, g.items[0].cls, '候选须同类');
+      assert.ok(w.links.length <= 2 && new Set(w.links.map(l => l.cls)).size === w.links.length, w.name);
+      w.links.forEach(l => { assert.ok(l.note && l.attrs.length >= 1 && l.attrs.length <= 3); assert.equal(ICONS[l.cls].kind, 'class'); attrs.push(...l.attrs, ...l.also); });
+      attrs.forEach(a => assert.equal(ICONS[a] && ICONS[a].kind, 'attr', w.name + a));
+      w.attrs.forEach(a => assert.ok(g.items.some(x => x !== w && [...x.attrs, ...x.also].includes(a)), `${w.name} 的 ${a} 没有同组词共有`));
+    });
+  });
+  assert.equal(new Set(SAMPLES.map(String)).size, 12);
+});
+
+/* 相邻两版只多一个属性或一整组 */
+function oneStep(a, b, name) {
+  const added = [];
+  b.forEach((r, g) => r.forEach((id, s) => { if (a[g][s]) assert.equal(id, a[g][s], name + '只增不减'); else if (id) added.push([g, s]); }));
+  assert.ok(added.length === 1 || (added.length > 1 && added.every(x => x[0] === added[0][0]) && added[0][1] === 0), name);
+}
+
+test('预审路径：三版合法递进，终版谜底唯一领先', () => {
+  everyTarget((words, t) => {
+    const p = A.reviewed(t);
+    assert.equal(p.length, 3);
+    p.forEach((g, i) => { assert.ok(g, t); assert.deepEqual(E.validate(g), []); if (i) oneStep(p[i - 1], g, t); });
+    assert.ok(A.gap(t, p[2], words) > 0, `${t} 终版分差 ${A.gap(t, p[2], words)}`);
+  });
+});
+
+test('AI 出题：遍历全部谜底与全部错猜顺序，首版不唯一、终版唯一领先', () => {
+  const sources = {}, low = [];
+  everyTarget((words, t) => {
+    const others = words.filter(w => w !== t);
+    others.forEach(a => others.filter(b => b !== a).forEach(b => {
+      let st = J.create(1, words, t), last = null;
+      [a, b, t].forEach((w, i) => {
+        const v = J.view(st, 'author'), r = A.author(v);
+        assert.deepEqual(A.author(v), r);
+        sources[r.source] = (sources[r.source] || 0) + 1;
+        if (last) oneStep(last, r.groups, t);
+        const rest = words.filter(x => !v.guesses.some(g => g.word === x)), d = A.gap(t, r.groups, rest);
+        if (!i) assert.ok(d <= 0, `${t} 首版就能唯一确定`);
+        if (i === 2) { assert.ok(d > 0, t); low.push(d); }
+        last = r.groups;
+        st = guess(pub(st, r.groups), w);
+      });
+      assert.equal(J.view(st, 'guesser').result.points, 1);
+    }));
+  });
+  assert.equal(sources.best, undefined, '不应走到无保证的增补');
+  console.log('出题来源', sources, '终版最小分差', Math.min(...low));
+});
+
+test('贪心走不通时回退预审路径', () => {
+  // 藏起独有分支，只留分不开的常用属性，再给预审路径可走的分支
+  const w = BOOK['斑马'], old = { ...w };
+  Object.assign(w, { attrs: ['bw'], path: ['bw', 'stripe', 'place'], links: [old.links[0]] });
+  try {
+    const v = J.view(J.create(1, W, '斑马'), 'author'), r = A.author(v);
+    assert.equal(r.source, 'reviewed');
+    const st = guess(pub(J.create(1, W, '斑马'), r.groups), '熊猫');
+    assert.deepEqual(A.author(J.view(st, 'author')), { groups: A.reviewed('斑马')[1], source: 'reviewed' });
+  } finally { Object.assign(w, old); }
+});
+
+test('AI 两边对打：任意种子都能在三次内猜中', () => {
+  const hist = [0, 0, 0, 0];
+  everyTarget((words, t) => {
+    for (let seed = 0; seed < 50; seed++) {
+      let st = J.create(1, words, t, seed);
+      while (st.phase !== 'done') { st = pub(st, A.author(J.view(st, 'author')).groups); st = guess(st, A.guess(J.view(st, 'guesser')).word); }
+      hist[J.view(st, 'guesser').result.points]++;
+    }
+  });
+  assert.equal(hist[0], 0);
+  console.log('得分分布 [0,1,2,3]', hist);
+});

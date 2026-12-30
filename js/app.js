@@ -1,11 +1,16 @@
 /* 界面层：把编辑器状态画到页面，处理触控。 */
 (function () {
   'use strict';
-  const { icons: { CATS, ICONS, ORDER, svg }, words: { GROUPS, SAMPLES }, editor: E, judge: J } = globalThis.TY;
+  const { icons: { CATS, ICONS, ORDER, svg }, words: { GROUPS, BOOK, SAMPLES }, editor: E, judge: J, ai: A } = globalThis.TY;
   const $ = id => document.getElementById(id);
   const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350;
 
-  let sample = 0, serial = 0, game; // game 只交给裁判函数，界面一律经 J.view 取数
+  // 抽签种子：网址加 ?seed=数字 可重现；默认随机
+  const asked = new URLSearchParams(location.search).get('seed');
+  const SEED = /^\d{1,9}$/.test(asked || '') ? +asked : Math.floor(Math.random() * 1e9);
+
+  let turn = 0, serial = 0, game; // game 只交给裁判函数，界面一律经 J.view 取数
+  let mate = null; // 玩家出题时谁来猜：'ai' 或 'peer'，首次发布时选定
   let screen = 'edit', choice = null;
   let st = E.create(), tab = 'class', infoMode = false, veiled = false;
   let guardUntil = 0; // 类别自动切换后短暂忽略图标点击，防止双击误放
@@ -190,13 +195,16 @@
     if (errors.length) {
       return openSheet('还不能发布', [make('ul', {}, errors.map(e => `<li>${e}</li>`).join(''))], [['继续修改', null, true]]);
     }
-    const seq = game.seq;
-    openSheet('发布这版线索？', [make('p', { textContent: '猜者会看到下面这些图标。发布后到猜完前不能修改。' }), ...E.snapshot(st.groups).map(clueRow)],
-      [['继续修改', null], ['发布', () => play('author', seq, { type: 'publish', groups: st.groups }), true]]);
+    const seq = game.seq, groups = st.groups;
+    const send = who => () => { mate = who; play('author', seq, { type: 'publish', groups }); };
+    const ways = mate ? [['发布', send(mate), true]] : [['给同伴猜', send('peer')], ['让 AI 猜', send('ai'), true]];
+    openSheet('发布这版线索？', [make('p', { textContent: mate === 'ai' ? 'AI 只看得到下面这些图标。' : '猜者会看到下面这些图标。发布后到猜完前不能修改。' }), ...E.snapshot(groups).map(clueRow)],
+      [['继续修改', null], ...ways]);
   };
 
   // —— 对局流程 ——
-  const machineAuthor = () => !!SAMPLES[sample].clues; // 预审线索由「翻译社」发布，玩家来猜
+  // 出题与猜题交替，每走完一圈词库对调
+  const machineAuthor = () => (turn + Math.floor(turn / SAMPLES.length)) % 2 === 1;
   const actor = { edit: 'author', guess: 'guesser' };
 
   function play(seat, seq, action) {
@@ -204,6 +212,10 @@
     if (r.error) return toast(r.error);
     game = r.state;
     choice = null;
+    if (!machineAuthor() && mate === 'ai' && game.phase === 'guess') {
+      // AI 只拿到猜者副本
+      return play('guesser', game.seq, { type: 'guess', word: A.guess(J.view(game, 'guesser')).word });
+    }
     if (game.phase === 'done') return show('done');
     if (!machineAuthor()) return show('cover');
     if (game.phase === 'edit') {
@@ -215,7 +227,7 @@
     show('guess');
   }
   function publishClue() {
-    const r = J.act(game, { id: game.id, seq: game.seq, seat: 'author', type: 'publish', groups: SAMPLES[sample].clues[game.versions.length] });
+    const r = J.act(game, { id: game.id, seq: game.seq, seat: 'author', type: 'publish', groups: A.author(J.view(game, 'author')).groups });
     if (r.error) throw new Error(r.error);
     game = r.state;
   }
@@ -226,17 +238,38 @@
     screenGuard = performance.now() + SWITCH_GUARD;
     setInfo(false);
     ['edit', 'cover', 'guess', 'done'].forEach(s => document.querySelectorAll('.v-' + s).forEach(el => { el.hidden = s !== name; }));
-    ['clues', 'choices', 'ledger'].forEach(id => $(id).replaceChildren());
+    ['clues', 'choices', 'ledger', 'cover-why'].forEach(id => $(id).replaceChildren());
     render();
     const v = J.view(game, 'guesser'); // 公开信息；编辑画面的谜底由 render 另取
     const started = v.snapshots.length > 0;
     $('next').hidden = name === 'cover' || name === 'done';
     $('next').textContent = started ? '放弃' : '换题';
-    $('status').textContent = `第 ${sample + 1} 题 · ` + (name === 'done' ? '结算' : machineAuthor() ? '你来猜' : name === 'edit' ? `出题，还剩 ${v.left} 次` : '交给同伴猜');
+    $('status').textContent = `第 ${turn + 1} 题 · ` + (name === 'done' ? '结算' : machineAuthor() ? '你来猜' : name === 'edit' ? `出题，还剩 ${v.left} 次` : mate === 'ai' ? 'AI 猜错了' : '交给同伴猜');
     if (name === 'cover') drawCover(v);
     if (name === 'guess') drawGuess(v);
     if (name === 'done') drawDone(v);
     if (name !== 'edit') $(name + '-title').focus();
+  }
+
+  // —— 解释：按公开词义资料重算某一版，逐图标对照两个词 ——
+  function explain(v, i, target) {
+    const { word, ok } = v.guesses[i];
+    const { ranking } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) });
+    const mine = ranking.find(r => r.word === word);
+    const other = ok ? ranking.find(r => r.word !== word) : ranking.find(r => r.word === target);
+    const level = ranking.filter(r => r.total === mine.total).map(r => r.word);
+    const byAi = !machineAuthor();
+    let say;
+    if (mine.total === other.total) say = `${level.map(w => `「${w}」`).join('')}同为 ${mine.total} 分，${byAi ? `AI 抽签选了「${word}」` : '这版线索确实分不清'}。`;
+    else if (byAi) say = `在 AI 看来，「${word}」${mine.total} 分领先，「${other.word}」只有 ${other.total} 分。`;
+    else say = `按词库资料，「${other.word}」有 ${other.total} 分，「${word}」是 ${mine.total} 分。`;
+    const cell = d => (d === null ? '不计' : d > 0 ? '+' + d : d < 0 ? '−' + -d : '0');
+    const table = make('table', { className: 'why' }, `<thead><tr><th scope="col">图标</th><th scope="col">${word}</th><th scope="col">${other.word}</th></tr></thead><tbody>` +
+      mine.parts.map((p, k) => {
+        const q = other.parts[k], sub = k > 0 && mine.parts[k - 1].no === p.no;
+        return `<tr class="${p.delta === q.delta ? '' : 'diff'}${sub ? '' : ' head'}"><th scope="row"><b>${sub ? '' : p.no}</b>${svg(p.id)}${ICONS[p.id].name}</th><td>${cell(p.delta)}</td><td>${cell(q.delta)}</td></tr>`;
+      }).join('') + `</tbody><tfoot><tr><th scope="row">合计</th><td>${mine.total}</td><td>${other.total}</td></tr></tfoot>`);
+    return [make('p', { textContent: say }), table];
   }
 
   function drawCover(v) {
@@ -244,6 +277,15 @@
     $('cover-title').textContent = toGuesser ? '请交给猜者' : '请交还出题者';
     $('cover-text').textContent = toGuesser ? '谜底已经收起。接手后会看到图标线索和六个候选词。'
       : `猜的是「${wrong.word}」，不对。还能再猜 ${v.left} 次，请出题者修改线索。`;
+    if (mate === 'ai') {
+      // 仍是出题者本人在看，不用交接；谜底由出题者副本取
+      $('cover-title').textContent = `AI 猜「${wrong.word}」，不对`;
+      $('cover-text').textContent = `还能再猜 ${v.left} 次。看看它是怎么算的，再改线索。`;
+      $('cover-why').replaceChildren(...explain(v, v.guesses.length - 1, J.view(game, 'author').target));
+      $('cover-why').scrollTop = 0;
+      $('take').textContent = '改线索';
+      return;
+    }
     $('take').textContent = toGuesser ? '我是猜者，看线索' : '我是出题者，改线索';
   }
   $('take').onclick = () => {
@@ -294,9 +336,16 @@
     play('guesser', game.seq, { type: 'guess', word: choice });
   };
 
+  /* AI 出题时，说明副组原本指什么 */
+  function notes(v) {
+    if (!machineAuthor()) return [];
+    const last = v.snapshots[v.snapshots.length - 1].filter(c => c.no > 1);
+    return last.map(c => make('p', { textContent: `第 ${c.no} 组想说的是：${BOOK[v.target].links.find(l => l.cls === c.cls).note}` }));
+  }
+
   function drawDone(v) {
     const { points, reason, attempt, by } = v.result;
-    $('done-title').textContent = reason === 'hit' ? `猜中了，得 ${points} 分` : reason === 'miss' ? '三次都没猜中，得 0 分' : '已放弃，得 0 分';
+    $('done-title').textContent = reason === 'hit' ? `${mate === 'ai' ? 'AI ' : ''}猜中了，得 ${points} 分` : reason === 'miss' ? '三次都没猜中，得 0 分' : '已放弃，得 0 分';
     const why = reason === 'hit' ? `第 ${attempt} 次猜中得 ${points} 分。三次依次值 ${J.POINTS.join('、')} 分。`
       : reason === 'miss' ? '三次猜测都不对，不得分。' : `${by === 'author' ? '出题者' : '猜者'}放弃，不得分。`;
     $('ledger').replaceChildren(
@@ -304,20 +353,21 @@
       ...v.snapshots.map((snap, i) => {
         const g = v.guesses[i], box = make('section', {}, `<h3>第 ${i + 1} 版：${g ? `猜「${g.word}」${g.ok ? '✓ 正确' : '✕ 不对'}` : '没有猜'}</h3>`);
         box.append(...snap.map(clueRow));
+        if (g && !(machineAuthor() && g.ok) && mate !== 'peer') box.append(...explain(v, i, v.target));
         return box;
-      }));
+      }), ...notes(v), make('p', { className: 'seed', textContent: `抽签种子 ${SEED}` }));
     $('ledger').scrollTop = 0;
   }
 
   function start() {
-    const q = SAMPLES[sample], g = GROUPS[q.group];
-    game = J.create(++serial, g.words, g.words[q.word]);
-    st = E.create(); tab = 'class'; choice = null;
-    if (q.clues) publishClue();
+    const [group, word] = SAMPLES[turn % SAMPLES.length], { words } = GROUPS[group];
+    game = J.create(++serial, words, words[word], SEED + turn);
+    st = E.create(); tab = 'class'; choice = null; mate = null;
+    if (machineAuthor()) publishClue();
     drawGrid();
-    show(q.clues ? 'guess' : 'edit');
+    show(machineAuthor() ? 'guess' : 'edit');
   }
-  const nextSample = () => { sample = (sample + 1) % SAMPLES.length; start(); };
+  const nextSample = () => { turn++; start(); };
   $('go').onclick = nextSample;
   $('next').onclick = () => {
     if (game.versions.length) {
@@ -334,7 +384,8 @@
     '出题：先点空格，再点下方图标。主组必须有一个物类，副组写相关事物，例如它吃什么、住哪里。',
     '每组最多三个不同属性，全部图标最多八个。点已放的图标可移除。',
     '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',
-    '出题的题目需要身边同伴来猜。轮到「你来猜」的题目，一个人就能玩。',
+    '出题和猜题交替。你出的题可以让 AI 猜，也可以给身边同伴猜；轮到你猜时由 AI 出题。',
+    'AI 按图标算分：主组物类对上加 4，副组物类对上加 2、对不上减 2，属性对上加 2、对不上减 1。分最高的就是它的答案，同分抽签。',
     '长按图标可看它的多种意思。'
   ].map(x => `<li>${x}</li>`).join(''))], [['知道了', null, true]]);
 

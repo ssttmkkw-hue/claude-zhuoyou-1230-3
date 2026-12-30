@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ICONS, CATS } = require('../js/icons.js');
-const { GROUPS, SAMPLES } = require('../js/words.js');
+const { GROUPS } = require('../js/words.js');
 const E = require('../js/editor.js');
 
 const ok = r => { assert.equal(r.error, undefined); return r.state; };
@@ -89,5 +89,4 @@ test('内容：图标字段完整且画面不重复，词义不含题库词', ()
     words.forEach(w => assert.ok(!(i.name + i.mean.join()).includes(w), `${i.id} 泄露 ${w}`));
   });
   GROUPS.forEach(g => assert.equal(new Set(g.words).size, 6));
-  SAMPLES.forEach(q => assert.ok(GROUPS[q.group].words[q.word]));
 });

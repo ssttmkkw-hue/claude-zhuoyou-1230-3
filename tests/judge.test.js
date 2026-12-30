@@ -1,7 +1,7 @@
 // 运行：node --test tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GROUPS, SAMPLES } = require('../js/words.js');
+const { GROUPS } = require('../js/words.js');
 const E = require('../js/editor.js');
 const J = require('../js/judge.js');
 
@@ -45,7 +45,7 @@ test('发布后锁定；轮次外的席位、重复词、未知词、未知动�
   st = pub(st, V[0]);
   bad(send(st, 'author', 'publish', { groups: V[1] }), st, /不能改/);
   bad(send(st, 'guesser', 'publish', { groups: V[1] }), st, /不能这样做/);
-  bad(send(st, 'guesser', 'guess', { word: '老虎' }), st, /没有这个词/);
+  bad(send(st, 'guesser', 'guess', { word: '狮子' }), st, /没有这个词/);
   st = pub(guess(st, '斑马'), V[1]);
   bad(send(st, 'guesser', 'guess', { word: '斑马' }), st, /已排除/);
   assert.equal(J.view(st, 'guesser').left, 2, '无效猜测不扣次数');
@@ -100,26 +100,4 @@ test('猜者副本不含谜底：换掉谜底后逐字相同', () => {
   assert.equal('target' in J.view(a, 'guesser'), false);
   assert.equal('lastGroups' in J.view(a, 'guesser'), false);
   assert.equal(J.view(a, 'author').target, '熊猫');
-});
-
-test('预审题：三版都合法，每版只多一个属性或一整组，能走完三猜', () => {
-  const guessable = SAMPLES.filter(s => s.clues);
-  assert.ok(guessable.length >= 4);
-  guessable.forEach(({ group, word, clues }) => {
-    const { words } = GROUPS[group], target = words[word], wrong = words.filter(w => w !== target);
-    assert.equal(clues.length, 3);
-    let st = J.create(9, words, target);
-    clues.forEach((c, i) => {
-      st = pub(st, c);
-      if (i) {
-        const old = clues[i - 1], added = [];
-        c.forEach((row, g) => row.forEach((id, s) => {
-          if (old[g][s]) assert.equal(id, old[g][s], '只增不减'); else if (id) added.push([g, s]);
-        }));
-        assert.ok(added.length === 1 || (new Set(added.map(x => x[0])).size === 1 && added[0][1] === 0), target);
-      }
-      st = guess(st, i < 2 ? wrong[i] : target);
-    });
-    assert.equal(J.view(st, 'guesser').result.points, 1);
-  });
 });

@@ -11,9 +11,10 @@
   const copy = o => JSON.parse(JSON.stringify(o));
   const fail = (state, error) => ({ state, error });
 
-  function create(id, words, target) {
+  /* seed 是公开的抽签种子，与谜底无关 */
+  function create(id, words, target, seed = 0) {
     if (words.length !== 6 || new Set(words).size !== 6 || !words.includes(target)) throw new Error('题目数据有误');
-    return freeze({ id, seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null });
+    return freeze({ id, seed: seed >>> 0, seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null });
   }
 
   /* 分数只由猜测记录推出，不单独累加，因此不会重复结算 */
@@ -60,7 +61,7 @@
   function view(st, seat) {
     const done = st.phase === 'done';
     const v = {
-      id: st.id, seq: st.seq, phase: st.phase, words: st.words, guesses: st.guesses,
+      id: st.id, seed: st.seed, seq: st.seq, phase: st.phase, words: st.words, guesses: st.guesses,
       snapshots: st.versions.map(E.snapshot),
       left: MAX_GUESSES - st.guesses.length,
       worth: POINTS[st.guesses.length] || 0
