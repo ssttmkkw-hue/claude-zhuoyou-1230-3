@@ -95,3 +95,19 @@ const wide = (v, rand) => { // 与 novice 相同，只是每个属性有一半�
 const trial = level => { const got = []; GROUPS.forEach(g => g.words.forEach((t, k) => { for (let s = 1; s <= 60; s++) { const rand = rng(s * 97 + k), words = level === 'hard' ? A.rack(t, POOL, s) : g.words; for (let i = 0; i < 5; i++) rand(); got.push(single(words, t, level, s, v => wide(v, rand)).points); } })); return [mean(got).toFixed(2), (100 * mean(got.map(x => +!x))).toFixed(1) + '%']; };
 const LV = ['mini', 'normal', 'mid', 'hard'], know = LV.map(trial), undo = strip(), narrow = LV.map(trial); undo();
 console.table(LV.map((level, i) => ({ 难度: level, 认得全均分: know[i][0], 认得全失败: know[i][1], 只认典型均分: narrow[i][0], 只认典型失败: narrow[i][1] })));
+/* 最少图标：玩家每版从「这个词说得通的属性」里随手挑一个（不看别的候选），AI 有把握才猜。看随便挑能得几分，也看有几种说法 */
+{
+  const rand = rng(17), pts = [], ways = [];
+  M.create({ id: 'x', mode: 'few', seed: 1 }); // 确认这种玩法还在
+  for (let seed = 0; seed < 400; seed++) M.fewPlan(seed).forEach(({ words, target }) => {
+    const w = BOOK[target], bag = [...w.attrs, ...w.also], out = []; let got = 0;
+    for (let i = 0; i < 3 && !got; i++) {
+      const id = bag.splice(Math.floor(rand() * bag.length), 1)[0], g = A.guess({ seed, words, guesses: out, snapshots: [[{ no: 1, cls: w.cls, attrs: [id] }]] });
+      if (g.tied.length > 1) continue;
+      if (g.word === target) got = 3 - i; else out.push({ word: g.word });
+    }
+    pts.push(got); ways.push(A.duets(target, words).length);
+  });
+  const sum = Array.from({ length: 400 }, (_, i) => pts.slice(i * 6, i * 6 + 6).reduce((a, b) => a + b, 0));
+  console.log(`最少图标，随手挑：单题均分 ${mean(pts).toFixed(2)}，没猜中 ${(100 * mean(pts.map(x => +!x))).toFixed(0)}%，整局均分 ${mean(sum).toFixed(1)}，过关率 ${(100 * mean(sum.map(x => +(x >= M.PASS)))).toFixed(0)}%；平均 ${mean(ways).toFixed(1)} 种说法，只有一种的占 ${(100 * mean(ways.map(x => +(x === 1)))).toFixed(0)}%`);
+}

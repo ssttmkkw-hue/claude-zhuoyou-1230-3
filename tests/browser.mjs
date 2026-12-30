@@ -26,8 +26,9 @@ if (!process.env.SHARD && JOBS > 1) { // 父进程只管分派和汇总
 const [SHARD, SHARDS] = (process.env.SHARD || '0/1').split('/').map(Number);
 const M = createRequire(import.meta.url)('../js/match.js');
 // 固定种子：第 1 题熊猫、第 2 题香蕉；另备一批首题为熊猫的种子
-const target = (s, i) => M.plan(s)[i].target, range = [...Array(20000).keys()];
-const SEED = range.find(s => target(s, 0) === '熊猫' && target(s, 1) === '香蕉'), PANDAS = range.filter(s => target(s, 0) === '熊猫');
+const target = (s, i) => M.plan(s)[i].target, range = [...Array(200000).keys()]; // 题越多，越要多翻几个种子
+const SEED = range.find(s => target(s, 0) === '熊猫' && target(s, 1) === '香蕉'), PANDAS = range.slice(0, 40000).filter(s => target(s, 0) === '熊猫');
+assert.ok(SEED !== undefined, '找不到首两题是熊猫、香蕉的种子，把 range 放大');
 // 首题是熊猫、发布这版线索后 AI 第一次会猜错的种子；加题或改 AI 后自动换一个
 const missSeed = groups => { const full = [0, 1, 2].map(i => Array.from({ length: 4 }, (_, k) => (groups[i] || [])[k] || null)); return PANDAS.find(seed => { const m = M.create({ id: 'x', mode: 'solo', seed }), v = M.view(m, 'author'), r = M.act(m, { id: v.id, seq: v.seq, seat: 'author', type: 'publish', groups: full }); assert.ok(!r.error, r.error); return M.view(r.state, 'author').guesses.length === 1 && !M.view(r.state, 'author').result; }); };
 // 第 1 题放弃后，第 2 题 AI 依次给出的线索；words 是已经猜错的词
@@ -90,7 +91,7 @@ try {
   const tapAt = async p => { await down(p); await up(); await sleep(30); };
   // 弹层刚出现时按钮有连点保护，先等它结束
   // 首页分两层，点之前先走到它在的那一层；写成 '#levels ...' 的按开头认
-  const PAGE = { '#solo': '1', '#quiz': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#relay': '3', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
+  const PAGE = { '#solo': '1', '#quiz': '1', '#few': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#relay': '3', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
   const lobby = async sel => {
     const id = sel.split(' ')[0], now = await ev(`(()=>{const h=document.getElementById('home');return h.hidden?null:h.dataset.lobby})()`);
     if (now === null || now === 'invite' || !(id in PAGE || ANY.includes(id)) || await ev(`!!document.querySelector(${J(sel)})?.offsetParent`)) return;
@@ -755,7 +756,7 @@ try {
       const top = () => ev(`[...document.querySelectorAll('#home button')].filter(b=>b.offsetParent).map(b=>b.id||b.dataset.who).join()`);
       await load(SEED, null); assert.equal(await top(), 'learn,1,2,3,daily,demo,profile-go,home-help'); await audit('新玩家首页'); await shot(`${w}-home15-new`);
       await tap('#learn'); assert.match(await title(), /新手教学 1\/3/); await tapAt({ x: w / 2, y: 20 }); await settle();
-      await tap('#who [data-who="1"]'); assert.equal(await seen(), 'solo,quiz'); assert.equal(await text('#home-title'), '单人游戏'); assert.equal(await ev('document.activeElement.id'), 'home-title'); await audit('单人'); await shot(`${w}-home15-1`);
+      await tap('#who [data-who="1"]'); assert.equal(await seen(), 'solo,few,quiz'); assert.equal(await text('#home-title'), '单人游戏'); assert.equal(await ev('document.activeElement.id'), 'home-title'); await audit('单人'); await shot(`${w}-home15-1`);
       await tap('#back'); assert.equal(await ev('document.activeElement.dataset.who'), '1'); await tap('#who [data-who="2"]'); assert.equal(await seen(), 'duo,free,pair'); await audit('双人'); await shot(`${w}-home15-2`);
       await tap('#back'); await tap('#who [data-who="3"]'); assert.equal(await seen(), 'party,relay'); assert.match(await text('#home-text'), /三到六人/); await audit('聚会'); await shot(`${w}-home15-3`);
       await tap('#deck'); await settle(); await audit('题包'); await shot(`${w}-deck`); await tap('[data-deck=nature]'); assert.equal(await isOpen(), false); assert.equal(await text('#deck'), '题包：自然'); await settle();
@@ -984,6 +985,38 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     try { await go('#go'); await go('#take'); await settle(); await audit('宽屏起头'); await go('#written'); await lay('food', 'red'); await publish(); await go('#take'); await settle(); await audit('宽屏写词'); await shot('1280-relay-tell'); }
     finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
+  });
+  // —— 第 17 轮：接力的「意思一样」、最少图标 ——
+  const ICON17 = createRequire(import.meta.url)('../js/icons.js').ICONS, W17 = createRequire(import.meta.url)('../js/words.js').BOOK, A17 = createRequire(import.meta.url)('../js/ai.js'), few = M.fewPlan(SEED);
+  const duet = i => A17.duets(few[i].target, few[i].words).find(s => !s[1]).at(0).attrs[0]; // 一个属性就说清的图标
+  const vague = i => { const { target, words } = few[i]; return Object.values(createRequire(import.meta.url)('../js/icons.js').ICONS).filter(x => x.kind === 'attr').map(x => x.id).find(id => { const t = A17.guess({ seed: 1, words, guesses: [], snapshots: [[{ no: 1, cls: W17[target].cls, attrs: [id] }]] }).tied; return t.length > 1 && t.length < 6; }); }; // 几个词分不清的
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    const V = `${w}×${h}`;
+    await check(`${V} 接力揭晓：意思一样的词点一下算没变，能改回，刷新不丢，回看里也能点`, async () => {
+      await load(SEED, null); await tap('#relay'); await go('#sheet-actions button:nth-child(2)'); await go('#take'); await type('#pen', '脚踏车'); await go('#written'); await lay('vehicle', 'round'); await publish(); await go('#take'); await type('#answer', '自行车'); await tap('#confirm');
+      await go('#take'); await lay('vehicle', 'slow'); await publish(); await go('#take'); await type('#answer', '自行车'); await tap('#confirm');
+      assert.equal(await text('#done-title'), '「脚踏车」传成了「自行车」'); assert.equal(await ev(`document.querySelectorAll('.same-btn').length`), 1, '字面相同的不用标'); await settle(); await tap('.same-btn'); assert.equal(await text('#done-title'), '「脚踏车」的意思没变'); assert.match(await text('#ledger'), /自行车✓ 意思一样/); assert.doesNotMatch(await text('#ledger'), /聊一聊/); assert.equal(await ev(`document.activeElement.dataset.leg`), '0'); await audit('标成意思一样'); await shot(`${w}-same`);
+      await open(); assert.equal(await text('#done-title'), '「脚踏车」的意思没变'); await go('.same-btn'); assert.equal(await text('#done-title'), '「脚踏车」传成了「自行车」');
+      await go('#menu'); await tap('#sheet-actions button:nth-child(2)'); assert.match(await text('#final-text'), /点一条/); assert.match(await text('#recap'), /0\/1/); await go('#board .chain'); await go('#sheet .same-btn'); assert.equal(await title(), '第 1 条：意思没变'); await audit('回看里标'); await tap('#sheet-actions button'); assert.match(await text('#recap'), /1\/1/); assert.match(await text('#board .chain'), /意思没变/); await open(); assert.equal(await text('#done-title'), '「脚踏车」的意思没变');
+    });
+    await check(`${V} 最少图标：物类放好，分不清就不猜，说清就一次中，列出别的说法，整局有成绩和链接`, async () => {
+      await load(SEED, null); await tap('#who [data-who="1"]'); await settle(); await audit('单人页'); await shot(`${w}-few-home`); await tap('#few'); assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), few[0].target); assert.equal(await grid(), `${W17[few[0].target].cls},,,|,,,|,,,`); await settle(); await audit('最少图标出题'); await shot(`${w}-few-edit`);
+      const pick = async id => { await tap(`#tabs button:nth-child(${['class', 'color', 'shape', 'sense', 'move', 'scene'].indexOf(ICON17[id].cat) + 1})`); await settle(); await tap(icon(id)); };
+      await pick(vague(0)); assert.match(await text('#check'), /2\/2/); await pick(vague(0) === 'red' ? 'blue' : 'red'); assert.match(await toastText(), /最多/); await publish();
+      assert.equal(await screen(), 'cover'); assert.equal(await text('#cover-title'), 'AI 分不清，没有猜'); assert.match(await text('#cover-why'), /同为 \d+ 分，AI 没把握/); assert.ok(!(await ev(`document.body.innerText`)).includes('none')); await settle(); await audit('AI 分不清'); await shot(`${w}-few-unsure`); await open(); assert.equal(await screen(), 'cover'); await go('#take');
+      assert.equal(await grid(), `${W17[few[0].target].cls},,,|,,,|,,,`); await settle(); await pick(duet(0)); await publish(); assert.equal(await text('#done-title'), 'AI 猜中了，得 2 分'); assert.match(await text('#ledger'), /AI 分不清，没有猜/); assert.doesNotMatch(await text('#ledger'), /none|教给它/); await settle(); await audit('最少图标结算'); await shot(`${w}-few-done`);
+      for (let i = 1; i < 6; i++) { await go('#go'); await settle(); await pick(duet(i)); await publish(); assert.equal(await text('#done-title'), 'AI 猜中了，得 3 分'); }
+      await go('#go'); assert.match(await text('#final-title'), /过关：17 \/ 18/); assert.match(await text('#recap'), /5\/6/); assert.match(await text('#recap'), /1 次/); await settle(); await audit('最少图标总成绩'); await shot(`${w}-few-final`);
+      await tap('#board > button'); await settle(); await audit('回看最少图标'); await tap('#sheet-actions button'); await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, new RegExp(`six=few-${BANK}-${SEED}`)); assert.doesNotMatch(msg, /标准/); await tap('#sheet-actions button');
+      await go('#home-go'); await tap('#who [data-who="1"]'); assert.match(await text('#few-text'), /最好 17 分/); await settle(); await audit('单人页有成绩'); assert.equal(await ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).log.length`), 0, '不进档案');
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('最少图标：朋友的链接只给这一种玩法，六题相同；宽屏不出屏', async () => {
+    await load(SEED, null); await cdp('Page.navigate', { url: `${BASE}?six=few-${BANK}-${SEED}` }); await sleep(1200); await audit('最少图标受邀'); await shot('320-few-invite'); assert.equal(await ev(`[...document.querySelectorAll('.modes button')].filter(b=>b.offsetParent).map(b=>b.id).join()`), 'few'); assert.match(await text('#home-text'), /只能用两个图标/);
+    await tapAt(await at('#few')); assert.equal(await text('#target'), few[0].target); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    try { await settle(); await audit('宽屏最少图标'); await shot('1280-few'); } finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
   });
   await check('控制台无错误，全部请求在本站子路径内', async () => {
     assert.deepEqual(problems, []);

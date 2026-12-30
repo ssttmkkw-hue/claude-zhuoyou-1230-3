@@ -4,6 +4,7 @@
    自由出题没有候选词：先 write（出题者写谜底）；猜的字面不同时进 judge，由出题者判对错。
    聚会模式也是自由出题，但猜的人口头抢答：出题者点最先喊对的人，没人猜中就补线索。
    默契挑战两人都知道词：edit（先配图的人）→ echo（后配图的人）→ done，按相同图标计分。
+   最少图标（few）：猜的一方没把握时可以不猜，猜测记录里的 word 记作 NOBODY，照样用掉一次机会。
    接力翻译：write（起头的人写词）→ edit（配图）→ tell（只看图标写词）→ edit → tell … → done。每一棒只看得到上一棒交来的东西。 */
 (function (root) {
   'use strict';
@@ -18,9 +19,9 @@
 
   /* seed 是公开的抽签种子，与谜底无关。caps 是三版线索各自的图标上限 */
   const FREE = POINTS.map(() => E.MAX_ICONS);
-  function create(id, words, target, seed = 0, caps = FREE, rel = false) {
+  function create(id, words, target, seed = 0, caps = FREE, rel = false, few = false) {
     if (words.length !== 6 || new Set(words).size !== 6 || !words.includes(target)) throw new Error('题目数据有误');
-    return freeze({ id, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null, ...(rel ? { rel } : {}) });
+    return freeze({ id, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null, ...(rel ? { rel } : {}), ...(few ? { few } : {}) });
   }
 
   // —— 自由出题 ——
@@ -64,8 +65,23 @@
   const stepOf = st => st.versions.length + st.guesses.length; // 现在是第几棒，从 0 起
   /* 这一棒手里的词：起头的是原词，其余是上一棒写的 */
   const heldWord = st => (st.guesses.length ? st.guesses[st.guesses.length - 1].word : st.target);
-  /* 哪几次写词变了样：下标对应 guesses，和它前面那个词比，字面不同就算 */
-  const drift = st => st.guesses.map((g, i) => i).filter(i => letters(st.guesses[i].word) !== letters(i ? st.guesses[i - 1].word : st.target));
+  const chain = st => [st.target, ...st.guesses.map(g => g.word)]; // 一路传下来的词
+  /* 给每个词编意思的号：字面相同的同号，大家认定「意思一样」的相邻两词（same 记后一个的下标）也同号 */
+  function senses(st) {
+    const words = chain(st).map(x => letters(x || '')), ids = words.map(w => words.indexOf(w));
+    (st.same || []).forEach(i => { const [a, b] = [ids[i], ids[i + 1]]; ids.forEach((x, k) => { if (x === b) ids[k] = a; }); });
+    return ids;
+  }
+  /* 哪几次写词变了样：下标对应 guesses，和它前面那个词比，意思不同就算 */
+  const drift = st => { const ids = senses(st); return st.guesses.map((g, i) => i).filter(i => ids[i] !== ids[i + 1]); };
+  /* 揭晓后，大家认定第 i 次写的词和前一个词意思一样，再点一次取消。字面本来就相同的不用标 */
+  function mark(st, i) {
+    if (!st.relay || st.phase !== 'done') return fail(st, '揭晓后才能标');
+    const words = chain(st), on = st.same || [];
+    if (!Number.isInteger(i) || i < 0 || i >= st.guesses.length || letters(words[i]) === letters(words[i + 1])) return fail(st, '这一棒不用标');
+    const { same, ...rest } = st, list = on.includes(i) ? on.filter(x => x !== i) : [...on, i].sort((x, y) => x - y);
+    return { state: freeze(list.length ? { ...rest, same: list } : rest) }; // 已经揭晓，不算一步，动作序号不变
+  }
 
   /* 分数只由猜测记录推出，不单独累加，因此不会重复结算 */
   function settle(guesses, gaveUp) {
@@ -86,8 +102,8 @@
     if (st.relay) { // 不比分，原样传到的记 1，用来数一局里传到了几条
       if (st.gaveUp) return { points: 0, reason: 'giveup', by: st.gaveUp, drift: drift(st) };
       if (st.phase !== 'done') return null;
-      const same = letters(heldWord(st)) === letters(st.target);
-      return { points: +same, reason: 'relay', drift: drift(st) };
+      const ids = senses(st);
+      return { points: +(ids[0] === ids[ids.length - 1]), reason: 'relay', drift: drift(st) };
     }
     if (!st.pair) return settle(st.guesses, st.gaveUp);
     if (st.gaveUp) return { points: 0, reason: 'giveup', by: st.gaveUp };
@@ -158,8 +174,9 @@
       if (errors.length) return fail(st, errors[0]);
       Object.assign(next, { phase: 'guess', versions: [...st.versions, copy(a.groups)] });
     } else if (a.type === 'guess' && st.phase === 'guess') {
-      if (!st.words.includes(a.word)) return fail(st, '候选词里没有这个词');
-      if (st.guesses.some(x => x.word === a.word)) return fail(st, `「${a.word}」已排除，换一个`);
+      const skip = !!st.few && a.word === NOBODY; // 没把握，不猜
+      if (!skip && !st.words.includes(a.word)) return fail(st, '候选词里没有这个词');
+      if (!skip && st.guesses.some(x => x.word === a.word)) return fail(st, `「${a.word}」已排除，换一个`);
       next.guesses = [...st.guesses, { word: a.word, ok: a.word === st.target }];
       next.phase = settle(next.guesses, null) ? 'done' : 'edit';
     } else return fail(st, '现在不能这样做');
@@ -179,12 +196,14 @@
     if (st.free) Object.assign(v, { free: true, topic: st.topic, length: [...letters(st.target || '')].length }); // 范围和字数是公开提示
     if (st.party) v.party = st.party;
     if (st.rel) v.rel = true; // 这一局能写关系
+    if (st.few) v.few = true;
     if (st.pair) { // 词是公开的；先配好的图标要等两人都配完才公布
       Object.assign(v, { pair: true, topic: st.topic, target: st.target });
       if (!done) v.snapshots = [];
     }
     if (st.relay) { // 只给这一棒手里的东西：配图的人拿到词，写词的人拿到图标；从哪来、变没变，揭晓才知道
       Object.assign(v, { relay: st.relay, step: stepOf(st) });
+      if (done) v.same = st.same || [];
       if (!done) Object.assign(v, { guesses: [], snapshots: st.phase === 'tell' && seat === 'guesser' ? v.snapshots.slice(-1) : [] });
     }
     if (seat === 'author' || done) v.target = st.relay && !done ? heldWord(st) : st.target;
@@ -193,7 +212,7 @@
     return copy(v);
   }
 
-  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, party, relay, salvage, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
+  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, party, relay, salvage, mark, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
   root.TY = Object.assign(root.TY || {}, { judge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

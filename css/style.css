@@ -419,3 +419,9 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .lex li { display: grid; grid-template-columns: 28px 3.2em 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
 .lex b { color: var(--teal); }
 .lex span { overflow-wrap: anywhere; }
+
+/* 第 17 轮：接力的「意思一样」、最少图标的其他说法 */
+.same-btn { display: block; min-height: 44px; margin: 4px 0 0; padding: 4px 14px; font-size: 15px; }
+.duet-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.duet-row figure { margin: 0; width: 64px; text-align: center; font-size: 13px; }
+.duet-row svg { width: 44px; height: 44px; }

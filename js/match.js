@@ -25,12 +25,14 @@
   /* solo 一人一 AI；duo 两人猜候选词；free 两人自由出题，不经过 AI 和题库；pair 默契挑战，两人给同一个词配图，不分难度 */
   /* party 聚会模式：三到六人轮流写谜底，其余人口头抢答，各人单独计分 */
   /* relay 接力翻译：三到六人，看词配图、看图写词轮流传下去，揭晓时看词怎么变。不分难度，不比分 */
-  const MODES = ['solo', 'duo', 'free', 'pair', 'party', 'relay'];
+  /* few 最少图标：一人出题，AI 猜，每版只有两个图标。AI 有把握才猜，并列时不抽签 */
+  const MODES = ['solo', 'duo', 'free', 'pair', 'party', 'relay', 'few'];
   const isCrowd = mode => mode === 'party' || mode === 'relay'; // 三人以上，按座位记名字
-  const noLevel = mode => mode === 'pair' || mode === 'relay';
+  const noLevel = mode => mode === 'pair' || mode === 'relay' || mode === 'few';
+  const FEW = [2, 2, 2]; // 最少图标的上限，三版都一样
   const LIMITS = [0, 60, 30], PLAYERS = [3, 4, 5, 6], SEATS = ['a', 'b', 'c', 'd', 'e', 'f'];
   const ownWord = m => m.mode === 'free' || isCrowd(m.mode); // 谜底由玩家自己写
-  const hasRel = m => m.mode !== 'pair'; // 默契挑战只有三个图标，不写关系
+  const hasRel = m => m.mode !== 'pair' && m.mode !== 'few'; // 这两种只有两三个图标，不写关系
   /* 一局几题。聚会模式三人每人出两题，四人以上每人一题 */
   const size = m => (m.mode === 'relay' ? m.players : m.mode === 'party' ? (m.players === 3 ? 6 : m.players) : sizeOf(m.level)); // 接力每人起头一条
   /* 第 r 条接力的各棒座位，每条换一个人起头。写词要收尾，所以总是双数棒：人数是单数时，最后一棒回到起头的人 */
@@ -65,6 +67,16 @@
       return { words: close ? A.rack(target, GROUPS.slice(0, bank).flatMap(x => x.words), seed + i) : GROUPS[g].words, target };
     });
   }
+  /* 最少图标的六题：六个不同题组，谜底都是两个图标说得清的；抽到说不清的，换同组的下一个词 */
+  const clear = {};
+  const isClear = (w, words) => (w in clear ? clear[w] : (clear[w] = A.duets(w, words).length > 0));
+  function fewPlan(seed, bank = GROUPS.length) {
+    return plan(seed, bank).map(({ words, target }) => {
+      let i = words.indexOf(target);
+      while (!isClear(words[i], words)) i = (i + 1) % words.length;
+      return { words, target: words[i] };
+    });
+  }
   /* 默契挑战的六个词取自灵感词，六种范围各一个 */
   function pairPlan(seed, deal = I.DEAL) {
     const pool = [...I.TOPICS];
@@ -79,6 +91,7 @@
     if (mode === 'relay') return J.relay(`${id}/${round + 1}`, relayOrder(m.players, round), seed + round);
     if (mode === 'free') return J.compose(`${id}/${round + 1}`, seed + round, LEVELS[level]);
     if (mode === 'pair') { const q = pairPlan(seed, deal)[round]; return J.twin(`${id}/${round + 1}`, q.target, q.topic, seed + round); }
+    if (mode === 'few') { const q = fewPlan(seed, bank)[round]; return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, FEW, false, true); }
     const q = plan(seed, bank, deck, close)[round];
     return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, LEVELS[level], true);
   };
@@ -88,6 +101,7 @@
   function create({ id, mode, seed, take = 0, level = 'normal', bank = GROUPS.length, deck = 'all', close = canClose(mode, level), deal = mode === 'pair' ? I.DEAL : 0, taught = {}, limit = 0, players = 0, names = [] }) {
     if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players) || !isDeck(deck, mode, bank) || !legalDeal(mode, deal) || !isTake(take) || (close && !canClose(mode, level))) throw new Error('没有这种模式');
     if (noLevel(mode)) level = 'normal';
+    if (mode === 'few') taught = {}; // 和朋友比分，AI 要一样，不带教过的联想
     const m = { id, mode, level, seed: seed >>> 0, take, bank, deck, close: !!close, deal, taught: A.tidy(taught), limit, players, names: callNames(names, players) };
     return drive({ ...m, games: [open(m, 0)] });
   }
@@ -101,6 +115,7 @@
       const list = relayOrder(m.players, r), g = m.games[r], at = Math.min(g ? g.versions.length + g.guesses.length : 0, list.length - 1), next = list[Math.min(at + 1, list.length - 1)];
       return at % 2 ? { author: next, guesser: list[at] } : { author: list[at], guesser: next };
     }
+    if (m.mode === 'few') return { author: 'a', guesser: 'ai' };
     const second = m.mode === 'solo' ? 'ai' : 'b';
     return r % 2 ? { author: second, guesser: 'a' } : { author: 'a', guesser: second };
   }
@@ -111,6 +126,17 @@
   const view = (m, seat, r = round(m)) => J.view(m.games[r], seat);
   const over = m => m.games.length === size(m) && current(m).phase === 'done';
 
+  /* 接力揭晓后，把第 r 条第 i 次写的词标成「意思一样」，或取消 */
+  function mark(m, r, i) {
+    if (!m.games[r]) return { state: m, error: '没有这一条' };
+    const x = J.mark(m.games[r], i);
+    return x.error ? { state: m, error: x.error } : { state: Object.assign({}, m, { games: m.games.map((g, k) => (k === r ? x.state : g)) }) };
+  }
+  /* AI 猜一次。最少图标里并列时不猜 */
+  function reply(m, v) {
+    const { word, tied } = A.guess(v, m.taught);
+    return { type: 'guess', word: m.mode === 'few' && tied.length > 1 ? J.NOBODY : word };
+  }
   function act(m, action) {
     const r = J.act(current(m), action);
     if (r.error) return { state: m, error: r.error };
@@ -120,7 +146,7 @@
   function drive(m) {
     while (actor(m) === 'ai') {
       const g = current(m), seat = SEAT[g.phase], v = J.view(g, seat);
-      const move = seat === 'author' ? { type: 'publish', groups: A.author(v, m.level, m.take).groups } : { type: 'guess', word: A.guess(v, m.taught).word };
+      const move = seat === 'author' ? { type: 'publish', groups: A.author(v, m.level, m.take).groups } : reply(m, v);
       const r = J.act(g, Object.assign({ id: g.id, seq: g.seq, seat }, move));
       if (r.error) throw new Error(r.error);
       m = Object.assign({}, m, { games: [...m.games.slice(0, -1), r.state] });
@@ -149,7 +175,7 @@
   function recap(m) {
     const list = results(m), points = {};
     let best = null;
-    if (m.mode === 'relay') return { points, best };
+    if (m.mode === 'relay' || m.mode === 'few') return { points, best }; // 最少图标人人都是两个，不比
     if (m.mode === 'pair') { // 最合拍的一题，同分取先出现的；一个都没对上时为 null
       list.forEach((x, r) => { if (x && x.points > (best ? best.points : 0)) best = { round: r, target: m.games[r].target, points: x.points, icons: x.same.a.map(k => k.split(':')[1]) }; });
       return { points, best };
@@ -181,10 +207,10 @@
   function story(m) {
     const list = results(m), oops = [];
     m.games.forEach((g, r) => {
-      if (noLevel(m.mode) || g.target === null) return;
+      if (m.mode === 'pair' || m.mode === 'relay' || g.target === null) return;
       const taught = roles(m, r).guesser === 'ai' ? m.taught : {}, known = !g.free;
       g.guesses.forEach((x, i) => {
-        if (x.ok || m.mode === 'party') return;
+        if (x.ok || x.word === J.NOBODY || m.mode === 'party') return;
         const why = known ? A.trip(g.target, x.word, E.snapshot(g.versions[i]), taught) : null;
         oops.push({ round: r, target: g.target, word: x.word, why, size: why ? why.wrong - why.target : 0 });
       });
@@ -194,14 +220,16 @@
   }
 
   // —— 同题口令：难度（进阶写成 close；旧的 hard 仍是原来的候选词）、题组数、种子，选了题包再加一段，定下同一套六题，不含谜底 ——
-  /* 默契挑战不分难度，口令是 pair-词表指纹-种子。自己写谜底的模式没有口令 */
-  const code = m => (ownWord(m) ? null : m.mode === 'pair' ? `pair-${I.PRINTS[m.deal]}-${m.seed}` : `${m.close ? 'close' : m.level}-${m.bank}-${m.seed}${m.deck === 'all' ? '' : '-' + m.deck}`);
+  /* 默契挑战不分难度，口令是 pair-词表指纹-种子；最少图标是 few-题组数-种子。自己写谜底的模式没有口令 */
+  const code = m => (ownWord(m) ? null : m.mode === 'pair' ? `pair-${I.PRINTS[m.deal]}-${m.seed}` : m.mode === 'few' ? `few-${m.bank}-${m.seed}` : `${m.close ? 'close' : m.level}-${m.bank}-${m.seed}${m.deck === 'all' ? '' : '-' + m.deck}`);
   function decode(text) {
     const p = /^pair-(\d{1,7})-(\d{1,10})$/.exec(text || '');
     if (p) {
       const deal = I.DEALS.find(n => I.PRINTS[n] === +p[1]);
       return deal && +p[2] === +p[2] >>> 0 ? { mode: 'pair', level: 'normal', seed: +p[2], deal } : null;
     }
+    const f = /^few-(\d{1,3})-(\d{1,10})$/.exec(text || '');
+    if (f) return +f[1] >= SIZE && +f[1] <= GROUPS.length && +f[2] === +f[2] >>> 0 ? { mode: 'few', level: 'normal', bank: +f[1], seed: +f[2] } : null;
     const x = /^([a-z]+)-(\d{1,3})-(\d{1,10})(?:-([a-z]+))?$/.exec(text || '');
     const close = !!x && x[1] === 'close';
     if (close) x[1] = 'hard';
@@ -212,7 +240,7 @@
   // —— 存取：只存真实发生的动作，读取时由裁判重放，对不上就作废 ——
   const pack = (m, draft) => ({
     v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, take: m.take, bank: m.bank, deck: m.deck, close: m.close, deal: m.deal, taught: m.taught, limit: m.limit, players: m.players, names: m.names, draft: draft || null,
-    games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp, ...(g.late ? { late: true } : {}), ...(g.free ? { topic: g.topic, verdicts: g.guesses.map(x => x.ok) } : {}), ...(g.relay ? { topic: g.topic } : {}) }))
+    games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp, ...(g.late ? { late: true } : {}), ...(g.free ? { topic: g.topic, verdicts: g.guesses.map(x => x.ok) } : {}), ...(g.relay ? { topic: g.topic, ...((g.same || []).length ? { same: g.same } : {}) } : {}) }))
   });
 
   function replay(m, r, saved) {
@@ -231,6 +259,7 @@
       if (g.phase === 'judge' && saved.verdicts[i] !== null) step('author', { type: 'judge', ok: saved.verdicts[i] });
     });
     if (saved.gaveUp) step(saved.gaveUp, { type: 'giveup', late: saved.late === true });
+    if (saved.same) saved.same.forEach(i => { const x = J.mark(g, i); if (x.error) throw new Error(x.error); g = x.state; });
     return g;
   }
   /* 草稿可以未完成，但每格必须合法 */
@@ -259,7 +288,7 @@
 
   /* 选新种子：从若干候选里挑和近期谜底重复最少的一套，越近的重复越要避开。recent 旧在前 */
   function fresh(recent, random, tries = 60, mode = 'solo', deck = 'all') {
-    const words = mode === 'pair' ? s => pairPlan(s) : s => plan(s, undefined, deck);
+    const words = mode === 'pair' ? s => pairPlan(s) : mode === 'few' ? s => fewPlan(s) : s => plan(s, undefined, deck);
     let best = null;
     for (let i = 0; i < tries && !(best && !best.cost); i++) {
       const seed = Math.floor(random() * 1e9), cost = words(seed).reduce((t, q) => t + recent.lastIndexOf(q.target) + 1, 0);
@@ -270,7 +299,7 @@
 
   // —— 每日挑战：同一天、同一版题库下人人同题，固定为一人局的熟练难度 ——
   /* 每天用哪一版题库：[从哪天起, 题组数]，按日期从早到晚排。加了题组后在末尾添一行，日期至少写到发布的第二天，当天的题就不会变 */
-  const DAILY_BANKS = [['2026-12-30', 18], ['2027-01-01', 21], ['2027-01-02', 24]];
+  const DAILY_BANKS = [['2026-12-30', 18], ['2027-01-01', 21], ['2027-01-02', 24], ['2027-01-03', 28]];
   const dailyBank = (day, table = DAILY_BANKS) => (table.filter(([from]) => from <= day).pop() || table[0])[1];
   const DAILY = 'mid', isDay = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
   const dayOf = d => [String(d.getFullYear()).padStart(4, '0'), ...[d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0'))].join('-'); // 按玩家手机上的日期
@@ -283,7 +312,7 @@
     return n;
   }
 
-  const api = { callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

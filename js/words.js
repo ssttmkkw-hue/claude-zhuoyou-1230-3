@@ -352,6 +352,63 @@
         [link('place', '热带海边', 'hot', 'water yellow flat blue'), link('food', '清甜的椰汁', 'white water', 'cold tasty clear')], 'slim food up'),
       word('plant', '含羞草', 'small green quiet', 'fast sharp soft pink secret danger slim flat',
         [link('feel', '害羞', 'quiet pink', 'secret love hot'), link('person', '碰它一下的人', 'soft', 'small fast joy')], 'green feel small')
+    ] },
+    // 以下为第 17 轮新增：天象、衣物、时间、心情也补到十二个词；「说不清」专收抽象的心情
+    { id: 'weather', name: '天色', items: [
+      word('sky', '太阳', 'round glow up big', 'hot yellow red wish old danger love',
+        [link('plant', '追着它的向日葵', 'yellow round', 'up hot many'), link('wear', '墨镜', 'dark pair', 'clear hot small')], 'glow plant round'),
+      word('sky', '冰雹', 'cold round danger', 'hard fall small white loud many clear fast',
+        [link('vehicle', '被砸坏的车', 'hard', 'loud danger fall flat'), link('food', '像冰块', 'cold clear', 'hard small square')], 'cold vehicle round'),
+      word('sky', '大雾', 'white quiet slow', 'soft secret vanish dark water cold big danger hollow',
+        [link('vehicle', '不敢开快的车', 'slow glow', 'danger quiet'), link('feel', '看不清前路', 'secret', 'dark danger slow vanish')], 'slow feel white'),
+      word('sky', '龙卷风', 'fast danger loud', 'spin big up slim dark tail curve hollow old',
+        [link('tool', '像个漏斗', 'hollow slim', 'spin up sharp round'), link('place', '被卷走的房顶', 'fly up', 'danger vanish fall square')], 'danger tool fast'),
+      word('sky', '极光', 'glow quiet slow', 'green colorful cold dark twinkle curve wish watch big joy blue',
+        [link('place', '北极', 'cold', 'white big dark quiet'), link('wear', '像飘动的绸带', 'soft slim', 'colorful green curve')], 'quiet place glow'),
+      word('sky', '乌云', 'dark big slow', 'soft sad water many fly bw danger',
+        [link('feel', '心情不好', 'sad', 'dark slow quiet'), link('time', '快下雨的时候', 'water dark', 'fast danger quiet')], 'dark feel big')
+    ] },
+    { id: 'outfit', name: '穿戴', items: [
+      word('wear', '领带', 'slim quiet colorful', 'up stripe soft tail read hard spot curve blue sharp',
+        [link('person', '上班的人', 'quiet read', 'many slow fast up'), link('place', '写字楼', 'up square', 'big hard indoor many')], 'slim person quiet'),
+      word('wear', '戒指', 'round small love', 'hard glow twinkle hollow wish yellow party secret',
+        [link('person', '新娘', 'love white', 'pair joy twinkle'), link('time', '求婚那天', 'joy love', 'wish party fast secret')], 'round person small'),
+      word('wear', '泳衣', 'small soft colorful', 'water pink hot joy surface fast flat blue',
+        [link('place', '游泳池', 'water', 'blue square big surface under'), link('time', '夏天', 'hot', 'water joy')], 'small time soft'),
+      word('wear', '睡衣', 'soft quiet big', 'indoor dark slow love pink spot colorful old',
+        [link('time', '晚上', 'dark quiet', 'slow indoor'), link('tool', '枕头和被子', 'soft', 'white flat square hot indoor')], 'quiet time soft'),
+      word('wear', '羽绒服', 'big hot soft', 'white hollow store dark fly round red smell',
+        [link('animal', '鸭子的绒毛', 'white soft', 'small fly many'), link('sky', '寒潮', 'cold', 'white fast danger fall')], 'soft animal hot'),
+      word('wear', '旗袍', 'slim red old', 'curve soft colorful love slow watch twinkle flat pink party',
+        [link('person', '老上海的小姐', 'old', 'slim slow love quiet'), link('tool', '绣花针', 'sharp small', 'slim hard colorful')], 'slim tool old')
+    ] },
+    { id: 'days', name: '日子', items: [
+      word('time', '情人节', 'love pair joy', 'pink party secret wish red sad tasty hot',
+        [link('plant', '一束玫瑰', 'red', 'love many pink smell sharp'), link('food', '巧克力', 'dark small', 'love tasty square soft')], 'joy food love'),
+      word('time', '清明节', 'sad quiet old slow', 'green love water up fly wish',
+        [link('sky', '细雨', 'water', 'sad slim cold quiet fall'), link('person', '去世的亲人', 'old', 'love sad quiet vanish under')], 'quiet person slow'),
+      word('time', '暑假', 'hot joy slow', 'big many loud wish vanish green party',
+        [link('person', '学生', 'small joy', 'many read loud'), link('place', '游泳池和海边', 'water', 'hot blue surface joy')], 'joy place slow'),
+      word('time', '周末', 'joy slow quiet pair', 'vanish wish indoor love soft watch tasty',
+        [link('tool', '不用响的闹钟', 'quiet', 'round loud vanish'), link('place', '商场', 'many', 'indoor loud big colorful joy')], 'pair tool slow'),
+      word('time', '午夜', 'quiet secret danger', 'dark cold vanish round old slow',
+        [link('sky', '满天星星', 'twinkle', 'many small glow dark'), link('feel', '睡不着', 'quiet sad', 'dark slow wish danger')], 'quiet sky danger'),
+      word('time', '愚人节', 'joy secret loud', 'danger fast many party fall colorful',
+        [link('person', '上当的朋友', 'joy', 'sad loud secret fast'), link('tool', '整人的盒子', 'secret square', 'joy danger small hollow')], 'secret tool joy')
+    ] },
+    { id: 'knot', name: '说不清', items: [
+      word('feel', '拖延', 'slow wish quiet', 'sad many secret fall old',
+        [link('time', '最后一天', 'fast', 'vanish danger loud hot'), link('tool', '没动的作业本', 'read flat', 'white many square quiet')], 'slow tool wish'),
+      word('feel', '尴尬', 'hot red quiet', 'secret hard cold vanish slow danger',
+        [link('person', '盯着你的人', 'many watch', 'quiet loud joy'), link('place', '想钻的地缝', 'under small', 'dark slim secret hollow')], 'quiet place hot'),
+      word('feel', '吃醋', 'hot sad love', 'red secret pair loud watch sharp pink danger',
+        [link('food', '一瓶醋', 'sharp', 'smell dark water old'), link('person', '和别人说笑的恋人', 'pair love', 'joy watch pink')], 'hot food love'),
+      word('feel', '犹豫', 'slow quiet pair', 'spin wish curve many secret soft',
+        [link('place', '岔路口', 'pair', 'slim sharp curve many'), link('time', '半天过去了', 'slow', 'vanish quiet')], 'quiet place slow'),
+      word('feel', '幸福', 'love hot quiet', 'joy soft wish glow tasty party pink pair',
+        [link('person', '一家人', 'many love', 'pair joy old small'), link('place', '家', 'indoor', 'hot small love soft')], 'hot person love'),
+      word('feel', '着急', 'hot loud danger', 'fast red spin up wish many',
+        [link('animal', '热锅上的蚂蚁', 'small many', 'hot fast spin'), link('time', '快迟到了', 'fast', 'loud danger vanish')], 'hot animal loud')
     ] }
   ];
 
@@ -506,7 +563,32 @@
     柳树: '| person:sad slim | time:green hot | feel:sad quiet | tool:slim soft | animal:small loud up | wear:slim soft',
     蘑菇: '| food:tasty hot soft | place:green dark quiet | person:small slow | feel:danger tasty | animal:small slow | time:water | wear:round',
     椰子树: '| person:up watch | animal:up fast hard | sky:hot glow fast | feel:slow joy | tool:hard round hollow | time:hot',
-    含羞草: '| animal:small secret | time:fast | tool:slim | place:green small | sky:fast soft | food:small'
+    含羞草: '| animal:small secret | time:fast | tool:slim | place:green small | sky:fast soft | food:small',
+    // 第 17 轮的四组
+    太阳: '| time:hot glow up | person:hot old | place:yellow hot flat | feel:hot joy wish love | tool:round glow hot | food:round yellow | animal:loud up red | sky:blue white',
+    冰雹: '| tool:hard round white loud | plant:fall danger | feel:danger loud | person:danger fast | time:hot fast | sky:cold loud dark | place:white cold',
+    大雾: '| place:white up vanish | person:slow quiet vanish | time:cold white quiet | wear:white soft | tool:clear glow loud | sky:white soft flat | animal:quiet secret | food:white soft water',
+    龙卷风: '| vehicle:up fly fall | feel:danger loud | animal:fly fall slim | person:danger fast | time:fast danger | sky:dark loud | plant:fall up',
+    极光: '| person:watch joy pair | feel:joy wish quiet love | time:dark cold quiet | sky:dark twinkle | tool:glow electric colorful | animal:white big',
+    乌云: '| person:fast sad | wear:dark soft | tool:hollow round up | sky:water loud fall | place:dark | food:soft | animal:dark big slow',
+    领带: '| tool:slim flat | feel:up hard quiet | time:love old | wear:white square | animal:slim tail',
+    戒指: '| feel:love joy wish | tool:round hollow | place:quiet twinkle | wear:white | food:round hollow | animal:round glow',
+    泳衣: '| person:fast water small | sky:hot glow | feel:joy | tool:round clear | animal:water fast | wear:small clear',
+    睡衣: '| person:quiet slow indoor | place:indoor quiet soft | feel:quiet joy soft | sky:dark quiet round | animal:soft small',
+    羽绒服: '| time:cold | place:cold white up | person:cold round | feel:hot | tool:round soft | plant:white soft | food:round white',
+    旗袍: '| time:old party | place:old | feel:love quiet | plant:pink many red | sky:quiet | food:old quiet water | wear:up pair',
+    情人节: '| person:love pair joy | feel:love joy wish | wear:twinkle round small | place:dark quiet watch tasty | sky:twinkle dark | tool:secret read glow',
+    清明节: '| place:up green quiet old | plant:green slim soft white | feel:sad quiet love old | food:green soft round small | tool:hot vanish slim | animal:slow big',
+    暑假: '| sky:hot glow loud | food:cold round red green | feel:joy wish quiet | animal:loud small | tool:read many cold spin | vehicle:fast up | wear:small round',
+    周末: '| person:many love pair joy | feel:joy quiet soft | food:tasty hot | sky:up glow | vehicle:slow many | wear:soft',
+    午夜: '| person:quiet slow secret | place:dark quiet hollow | animal:dark quiet fly watch | tool:round loud old | food:hot tasty | vehicle:slow vanish | wear:soft twinkle',
+    愚人节: '| feel:joy fast danger | food:sharp secret hot | animal:fast small water | place:many read loud | wear:colorful sharp',
+    拖延: '| person:quiet slow | feel:danger sad joy | place:indoor soft | animal:slow hard small | sky:dark | food:tasty many',
+    尴尬: '| feel:red hot sad | time:slow quiet | sky:cold bw | plant:red round | food:hot red | animal:bw fly quiet | wear:pair red hollow | tool:quiet vanish',
+    吃醋: '| feel:sad hot danger | place:sharp hot | time:love dark | plant:red sharp | animal:sharp hot loud | sky:dark',
+    犹豫: '| person:quiet slow spin | feel:danger sad wish | tool:pair spin flat round | food:many pair | animal:slow | vehicle:slow',
+    幸福: '| food:tasty hot love | time:slow old party | animal:soft small love | sky:glow hot colorful | feel:joy soft | tool:hot soft | plant:pink colorful',
+    着急: '| person:fast loud hot | tool:loud fast round | feel:danger hot | vehicle:slow many fast | sky:fast loud | place:fast many | food:hot'
   };
   /* 第 10 轮随新图标增补：格式同 MORE，已有的弱关联会并入，不另起一条 */
   const MORE_NEW = {
@@ -560,7 +642,11 @@
     积木: 'yellow read party', 气球: 'curve store many', 陀螺: 'watch danger curve', 魔方: 'joy secret flat watch', 布娃娃: 'sad watch', 遥控车: 'watch slow danger',
     孙悟空: 'sharp glow secret small party', 嫦娥: 'big watch slim', 哪吒: 'round wish sad electric', 灰姑娘: 'glow vanish', 小红帽: 'sad secret tasty old', 美人鱼: 'fall soft small',
     鸡蛋: 'fall indoor', 豆腐: 'fall smell love', 巧克力: 'yellow wish party', 咖啡: 'joy music read', 汉堡: 'square yellow joy', 苹果: 'love wish yellow danger', 公交车: 'store watch blue yellow', 摩托车: 'red tail joy', 直升机: 'watch big round', 马车: 'twinkle party spin wish', 帆船: 'up joy pair', 缆车: 'glow joy slim cold',
-    樱花: 'party wish old', 枫树: 'hot vanish spin', 柳树: 'love hot watch', 蘑菇: 'secret hollow smell up fast', 椰子树: 'hot old watch', 含羞草: 'love vanish watch'
+    樱花: 'party wish old', 枫树: 'hot vanish spin', 柳树: 'love hot watch', 蘑菇: 'secret hollow smell up fast', 椰子树: 'hot old watch', 含羞草: 'love vanish watch',
+    太阳: 'twinkle joy spin', 冰雹: 'twinkle vanish electric', 大雾: 'smell slim', 龙卷风: 'watch vanish sharp', 极光: 'vanish pink slim secret', 乌云: 'loud wish flat',
+    领带: 'red love party', 戒指: 'old pair white', 泳衣: 'slim watch', 睡衣: 'hot stripe joy', 羽绒服: 'cold slow square', 旗袍: 'hard quiet secret',
+    情人节: 'music smell watch soft', 清明节: 'cold fall white tasty', 暑假: 'fast read colorful watch', 周末: 'party loud music hot', 午夜: 'sad glow love wish twinkle', 愚人节: 'hollow tasty small',
+    拖延: 'vanish joy danger read', 尴尬: 'sad joy small bw', 吃醋: 'smell dark tasty', 犹豫: 'sad hard danger', 幸福: 'colorful old music smell', 着急: 'electric small sad'
   }).forEach(([w, ids]) => L(ids).forEach(id => { FAR[id] = FAR[id] ? `${FAR[id]} ${w}` : w; }));
   /* 第 15 轮：同组里原先只靠一个属性分得开的词，各补一个区分点，格式同 MORE。
      香蕉皮会滑倒，礼服配白手套，毛笔蘸墨，象棋两人对下，想家想的是屋里，后悔像被刺了一下，公鸡好斗，春节烟花升空，哪吒是莲花化身 */
@@ -580,7 +666,9 @@
     孔雀 like at;鹦鹉 like/need at;猫头鹰 at need;公鸡 at need;鸽子 at use;天鹅 at like;积木 like use;气球 at at;陀螺 need at;魔方 use -;布娃娃 need/inside use;遥控车 like need
     孙悟空 from/like need;嫦娥 at at/need;哪吒 need from;灰姑娘 need at;小红帽 - at;美人鱼 like/from at
     鸡蛋 from at;豆腐 from need;巧克力 like at/use;咖啡 at/use use;汉堡 from at;苹果 from -;公交车 at use/inside;摩托车 need use/need;直升机 like at;马车 need use/inside;帆船 need at;缆车 at need
-    樱花 at -;枫树 at -;柳树 at at;蘑菇 at like;椰子树 at inside;含羞草 like -`
+    樱花 at -;枫树 at -;柳树 at at;蘑菇 at like;椰子树 at inside;含羞草 like -
+    太阳 use -;冰雹 at/use like;大雾 at -;龙卷风 like at;极光 at like;乌云 like/from at;领带 use at;戒指 use at/use;泳衣 at/use at;睡衣 at/use need/at;羽绒服 from at/use;旗袍 use from/need
+    情人节 inside/need inside/need;清明节 at need;暑假 use/inside at;周末 - at;午夜 at/inside at;愚人节 need need/inside;拖延 at at/from;尴尬 from need;吃醋 like from;犹豫 at/from like;幸福 need at/need;着急 like at/from`
     .split(/[;\n]/).map(x => L(x.trim())).map(([w, ...r]) => [w, r.map(x => (x === '-' ? [] : x.split('/')))]));
   /* 弱关联只认最稳妥的几种：地点、时间、天象是「常在」，动物的食物是「需要」，物品给人是「用于」 */
   const weakRel = (main, cls) => (['place', 'time', 'sky'].includes(cls) ? ['at'] : main === 'animal' && cls === 'food' ? ['need'] : ['tool', 'wear', 'food', 'vehicle'].includes(main) && cls === 'person' ? ['use'] : []);
@@ -600,9 +688,9 @@
   }));
   /* 题包：每包至少六组，一局六题才能取自六个不同题组。bank 是题包出现时的题组数，更早的口令和存档没有题包 */
   const DECKS = [
-    { id: 'nature', name: '自然', groups: L('animal plant sky tiny sea land bird wood') },
-    { id: 'life', name: '生活', groups: L('food vehicle tool place wear home toy meal ride') },
-    { id: 'people', name: '人文', groups: L('person festival music job craft mood story') }
+    { id: 'nature', name: '自然', groups: L('animal plant sky tiny sea land bird wood weather') },
+    { id: 'life', name: '生活', groups: L('food vehicle tool place wear home toy meal ride outfit') },
+    { id: 'people', name: '人文', groups: L('person festival music job craft mood story days knot') }
   ];
   const DECK_BANK = 18;
   GROUPS.forEach(g => { g.words = g.items.map(w => w.name); });
