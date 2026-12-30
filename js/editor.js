@@ -1,0 +1,94 @@
+/* 线索编辑器：纯状态函数，不碰界面，也不知道谜底。
+   状态 = { groups: 3×[物类, 属性, 属性, 属性], active: {g,s}|null, past, future }
+   格子位置固定，移除后不左移，避免连点误删相邻图标。 */
+(function (root) {
+  'use strict';
+  const { ICONS } = root.TY && root.TY.icons ? root.TY.icons : require('./icons.js');
+  const MAX_ICONS = 8, GROUPS = 3, SLOTS = 4;
+
+  const blank = () => Array.from({ length: GROUPS }, () => Array(SLOTS).fill(null));
+  const create = () => ({ groups: blank(), active: { g: 0, s: 0 }, past: [], future: [] });
+  const count = st => st.groups.flat().filter(Boolean).length;
+  const slotKind = s => (s === 0 ? 'class' : 'attr');
+  const fail = (state, error) => ({ state, error });
+  const inRange = (g, s) => Number.isInteger(g) && Number.isInteger(s) && g >= 0 && g < GROUPS && s >= 0 && s < SLOTS;
+
+  function commit(st, groups, active) {
+    return { groups, active, past: st.past.concat({ groups: st.groups, active: st.active }), future: [] };
+  }
+  function withCell(groups, g, s, value) {
+    return groups.map((row, i) => (i === g ? row.map((v, j) => (j === s ? value : v)) : row));
+  }
+
+  function select(st, g, s) {
+    if (!inRange(g, s)) return fail(st, '没有这个格子');
+    return { state: Object.assign({}, st, { active: { g, s } }) };
+  }
+
+  /* 能否放入当前格；返回空串表示可以 */
+  function whyNot(st, id) {
+    const icon = Object.prototype.hasOwnProperty.call(ICONS, id) ? ICONS[id] : null;
+    if (!icon) return '没有这个图标';
+    if (!st.active) return '先点一个空格，再选图标';
+    const { g, s } = st.active;
+    if (st.groups[g][s]) return '这一格已有图标，先点它移除';
+    if (icon.kind !== slotKind(s)) return s === 0 ? '这一格要放物类图标' : '这一格要放属性图标';
+    if (icon.kind === 'attr' && st.groups[g].includes(id)) return `第 ${g + 1} 组已有「${icon.name}」`;
+    if (count(st) >= MAX_ICONS) return `最多放 ${MAX_ICONS} 个图标`;
+    return '';
+  }
+
+  function place(st, id) {
+    const error = whyNot(st, id);
+    if (error) return fail(st, error);
+    const { g, s } = st.active;
+    const groups = withCell(st.groups, g, s, id);
+    const next = groups[g].findIndex((v, i) => i > 0 && !v); // 自动移到本组下一个空属性格
+    return { state: commit(st, groups, next > 0 ? { g, s: next } : null) };
+  }
+
+  function remove(st, g, s) {
+    if (!inRange(g, s) || !st.groups[g][s]) return fail(st, '这一格是空的');
+    return { state: commit(st, withCell(st.groups, g, s, null), { g, s }) };
+  }
+
+  function clear(st) {
+    if (!count(st)) return fail(st, '还没有放图标');
+    return { state: commit(st, blank(), { g: 0, s: 0 }) };
+  }
+
+  function step(st, from, to, msg) {
+    if (!st[from].length) return fail(st, msg);
+    const target = st[from][st[from].length - 1];
+    return { state: Object.assign({}, st, {
+      groups: target.groups, active: target.active,
+      [from]: st[from].slice(0, -1),
+      [to]: st[to].concat({ groups: st.groups, active: st.active })
+    }) };
+  }
+  const undo = st => step(st, 'past', 'future', '没有可撤销的操作');
+  const redo = st => step(st, 'future', 'past', '没有可重做的操作');
+
+  /* 提交前检查；返回全部问题 */
+  function validate(groups) {
+    const errors = [];
+    if (!groups[0][0]) errors.push('第 1 组（主组）必须有一个物类图标');
+    groups.forEach((row, g) => {
+      const attrs = row.slice(1).filter(Boolean);
+      if (g > 0 && !row[0] && attrs.length) errors.push(`第 ${g + 1} 组有属性，还缺物类图标`);
+      if (new Set(attrs).size !== attrs.length) errors.push(`第 ${g + 1} 组有重复属性`);
+      row.forEach((id, s) => {
+        if (id && (!ICONS[id] || ICONS[id].kind !== slotKind(s))) errors.push(`第 ${g + 1} 组有图标放错了格子`);
+      });
+    });
+    if (groups.flat().filter(Boolean).length > MAX_ICONS) errors.push(`图标总数不能超过 ${MAX_ICONS} 个`);
+    return errors;
+  }
+
+  /* 猜者可见的线索：只含图标，不含空组 */
+  const snapshot = groups => groups.map((row, g) => ({ no: g + 1, cls: row[0], attrs: row.slice(1).filter(Boolean) })).filter(x => x.cls);
+
+  const api = { MAX_ICONS, GROUPS, SLOTS, create, count, slotKind, select, whyNot, place, remove, clear, undo, redo, validate, snapshot };
+  root.TY = Object.assign(root.TY || {}, { editor: api });
+  if (typeof module !== 'undefined') module.exports = api;
+})(globalThis);
