@@ -53,6 +53,9 @@
     return codes.length >= MAX ? { error: `一组最多 ${MAX} 道，先拿掉一道` } : { codes: [...codes, code] };
   }
 
+  /* 把第 i 道往前挪一位 */
+  const raise = (codes, i) => (i > 0 && i < codes.length ? codes.map((c, k) => (k === i - 1 ? codes[i] : k === i ? codes[i - 1] : c)) : codes);
+
   // —— 猜：最多三次。写答案的题没有出题者在场，字面不同先算没中，看过谜底后由猜的人自己认定 ——
   const create = q => ({ q, guesses: [], end: null }); // end 是 null、'hit'、'miss'、'open'（直接看谜底）
   const letters = J.letters, fail = (state, error) => ({ state, error });
@@ -129,7 +132,7 @@
     return { code: !!code, width: W, height: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" fill="#1d2b33"><rect width="${W}" height="${H}" fill="#f4f1e8"/><rect width="${W}" height="104" fill="#1f4e5f"/>${text(PAD, 68, 42, count > 1 ? `图标谜题 · ${count} 道` : '图标谜题', 'fill="#fff" font-weight="700"')}${text(W - PAD, 66, 24, '图标翻译社', 'fill="#fff" text-anchor="end"')}${out.join('')}</svg>` };
   }
 
-  const api = { TRIES, MAX, encode, decode, encodeSet, decodeSet, tidy, gather, run, points, total, play, next, pack, unpack, create, guess, reveal, claim, left, hint, picture };
+  const api = { TRIES, MAX, encode, decode, encodeSet, decodeSet, tidy, gather, raise, run, points, total, play, next, pack, unpack, create, guess, reveal, claim, left, hint, picture };
   root.TY = Object.assign(root.TY || {}, { riddle: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

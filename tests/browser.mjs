@@ -91,7 +91,7 @@ try {
   const tapAt = async p => { await down(p); await up(); await sleep(30); };
   // 弹层刚出现时按钮有连点保护，先等它结束
   // 首页分两层，点之前先走到它在的那一层；写成 '#levels ...' 的按开头认
-  const PAGE = { '#solo': '1', '#quiz': '1', '#few': '1', '#card': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#relay': '3', '#packs': '2', '#bundle': '1', '#riddle': '', '#gift': '', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
+  const PAGE = { '#solo': '1', '#quiz': '1', '#few': '1', '#card': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#relay': '3', '#packs': '2', '#bundle': '1', '#riddle': '', '#gift': '', '#daily': '', '#weekly': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
   const lobby = async sel => {
     const id = sel.split(' ')[0], now = await ev(`(()=>{const h=document.getElementById('home');return h.hidden?null:h.dataset.lobby})()`);
     if (now === null || now === 'invite' || !(id in PAGE || ANY.includes(id)) || await ev(`!!document.querySelector(${J(sel)})?.offsetParent`)) return;
@@ -754,7 +754,7 @@ try {
     const seen = () => ev(`[...document.querySelectorAll('.modes button')].filter(b=>b.offsetParent).map(b=>b.id).join()`);
     await check(`${V} 首页两层：三个大入口，返回接得住焦点，一键再来一局；选题包后六题都出自它，朋友打开链接也一样`, async () => {
       const top = () => ev(`[...document.querySelectorAll('#home button')].filter(b=>b.offsetParent).map(b=>b.id||b.dataset.who).join()`);
-      await load(SEED, null); assert.equal(await top(), 'learn,1,2,3,daily,demo,profile-go,home-help'); await audit('新玩家首页'); await shot(`${w}-home15-new`);
+      await load(SEED, null); assert.equal(await top(), 'learn,1,2,3,daily,weekly,demo,profile-go,home-help'); await audit('新玩家首页'); await shot(`${w}-home15-new`);
       await tap('#learn'); assert.match(await title(), /新手教学 1\/3/); await tapAt({ x: w / 2, y: 20 }); await settle();
       await tap('#who [data-who="1"]'); assert.equal(await seen(), 'solo,few,quiz,card'); assert.equal(await text('#home-title'), '单人游戏'); assert.equal(await ev('document.activeElement.id'), 'home-title'); await audit('单人'); await shot(`${w}-home15-1`);
       await tap('#back'); assert.equal(await ev('document.activeElement.dataset.who'), '1'); await tap('#who [data-who="2"]'); assert.equal(await seen(), 'duo,free,pair'); await audit('双人'); await shot(`${w}-home15-2`);
@@ -763,7 +763,7 @@ try {
       await tap('#levels [data-level=mini]'); await tap('#solo'); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target);
       await open(SEED); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target, '刷新后仍是同一题');
       for (let i = 0; i < 4; i++) { await settle(); await giveUp(); await go('#go'); }
-      assert.match(await text('#board .seed'), /自然题包/); await go('#home-go'); await settle(); assert.equal(await top(), 'resume,last,1,2,3,daily,demo,profile-go,home-help'); assert.equal(await text('#last'), '再来一局人机搭档极简 · 自然'); await audit('老玩家首页'); await shot(`${w}-home15-last`); await go('#resume'); await go('#share'); const url = /six=(\S+)/.exec(await ev(`document.querySelector('#sheet textarea').value`))[1]; assert.match(url, /-nature$/);
+      assert.match(await text('#board .seed'), /「自然」题包/); await go('#home-go'); await settle(); assert.equal(await top(), 'resume,last,1,2,3,daily,weekly,demo,profile-go,home-help'); assert.equal(await text('#last'), '再来一局人机搭档极简 · 自然'); await audit('老玩家首页'); await shot(`${w}-home15-last`); await go('#resume'); await go('#share'); const url = /six=(\S+)/.exec(await ev(`document.querySelector('#sheet textarea').value`))[1]; assert.match(url, /-nature$/);
       await ev(`Storage.prototype.setItem=()=>{};localStorage.clear()`); await cdp('Page.navigate', { url: BASE + '?six=' + url }); await sleep(600);
       assert.match(await text('#home-text'), /「自然」题包/); assert.equal(await seen(), 'solo,duo'); await audit('受邀首页'); await shot(`${w}-invite12`); await tap('#duo'); await go('#take'); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target);
       for (let i = 0; i < 4; i++) { if (i) { await go('#go'); await go('#take'); } await settle(); await giveUp(); } await go('#go'); await go('#home-go'); await go('#last'); assert.equal(await screen(), 'cover', '一键开局');
@@ -1075,7 +1075,7 @@ try {
       await load(SEED, null); await tap('#card'); await make19('糖葫芦', 'food', 'red'); await go('.ask-add'); assert.equal(await title(), '攒着的谜题'); assert.match(await text('#bundle-box p'), /「糖葫芦」放进来了。攒够两道/); await settle(); await audit('攒了一道'); await tap('#sheet-actions button:first-child');
       await go('.ask-add'); assert.match(await text('#bundle-box p'), /已经在里面了/); await go('#sheet-actions button:first-child'); await go('#go'); await make19('老师傅', 'person', 'old'); await settle(); await audit('做好页两个按钮'); await shot(`${w}-ask-pair`); await go('.ask-add'); await go('#sheet-actions button:first-child'); await go('#go'); await make19('冰淇淋', 'food', 'cold'); await go('.ask-add'); await settle(); await audit('攒了三道'); await shot(`${w}-bundle`);
       await open(); await go('#menu'); await tap('#sheet-actions button:nth-child(2)'); await go('#who [data-who="1"]'); await settle(); await audit('单人页有攒着的谜题'); await shot(`${w}-bundle-home`); assert.match(await text('#bundle'), /3 道/); assert.ok(!(await ev(`document.getElementById('home').textContent`)).includes('糖葫芦')); await tap('#bundle');
-      await go('.brow:nth-child(3) button'); assert.match(await text('#bundle-box p'), /「老师傅」拿掉了/); assert.equal(await actions(), '关闭,清空,发这一组'); await go('#sheet-actions button:last-child'); await picReady(); await settle(); await audit('发一组'); await shot(`${w}-bundle-send`); const msg = await box(), link = await linkIn(); assert.match(msg, /2 道谜题，先看第 1 道/); assert.ok(!/糖葫芦|冰淇淋/.test(msg)); assert.deepEqual(R18.decodeSet(link.split('ask=')[1]).map(q => q.target), ['糖葫芦', '冰淇淋']); await scan('.card-pic', link, 0, 36, 24, `${w}-qr-set`);
+      await go('.brow:nth-child(3) button:last-child'); assert.match(await text('#bundle-box p'), /「老师傅」拿掉了/); assert.equal(await actions(), '关闭,清空,发这一组'); await go('#sheet-actions button:last-child'); await picReady(); await settle(); await audit('发一组'); await shot(`${w}-bundle-send`); const msg = await box(), link = await linkIn(); assert.match(msg, /2 道谜题，先看第 1 道/); assert.ok(!/糖葫芦|冰淇淋/.test(msg)); assert.deepEqual(R18.decodeSet(link.split('ask=')[1]).map(q => q.target), ['糖葫芦', '冰淇淋']); await scan('.card-pic', link, 0, 36, 24, `${w}-qr-set`);
       await tap('#sheet-actions button'); await go('#bundle'); await go('#sheet-actions button:nth-child(2)'); assert.equal(await title(), '清空这一组？'); await go('#sheet-actions button:last-child'); assert.equal(await ev(`document.getElementById('bundle').hidden`), true); assert.deepEqual((await saved('record')).bundle, []);
     });
     await check(`${V} 猜一组：没玩过的朋友打开，逐道猜，刷新接着猜，认定同义，看总成绩并回复`, async () => {
@@ -1102,6 +1102,56 @@ try {
     const full = i => ({ target: '一二三四五六七八九' + i, topic: '吃喝', words: Array.from({ length: 6 }, (_, k) => k === 2 ? '一二三四五六七八九' + i : `甲乙丙丁戊己庚辛${i}${k}`), snapshot: [{ no: 1, cls: 'food', attrs: ['red', 'hot', 'round'] }, { no: 2, cls: 'plant', attrs: ['slim'], rel: 'from' }, { no: 3, cls: 'person', attrs: [] }] });
     const code = R18.encodeSet([0, 1, 2, 3, 4].map(full)), { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `Storage.prototype.setItem=()=>{throw new Error('满')}` });
     try { await riddleAt(code); for (let i = 0; i < 5; i++) { await audit(`满内容第 ${i + 1} 道`); if (!i) await shot('320-set-full'); await go('#sheet-actions button:first-child'); await go('#sheet-actions button:last-child'); await settle(); } assert.equal(await title(), '猜完了：0 / 15 分'); await audit('五道总成绩'); await shot('320-set-total5'); } finally { await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+  });
+  // —— 第 20 轮：每周主题、调换攒着的谜题、抽词避开近几局写过的 ——
+  const goto20 = async url => { await ev('window.__old=1'); await cdp('Page.navigate', { url }); for (let i = 0; i < 80; i++) { await sleep(60); if (await Promise.race([ev(`!window.__old&&document.readyState==='complete'&&!!document.querySelector('#grid button')`).catch(() => false), sleep(3000)])) return settle(); } throw new Error('页面未就绪'); };
+  /* 把浏览器里的日期拨到某一天中午，跑完还原 */
+  const onDay = async (day, fn) => {
+    const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{const D=Date,o=new D('${day}T12:00:00')-D.now();globalThis.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(D.now()+o)}}}` });
+    try { return await fn(); } finally { await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+  };
+  const playOut = async six => { for (let i = 0; i < 6; i++) { await settle(); if (await screen() === 'edit') await giveUp(); else await guess(six[i].target); await go('#go'); } };
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    const V = `${w}×${h}`;
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${V} 每周主题：开局、刷新续玩、记分、再玩不计；补上一周的；换周后换主题`, async () => {
+      const W1 = '2027-01-11', W0 = '2027-01-04', set = M.weekly(W1), six = M.plan(set.seed, set.bank, set.deck), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).weekly`);
+      await onDay('2027-01-17', async () => { // 周日，仍算前一个周一的那一周
+        await load(SEED, null); assert.equal(await text('#weekly'), '每周主题' + set.theme.name); await audit('首页'); await shot(`${w}-weekly-home`);
+        await tap('#weekly'); assert.equal(await title(), '本周主题：海边假日'); assert.equal(await ev(`document.querySelectorAll('[data-week]').length`), 2, '上线以前的不列'); await settle(); await audit('主题说明'); await shot(`${w}-weekly`);
+        await tap('#sheet-actions button:last-child'); assert.equal(await text('#target'), six[0].target); assert.deepEqual(await log(), { [W1]: null }); await open(); assert.equal(await text('#target'), six[0].target);
+        await go('#menu'); await tap('#sheet-actions button:last-child'); assert.equal(await text('#resume'), '继续每周主题（熟练），第 1 题'); await go('#weekly'); assert.equal(await screen(), 'edit', '没玩完时直接接着玩');
+        await settle(); await giveUp(); assert.equal(await ev(`document.querySelectorAll('.asks').length`), 0, '人人同题，不给发谜题'); await go('#go'); for (let i = 1; i < 6; i++) { await settle(); if (await screen() === 'edit') await giveUp(); else await guess(six[i].target); await go('#go'); }
+        assert.deepEqual(await log(), { [W1]: 9 }); assert.match(await text('#final-text'), /^每周主题「海边假日」。/); assert.match(await text('#board .seed'), /熟练难度 · 主题「海边假日」/); await settle(); await audit('主题成绩'); await shot(`${w}-weekly-final`);
+        await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /每周主题 · 熟练 · 主题「海边假日」[\s\S]*six=mid-28-\d+-seaside$/); await tap('#sheet-actions button'); await go('#home-go'); assert.equal(await text('#weekly-text'), '海边假日 · 9 分'); await settle(); await audit('有成绩的首页');
+        await go('#weekly'); assert.match(await text('#sheet'), /得 9 分.*不计成绩/); await go(`[data-week="${W0}"]`); assert.equal(await title(), '1 月 4 日那一周：上班的日子'); await settle(); await audit('前一周'); await tap('#sheet-actions button:last-child');
+        const old = M.weekly(W0), before = M.plan(old.seed, old.bank, old.deck); assert.equal(await text('#target'), before[0].target); await playOut(before); assert.deepEqual(await log(), { [W0]: 9, [W1]: 9 });
+        await go('#home-go'); await go('#weekly'); await go('#sheet-actions button:last-child'); await playOut(six.map(q => ({ target: q.target }))); assert.deepEqual(await log(), { [W0]: 9, [W1]: 9 });
+      });
+      await onDay('2027-01-18', async () => { await open(); if (await screen() !== 'home') await go('#home-go'); assert.equal(await text('#weekly-text'), '童年'); await go('#weekly'); assert.match(await text(`[data-week="${W1}"]`), /海边假日.*9 分/); });
+    });
+    await check(`${V} 攒着的谜题往前挪：连着点到第一道，次序存下来，发出去也是这个次序`, async () => {
+      const list = ['火锅', '寿司', '一二三四五六七八九十'].map(target => ({ target, topic: '不限', words: [], snapshot: [{ no: 1, cls: 'food', attrs: ['red', 'hot', 'round'] }] })), names20 = () => ev(`[...document.querySelectorAll('#bundle-box strong')].map(b=>b.textContent).join()`);
+      await load(SEED, null); await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ bundle: list.map(R18.encode) }))})`); await open(); await tap('#bundle'); await settle(); await audit('攒着的三道'); await shot(`${w}-bundle-move`);
+      assert.equal(await ev(`document.querySelectorAll('.brow:nth-child(2) .up').length`), 0, '第一道没有往前'); await tap('.brow:nth-child(4) .up'); assert.equal(await names20(), '火锅,一二三四五六七八九十,寿司'); assert.equal(await ev(`document.activeElement.getAttribute('aria-label')`), '「一二三四五六七八九十」往前挪一道'); await tap('.brow:nth-child(3) .up'); assert.equal(await names20(), '一二三四五六七八九十,火锅,寿司'); assert.match(await text('#bundle-box p'), /现在是第 1 道/); assert.equal(await isOpen(), true);
+      await open(); await tap('#bundle'); assert.equal(await names20(), '一二三四五六七八九十,火锅,寿司'); await go('.brow:nth-child(3) button:last-child'); assert.equal(await names20(), '一二三四五六七八九十,寿司', '拿掉的是火锅'); await go('#sheet-actions button:last-child'); await picReady(); assert.deepEqual(R18.decodeSet((await linkIn()).split('ask=')[1]).map(q => q.target), ['一二三四五六七八九十', '寿司']);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('朋友发来的正好是本周主题或今天的题：算数，第二次不算；两人玩不算；教过的联想不带进去', async () => {
+    const set = M.weekly('2027-01-11'), link = `${BASE}?six=mid-${set.bank}-${set.seed}-${set.deck}`, taught = { 天鹅: { attrs: ['hot'], links: {} } };
+    await onDay('2027-01-13', async () => {
+      await load(SEED, null); await goto20(link); assert.match(await text('#home-text'), /熟练难度，主题「海边假日」/); await audit('受邀玩主题'); await tap('#duo'); await sleep(100); let m = await saved('match'); assert.deepEqual([m.mode, m.weekly], ['duo', null]); assert.deepEqual((await saved('record')).weekly, {});
+      await ev(`localStorage.clear();Storage.prototype.setItem=()=>{}`); await goto20(link); await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ taught }))})`); await goto20(link); await tap('#solo'); m = await saved('match'); assert.deepEqual([m.weekly, m.daily, m.taught], ['2027-01-11', null, {}]); assert.deepEqual((await saved('record')).weekly, { '2027-01-11': null }); assert.equal((await saved('record')).last, null);
+      await go('#menu'); await tap('#sheet-actions button:last-child'); await go('#card'); await go('#sheet-actions button:last-child'); await goto20(link); await tap('#solo'); if (await isOpen()) await go('#sheet-actions button:last-child'); assert.match(await toastText(), /不计成绩/); assert.equal((await saved('match')).weekly, null);
+      await ev(`localStorage.clear();Storage.prototype.setItem=()=>{}`); await goto20(`${BASE}?six=mid-${M.dailyBank('2027-01-13')}-${M.dailySeed('2027-01-13')}`); await tap('#solo'); assert.equal((await saved('match')).daily, '2027-01-13');
+    });
+  });
+  await check('抽谜底会避开近几局写过的；全写过时照样抽得出', async () => {
+    const all = await ev(`TY.ideas.TOPICS.find(t=>t.name==='吃喝').words`), left = all.slice(0, 2);
+    await load(SEED, null); await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ drawn: all.slice(2) }))})`); await open(); await tap('#card'); await go('#topics [data-topic=吃喝]'); const got = new Set(); for (let i = 0; i < 8; i++) { await tap('#idea'); got.add(await ev(`document.getElementById('pen').value`)); }
+    assert.deepEqual([...got].sort(), [...left].sort()); const last = await ev(`document.getElementById('pen').value`); await tap('#written'); assert.equal((await saved('record')).drawn.at(-1), last);
+    await ev(`localStorage.clear();localStorage.setItem('tubiao-fanyishe:record',${J(J({ drawn: all }))});Storage.prototype.setItem=()=>{}`); await open(); await tap('#card'); await go('#topics [data-topic=吃喝]'); await tap('#idea'); assert.ok(all.includes(await ev(`document.getElementById('pen').value`)));
   });
   await check('控制台无错误，全部请求在本站子路径内', async () => {
     assert.deepEqual(problems, []);

@@ -2,7 +2,7 @@
    整局 = { id, mode, level, seed, take, bank, deck, close, deal, taught, limit, players, names, games }，games 是逐题的裁判局面，最后一个是当前题。
    bank 是开局时的题组数，taught 是开局时玩家教过 AI 的联想，两者整局不变。
    limit 是每版线索的出题限时（秒），0 为不限，计时由界面做。players 是聚会抢答和接力翻译的人数，其余模式为 0。
-   deck 是题包，all 为不限，只有一人局和两人局能选。names 是这两种玩法各座位的名字，其余模式为空。
+   deck 是题包或每周主题，all 为不限，只有一人局和两人局能选。names 是这两种玩法各座位的名字，其余模式为空。
    close 为真时候选词换成更像的（进阶难度，第 15 轮起）；旧存档和旧口令没有这一项，仍用原来的六个词。
    deal 是默契挑战用的词表版本（每种范围取前几个词），其余模式为 0。
    take 是原题重玩的次数，AI 出题据此换一条线索路径；第一次玩为 0，所以同一条口令人人遇到同样的线索。
@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const T = root.TY || {};
-  const { GROUPS, DECKS, DECK_BANK } = T.words || require('./words.js');
+  const { GROUPS, DECKS, DECK_BANK, THEMES } = T.words || require('./words.js');
   const { ICONS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
   const J = T.judge || require('./judge.js');
@@ -41,7 +41,8 @@
   const legalPlayers = (mode, n) => (isCrowd(mode) ? PLAYERS.includes(n) : n === 0);
 
   /* 题包：只有从题库选词的模式能选，且题库要新到有题包 */
-  const isDeck = (x, mode, bank) => x === 'all' || (DECKS.some(d => d.id === x) && (mode === 'solo' || mode === 'duo') && bank >= DECK_BANK);
+  const deckOf = id => DECKS.find(d => d.id === id) || THEMES.find(t => t.id === id);
+  const isDeck = (x, mode, bank) => x === 'all' || (!!deckOf(x) && (mode === 'solo' || mode === 'duo') && bank >= (deckOf(x).bank || DECK_BANK));
   /* 聚会的名字：最多四个字，没填的用座位称呼，重名的补上座位称呼 */
   const CALL = ['甲', '乙', '丙', '丁', '戊', '己'], MAX_NAME = 4;
   const tidyName = x => (typeof x === 'string' ? [...x.normalize('NFKC').replace(/\s+/g, ' ').trim()].slice(0, MAX_NAME).join('').trim() : '');
@@ -60,7 +61,7 @@
 
   /* 六题取自六个不同题组 */
   function plan(seed, bank = GROUPS.length, deck = 'all', close = false) {
-    const only = deck === 'all' ? null : DECKS.find(d => d.id === deck).groups;
+    const only = deck === 'all' ? null : deckOf(deck).groups;
     const pool = GROUPS.slice(0, bank).map((_, i) => i).filter(i => !only || only.includes(GROUPS[i].id));
     return Array.from({ length: SIZE }, (_, i) => {
       const [g] = pool.splice(A.draw(seed, 100 + i, pool.length), 1);
@@ -316,7 +317,21 @@
     return n;
   }
 
-  const api = { callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  // —— 每周主题：一周一个主题，从周一到周日人人同题，一人局的熟练难度。一周用周一的日期来记 ——
+  /* 从哪个周一起、前几个主题轮着来。加了主题就在末尾添一行，日期写还没到的周一，已经开始的那几周就不会变 */
+  const WEEKS = [['2026-12-28', 8]];
+  const utc = day => { const [y, m, d] = day.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; }; // 按日期数天，不受夏令时影响
+  const weekOf = d => dayOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7));
+  const isWeek = x => isDay(x) && (utc(x) + 3) % 7 === 0;
+  function weekly(week, table = WEEKS) {
+    const [from, n] = table.filter(([x]) => x <= week).pop() || table[0], i = (utc(week) - utc(from)) / 7;
+    const theme = THEMES[((i % n) + n) % n];
+    return { theme, deck: theme.id, bank: theme.bank, level: DAILY, seed: A.draw(+week.replace(/-/g, ''), 501, 1e9) };
+  }
+  /* 最近几周，不含这一周，近的在前；玩法上线以前的不算 */
+  const pastWeeks = (week, n) => Array.from({ length: n }, (_, i) => new Date((utc(week) - 7 * (i + 1)) * 864e5).toISOString().slice(0, 10)).filter(x => x >= WEEKS[0][0]);
+
+  const api = { WEEKS, weekOf, isWeek, weekly, pastWeeks, deckOf, callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -8,9 +8,9 @@
 
   // —— 发出去 ——
   const pick = v => ({ target: v.target, topic: v.topic || I.ANY, words: v.words, snapshot: v.snapshots[v.snapshots.length - 1] });
-  /* 结算页上的入口。每日挑战人人同题，发出去会漏题，不给 */
+  /* 结算页上的入口。每日挑战和每周主题人人同题，发出去会漏题，不给 */
   function buttons(v) {
-    if (app.daily || !v.target || !v.snapshots.length) return [];
+    if (app.shared || !v.target || !v.snapshots.length) return [];
     const add = button('攒成一组', () => {
       const r = R.gather(record.bundle, pick(v));
       if (r.codes) { record.bundle = r.codes; keep(); }
@@ -28,17 +28,29 @@
     box.append(...v.snapshots.flat().map(c => clueRow(c)));
     return [make('p', {}, `谜底是 <strong>${esc(v.target)}</strong>`), say(`朋友打开链接就能猜，最多 ${R.TRIES} 次。朋友会知道：${hintOf(v)}。`), ...buttons(v), box];
   }
-  /* 攒着的一组：列出谜底，能拿掉，够两道就能一起发 */
+  /* 攒着的一组：列出谜底，能拿掉、能调次序，够两道就能一起发 */
   function bundle(note) {
-    const list = record.bundle.map(R.decode), box = make('div', { id: 'bundle-box' }), line = say(`${note || ''}${!list.length ? '还没有谜题。打完一题，或做好一张谜题卡片，点「攒成一组」就会放到这里。' : list.length < 2 ? `攒够两道就能连成一组发出去，最多 ${R.MAX} 道。` : `朋友会从第 1 道猜到第 ${list.length} 道，最后看总成绩。`}`);
+    let list = record.bundle.map(R.decode);
+    const box = make('div', { id: 'bundle-box' }), line = say(`${note || ''}${!list.length ? '还没有谜题。打完一题，或做好一张谜题卡片，点「攒成一组」就会放到这里。' : list.length < 2 ? `攒够两道就能连成一组发出去，最多 ${R.MAX} 道。` : `朋友会从第 1 道猜到第 ${list.length} 道，最后看总成绩。`}`);
     line.setAttribute('role', 'status');
-    box.append(line, ...list.map((q, i) => {
+    const rows = () => list.map((q, i) => {
       const el = make('div', { className: 'brow' }, `<b>${i + 1}</b><p><strong>${esc(q.target)}</strong><small>${q.snapshot.map(names).join('；')}</small></p>`);
       const off = button('✕', () => { record.bundle = record.bundle.filter((_, k) => k !== i); keep(); drawHome(); bundle(`「${q.target}」拿掉了。`); });
       off.setAttribute('aria-label', `拿掉「${q.target}」`);
-      el.append(off);
+      const up = button('↑', () => { // 就地重画，能连着点
+        record.bundle = R.raise(record.bundle, i);
+        keep();
+        list = record.bundle.map(R.decode);
+        box.replaceChildren(line, ...rows());
+        line.textContent = `「${q.target}」现在是第 ${i} 道。`;
+        (box.querySelectorAll('.brow')[i - 1].querySelector('.up') || $('sheet-title')).focus({ preventScroll: true });
+      });
+      up.className = 'up';
+      up.setAttribute('aria-label', `「${q.target}」往前挪一道`);
+      el.append(...(i ? [up] : []), off);
       return el;
-    }));
+    });
+    box.append(line, ...rows());
     openSheet('攒着的谜题', [box], [['关闭', null, list.length < 2], ...(list.length ? [['清空', () => openSheet('清空这一组？', [say(`${list.length} 道谜题都会拿掉，不能恢复。已经发出去的链接不受影响。`)], [['取消', () => bundle(), true], ['清空', () => { record.bundle = []; keep(); drawHome(); }]])]] : []),
       ...(list.length > 1 ? [['发这一组', () => send(list), true]] : [])]);
   }

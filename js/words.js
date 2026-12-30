@@ -693,10 +693,22 @@
     { id: 'people', name: '人文', groups: L('person festival music job craft mood story days knot') }
   ];
   const DECK_BANK = 18;
+  /* 每周主题：写法和题包一样，只是范围按场景凑，一个题组可以属于几个主题。bank 是用得到的题组数。
+     已经发布的主题不能改题组，改了旧链接、旧存档和正在进行的那一周都会换题；新主题接在末尾，再到 match.js 的 WEEKS 添一行 */
+  const THEMES = [
+    { id: 'festive', name: '过年过节', groups: L('festival days meal craft toy wear outfit') },
+    { id: 'office', name: '上班的日子', groups: L('job person ride outfit mood knot') },
+    { id: 'seaside', name: '海边假日', groups: L('sea sky land vehicle bird tiny') },
+    { id: 'childhood', name: '童年', groups: L('toy story tiny animal music food') },
+    { id: 'trip', name: '出门旅行', groups: L('vehicle ride place land weather outfit') },
+    { id: 'hike', name: '山野散步', groups: L('animal plant wood tiny bird land sky') },
+    { id: 'indoors', name: '宅在家', groups: L('home tool meal food music toy') },
+    { id: 'oldtimes', name: '老时光', groups: L('craft music story days wood festival') }
+  ].map(t => ({ ...t, bank: 28 }));
   GROUPS.forEach(g => { g.words = g.items.map(w => w.name); });
   const BOOK = Object.fromEntries(GROUPS.flatMap(g => g.items.map(w => [w.name, w])));
 
-  const api = { GROUPS, BOOK, DECKS, DECK_BANK, FAR };
+  const api = { GROUPS, BOOK, DECKS, DECK_BANK, THEMES, FAR };
   root.TY = Object.assign(root.TY || {}, { words: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -111,3 +111,11 @@ console.table(LV.map((level, i) => ({ 难度: level, 认得全均分: know[i][0]
   const sum = Array.from({ length: 400 }, (_, i) => pts.slice(i * 6, i * 6 + 6).reduce((a, b) => a + b, 0));
   console.log(`最少图标，随手挑：单题均分 ${mean(pts).toFixed(2)}，没猜中 ${(100 * mean(pts.map(x => +!x))).toFixed(0)}%，整局均分 ${mean(sum).toFixed(1)}，过关率 ${(100 * mean(sum.map(x => +(x >= M.PASS)))).toFixed(0)}%；平均 ${mean(ways).toFixed(1)} 种说法，只有一种的占 ${(100 * mean(ways.map(x => +(x === 1)))).toFixed(0)}%`);
 }
+/* 每周主题：双方都用本地 AI 的策略，熟练难度，看各主题难易是否接近 */
+{
+  const { THEMES } = require('../js/words.js');
+  console.table(THEMES.map(t => {
+    const sums = Array.from({ length: 1000 }, (_, s) => M.plan(s, t.bank, t.id).reduce((sum, q, r) => sum + single(q.words, q.target, M.DAILY, s + r, v => A.author(v, M.DAILY)).points, 0));
+    return { 主题: t.name, 题组数: t.groups.length, 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.PASS)))).toFixed(0) + '%' };
+  }));
+}

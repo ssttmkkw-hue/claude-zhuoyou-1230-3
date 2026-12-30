@@ -1,7 +1,7 @@
 // 运行：node --test tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GROUPS, BOOK } = require('../js/words.js');
+const { GROUPS, BOOK, DECKS, THEMES } = require('../js/words.js');
 const { ICONS } = require('../js/icons.js');
 const E = require('../js/editor.js');
 const J = require('../js/judge.js');
@@ -770,4 +770,27 @@ test('词包链接：来回一致，带空格的词不拆开，最长也读得�
   for (const p of [{ name: '同事', words: ['老王', '小李'] }, { name: '剧', words: ['Tom Cat'] }, { name: '<i>', words: Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0') + '一二三四五六七八') }]) { const code = K.encode(p); assert.deepEqual(K.decode(code), p); assert.equal(R.decodeSet(code), null); assert.deepEqual(K.put([], -1, p.name, K.listing(p.words)).list, [p]); assert.equal(K.decode(code.slice(1)), null); assert.equal(K.decode(code + 'A'), null); }
   for (const x of [['pack', '同事', []], ['pack', '', ['一']], ['pack', '一二三四五', ['一']], ['pack', '同事', ['一', '一']], ['pack', '同事', ['一', 3]], ['pack', '同事', ['一、二']], ['pack', '同事', ['一二三四五六七八九十一']], ['pack', '同事', Array.from({ length: 61 }, (_, i) => 'w' + i)], ['pack', '同事', '一'], [1, '同事', ['一']], null, 3]) assert.equal(K.decode(seal(x)), null, JSON.stringify(x));
   for (const x of [null, '', 'abc', OLD_ASK]) assert.equal(K.decode(x), null); assert.ok(K.same({ name: 'a', words: ['x'] }, { name: 'a', words: ['x'] })); assert.ok(!K.same({ name: 'a', words: ['x'] }, { name: 'a', words: ['x', 'y'] }));
+});
+
+// —— 第 20 轮：每周主题、调换谜题次序、抽词避开近几局写过的 ——
+test('每周主题：周一到周日同一套，跨月跨年和夏令时都数得对；主题轮着来，加主题不影响已经开始的周', () => {
+  const at = (y, m, d, h = 12) => M.weekOf(new Date(y, m - 1, d, h)); assert.deepEqual([at(2026, 12, 28, 0), at(2027, 1, 3, 23), at(2027, 1, 4, 0), at(2027, 3, 29)], ['2026-12-28', '2026-12-28', '2027-01-04', '2027-03-29']);
+  assert.ok(M.isWeek('2026-12-28') && !M.isWeek('2026-12-29') && !M.isWeek('x') && !M.isWeek(null));
+  let day = new Date(2026, 11, 28), prev = null; for (let i = 0; i < 7 * 60; i++, day.setDate(day.getDate() + 1)) { const w = M.weekOf(day); assert.ok(M.isWeek(w), w); if (i % 7 === 0) { assert.notEqual(w, prev); assert.equal(M.weekly(w).theme, THEMES[i / 7 % 8]); } else assert.equal(w, prev); prev = w; }
+  const table = [['2026-12-28', 2], ['2027-01-25', 3]]; assert.deepEqual(['2026-12-28', '2027-01-04', '2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08'].map(w => THEMES.indexOf(M.weekly(w, table).theme)), [0, 1, 1, 0, 1, 2]);
+  assert.deepEqual(M.pastWeeks('2026-12-28', 3), []); assert.deepEqual(M.pastWeeks('2027-01-11', 3), ['2027-01-04', '2026-12-28']); assert.equal(M.pastWeeks('2027-06-07', 3).length, 3);
+  // 写死第一周的题：改动了主题的题组或抽题，这里会报错
+  const w = M.weekly('2026-12-28'); assert.deepEqual(M.plan(w.seed, w.bank, w.deck).map(q => q.target), ['围巾', '春节', '折扇', '遥控车', '清明节', '睡衣']);
+});
+test('主题：每个至少六组，名字和代号不重复；六题都出自它，口令和存档带得上；旧题库和别的模式不能选', () => {
+  const ids = [...THEMES, ...DECKS].map(t => t.id); assert.equal(new Set(ids).size, ids.length); assert.ok(ids.every(id => /^[a-z]+$/.test(id))); assert.equal(new Set(THEMES.map(t => [...t.groups].sort().join())).size, THEMES.length);
+  for (const t of THEMES) {
+    assert.ok(t.groups.length >= M.SIZE && new Set(t.groups).size === t.groups.length); for (const id of t.groups) assert.ok(GROUPS.findIndex(g => g.id === id) >= 0 && GROUPS.findIndex(g => g.id === id) < t.bank, id);
+    for (let s = 0; s < 40; s++) { const from = M.plan(s, t.bank, t.id).map(q => GROUPS.find(g => g.words === q.words).id); assert.equal(new Set(from).size, 6); assert.ok(from.every(id => t.groups.includes(id))); }
+    const m = M.create({ id: 'w', mode: 'solo', seed: 5, level: 'mid', bank: t.bank, deck: t.id }), x = M.decode(M.code(m)); assert.deepEqual([x.deck, x.bank, x.seed], [t.id, 28, 5]); assert.deepEqual(M.unpack(clone(M.pack(m))).match, m); assert.equal(M.decode(`mid-27-5-${t.id}`), null); assert.throws(() => M.create({ id: 'w', mode: 'few', seed: 5, deck: t.id }));
+  }
+});
+test('调换谜题次序：只往前挪一位，第一道和越界的不动；抽词先避开近几局写过的，避不开再放宽', () => {
+  const R = require('../js/riddle.js'), I = require('../js/ideas.js'), list = ['a', 'b', 'c']; assert.deepEqual(R.raise(list, 2), ['a', 'c', 'b']); assert.deepEqual(R.raise(list, 1), ['b', 'a', 'c']); for (const i of [0, 3, -1]) assert.equal(R.raise(list, i), list);
+  const mine = ['一', '二', '三'], all = (used, past) => [...new Set([0, .4, .8].map(x => I.pick('我的·词', used, () => x, mine, past).word))].join(''); assert.equal(all(['一'], ['二']), '三'); assert.equal(all(['一'], ['二', '三']), '二三'); assert.equal(all(mine, mine), '一二三'); assert.equal(all([], undefined), '一二三');
 });
