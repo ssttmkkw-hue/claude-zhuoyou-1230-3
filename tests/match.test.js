@@ -573,8 +573,8 @@ test('全模式随机整局：四种难度，猜对、猜错、超时、放弃�
       if (!last || E.changed(last, g)) return g;
     }
   };
-  for (const mode of ['solo', 'duo', 'free', 'pair', 'party']) for (const level of Object.keys(M.LEVELS)) for (let k = 0; k < 25; k++) {
-    let m = M.create({ id: 'f', mode, level, seed: rand(1e6), take: rand(3), limit: pick(M.LIMITS), players: mode === 'party' ? pick(M.PLAYERS) : 0 }), last = null;
+  for (const mode of ['solo', 'duo', 'free', 'pair', 'party', 'relay']) for (const level of Object.keys(M.LEVELS)) for (let k = 0; k < 25; k++) {
+    let m = M.create({ id: 'f', mode, level, seed: rand(1e6), take: rand(3), limit: pick(M.LIMITS), players: M.isCrowd(mode) ? pick(M.PLAYERS) : 0 }), last = null;
     for (;;) {
       steps++; assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
       if (last) assert.ok(M.act(m, last).error, '旧动作不能再生效');
@@ -588,10 +588,64 @@ test('全模式随机整局：四种难度，猜对、猜错、超时、放弃�
       assert.ok(M.act(m, { ...base, seat: seat === 'author' ? 'guesser' : 'author', type: 'giveup' }).error, '越权');
       let a = { type: 'giveup', late: seat === 'author' && !!m.limit && !!rand(2) };
       if (v.phase === 'judge') a = { type: 'judge', ok: !!rand(2) };
-      else if (rand(12)) a = v.phase === 'write' ? { type: 'write', word: pick(['雨衣', '月饼']), topic: require('../js/ideas.js').TOPICS[0].name } : v.phase === 'guess' ? { type: 'guess', word: mode === 'party' ? pick([...v.party, J.NOBODY]) : mode === 'free' ? pick(['雨衣', '月饼', '猫', '海', '山'].filter(w => !v.guesses.some(x => x.word === w))) : pick(v.words.filter(w => !v.guesses.some(x => x.word === w))) } : { type: 'publish', groups: mess(v.cap, v.lastGroups) };
+      else if (rand(12)) a = v.phase === 'write' ? { type: 'write', word: pick(['雨衣', '月饼']), topic: require('../js/ideas.js').TOPICS[0].name } : v.phase === 'tell' ? { type: 'guess', word: pick(['雨衣', '月饼']) } : v.phase === 'guess' ? { type: 'guess', word: mode === 'party' ? pick([...v.party, J.NOBODY]) : mode === 'free' ? pick(['雨衣', '月饼', '猫', '海', '山'].filter(w => !v.guesses.some(x => x.word === w))) : pick(v.words.filter(w => !v.guesses.some(x => x.word === w))) } : { type: 'publish', groups: mess(v.cap, v.lastGroups) };
       last = { ...base, ...a }; m = ok(M.act(m, last));
     }
     assert.equal(M.total(m), M.results(m).reduce((s, x) => s + x.points, 0)); assert.equal(M.results(m).length, M.size(m)); M.story(m); M.recap(m);
   }
-  ['hit', 'miss', 'giveup', 'late', 'pair'].forEach(x => assert.ok(ends[x] > 10, x)); console.log('随机整局 500 局', steps, '步', ends);
+  ['hit', 'miss', 'giveup', 'late', 'pair', 'relay'].forEach(x => assert.ok(ends[x] > 10, x)); console.log('随机整局 600 局', steps, '步', ends);
+});
+
+// —— 第 16 轮：接力翻译、默契词典、新题组 ——
+test('接力翻译：每人起头一条，写词收尾；每一棒只看得到上一棒交来的；每步可存取', () => {
+  const { ANY } = require('../js/ideas.js');
+  for (const players of M.PLAYERS) {
+    let m = M.create({ id: 'x', mode: 'relay', seed: 3, players, level: 'hard' }); const n = players + players % 2;
+    assert.equal(m.level, 'normal'); assert.equal(M.size(m), players); assert.equal(M.code(m), null);
+    const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m), go = (seat, a) => freeSend(m, seat, a);
+    for (let r = 0; r < players; r++) {
+      const order = M.relayOrder(players, r); assert.equal(order.length, n); assert.equal(order[0], M.SEATS[r]); assert.equal(new Set(order.slice(0, players)).size, players);
+      order.forEach((k, i) => assert.notEqual(k, order[i + 1], '不会自己传给自己'));
+      assert.equal(M.actor(m), order[0]); assert.ok(go('author', { type: 'write', word: '', topic: ANY }).error);
+      m = ok(go('author', { type: 'write', word: '起头词', topic: ANY })); same();
+      for (let i = 0; i < n; i += 2) {
+        assert.equal(M.actor(m), order[i]); const held = i ? `第${i}棒` : '起头词', a = M.view(m, 'author');
+        assert.equal(a.target, held); if (i) assert.ok(!JSON.stringify(a).includes('起头词'), '配图的人看得到原词');
+        assert.deepEqual([a.snapshots, a.guesses, a.lastGroups], [[], [], null]);
+        m = ok(go('author', { type: 'publish', groups: CLUE })); same();
+        assert.equal(M.actor(m), order[i + 1]); const g = M.view(m, 'guesser'); assert.equal(g.snapshots.length, 1); assert.ok(!/起头词|第\d棒/.test(JSON.stringify(g)), '写词的人看得到词');
+        assert.ok(go('author', { type: 'guess', word: '越权' }).error); assert.ok(go('guesser', { type: 'guess', word: ' ' }).error);
+        m = ok(go('guesser', { type: 'guess', word: r === 0 ? '起头词' : r === 1 && i + 2 === n ? '起头词' : `第${i + 2}棒` })); same();
+        if (r === 0) assert.deepEqual(M.view(m, 'author').snapshots.length, i + 2 === n ? n / 2 : 0);
+        if (r === 0 && i + 2 < n) { m = ok(go('author', { type: 'giveup' })); break; } // 半路收场
+      }
+      const res = M.results(m)[r]; assert.equal(M.actor(m), null);
+      assert.equal(res.reason, r === 0 ? 'giveup' : 'relay'); assert.equal(res.points, +(r === 1)); assert.equal(res.drift.length, r ? n / 2 : 0);
+      if (r < players - 1) m = ok(M.next(m, r));
+    }
+    assert.equal(M.over(m), true); assert.equal(M.total(m), 1); M.story(m); M.recap(m);
+  }
+  for (const x of [{ players: 2 }, { players: 0 }, { players: 3, deck: 'life' }]) assert.throws(() => M.create({ id: 'x', mode: 'relay', seed: 1, ...x }));
+});
+test('接力翻译：最多五个图标；字面相同才算没变，空格和标点不算', () => {
+  let m = M.create({ id: 'x', mode: 'relay', seed: 1, players: 3 }); const go = (seat, a) => freeSend(m, seat, a), N = null;
+  m = ok(go('author', { type: 'write', word: '热 狗', topic: require('../js/ideas.js').ANY }));
+  assert.ok(go('author', { type: 'publish', groups: [['food', 'red', 'hot', 'slim'], ['animal', 'small', N, N], [N, N, N, N]] }).error);
+  m = ok(go('author', { type: 'publish', groups: [['food', 'red', 'hot', 'slim'], ['animal', N, N, N], [N, N, N, N]] })); m = ok(go('guesser', { type: 'guess', word: '热狗' }));
+  m = ok(go('author', { type: 'publish', groups: CLUE })); m = ok(go('guesser', { type: 'guess', word: '香肠' }));
+  assert.deepEqual([M.results(m)[0].drift, M.results(m)[0].points], [[1], 0]);
+});
+test('默契词典：只收两人局说通的线索，按词数排，旧记录和坏记录不出错', () => {
+  const P = require('../js/profile.js'), day = '2026-12-31';
+  const duo = M.create({ id: 'd', mode: 'duo', seed: 5 }), done = P.digest(finishAll(duo), day, '小林');
+  assert.ok(Array.isArray(done.said)); assert.deepEqual(P.digest(finishAll(M.create({ id: 's', mode: 'solo', seed: 5 })), day).said, []);
+  const base = { ...done, said: [['熊猫', ['animal', 'bw']], ['企鹅', ['bw', 'cold']]] }, log = P.tidy([base, { ...base, id: 'e', said: [['斑马', ['bw']], ['熊猫', ['bw', 'slim']]] }]);
+  assert.equal(log.length, 2);
+  const book = P.lexicon(log); assert.deepEqual(book[0], { id: 'bw', words: ['熊猫', '斑马', '企鹅'] }); assert.ok(!book.some(x => x.id === 'animal'), '物类不列'); assert.equal(book[1].id, 'slim', '同数时近的在前');
+  const { said, ...old } = base; assert.deepEqual(P.lexicon(P.tidy([old])), []);
+  assert.deepEqual(P.tidy([{ ...base, said: [['x', ['constructor']], [3, ['bw']], null, ['好', ['bw']]] }])[0].said, [['好', ['bw']]]);
+});
+test('进阶候选词：食物、交通、植物补词后，换得出原题组以外的词', () => {
+  const pool = GROUPS.flatMap(g => g.words);
+  for (const id of ['food', 'vehicle', 'plant', 'meal', 'ride', 'wood']) { const g = GROUPS.find(x => x.id === id); for (const t of g.words) assert.ok(A.rack(t, pool, 1).some(w => !g.words.includes(w)), t); }
 });

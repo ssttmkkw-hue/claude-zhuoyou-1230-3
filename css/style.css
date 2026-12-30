@@ -405,3 +405,17 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
   #words li { font-size: 18px; }
   #tabs button, nav button { font-size: 16px; min-height: 52px; }
 }
+
+/* 第 16 轮：接力翻译的揭晓与总览、默契词典 */
+.leg { font-size: 16px; overflow-wrap: anywhere; }
+.leg b { color: var(--teal); }
+.leg strong { font-size: 19px; margin: 0 8px; }
+.leg small { color: var(--soft); white-space: nowrap; }
+.leg.off { background: var(--mark-bg); border-radius: 8px; padding: 4px 8px; }
+.leg.off small { color: var(--mark); font-weight: 600; }
+#board .chain { grid-column: 1 / -1; grid-template-columns: 1.6em 1fr; padding: 6px 10px; }
+#board .chain span { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.lex { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
+.lex li { display: grid; grid-template-columns: 28px 3.2em 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.lex b { color: var(--teal); }
+.lex span { overflow-wrap: anywhere; }

@@ -81,3 +81,17 @@ const loose = (t, seed, odd) => { // 首版：物类加两个属性，直接看 
 const first = odd => { let hit = 0, all = 0; GROUPS.forEach(g => g.words.forEach((t, k) => { for (let s = 1; s <= 200; s++) { all++; hit += A.guess({ seed: s, words: g.words, guesses: [], snapshots: [E.snapshot(loose(t, s * 97 + k, odd))] }).word === t; } })); return (100 * hit / all).toFixed(1) + '%'; };
 const ODDS = { 全用典型的: 0, 一半不典型: 0.5, 全不典型: 1 }, back = strip(), without = Object.values(ODDS).map(first); back();
 console.table(Object.keys(ODDS).map((name, i) => ({ 首版两个属性: name, '不认时首猜命中': without[i], '认时首猜命中': first(ODDS[name]) })));
+
+// AI 的联想能力要不要随难度变：同一批新手出题，属性一半不典型，比较 AI 认得全和「只认典型说法」时整题的结果
+const wide = (v, rand) => { // 与 novice 相同，只是每个属性有一半机会换成不典型的
+  const w = BOOK[v.target], far = FARS[v.target];
+  const g = v.lastGroups ? v.lastGroups.map(r => r.slice()) : [[w.cls, null, null, null], [null, null, null, null], [null, null, null, null]];
+  const put = (r, list) => { const l = rand() < 0.5 && far.length ? far : list, id = l[Math.floor(rand() * l.length)], s = r.indexOf(null); if (s > 0 && !r.includes(id) && g.flat().filter(Boolean).length < v.cap) r[s] = id; };
+  const n = v.snapshots.length, link = w.links[n - 1];
+  if (!n) { put(g[0], w.attrs); put(g[0], w.attrs); }
+  else if (link && g.flat().filter(Boolean).length < v.cap) { g[n][0] = link.cls; put(g[n], link.attrs); }
+  return g;
+};
+const trial = level => { const got = []; GROUPS.forEach(g => g.words.forEach((t, k) => { for (let s = 1; s <= 60; s++) { const rand = rng(s * 97 + k), words = level === 'hard' ? A.rack(t, POOL, s) : g.words; for (let i = 0; i < 5; i++) rand(); got.push(single(words, t, level, s, v => wide(v, rand)).points); } })); return [mean(got).toFixed(2), (100 * mean(got.map(x => +!x))).toFixed(1) + '%']; };
+const LV = ['mini', 'normal', 'mid', 'hard'], know = LV.map(trial), undo = strip(), narrow = LV.map(trial); undo();
+console.table(LV.map((level, i) => ({ 难度: level, 认得全均分: know[i][0], 认得全失败: know[i][1], 只认典型均分: narrow[i][0], 只认典型失败: narrow[i][1] })));

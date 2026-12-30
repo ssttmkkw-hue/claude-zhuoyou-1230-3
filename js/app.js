@@ -241,6 +241,7 @@
     $('words').hidden = own || twin;
     $('free-note').hidden = !own && !twin;
     $('free-hint').textContent = twin ? `两人看到的是同一个词（${v.topic}）。想想${NAME[M.roles(match)[M.seat(match) === 'author' ? 'guesser' : 'author']]}会选哪三个图标。` : !own ? '' : v.relay ? relayHint(v) : party ? (v.guesses.length ? `已经给过 ${v.guesses.length} 版，还没人猜中` : `大家会知道：${hintOf(v)}`) : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `对方会知道：${hintOf(v)}`;
+    $('rewrite').textContent = editing && v.relay ? '换个词' : '换谜底';
     $('rewrite').hidden = !own || v.snapshots.length > 0 || v.step > 0;
     $('left').textContent = twin ? '同一个词' : editing && v.relay ? `第 ${v.step + 1} 棒` : editing ? `谜底 · 剩 ${v.left} 次` : '';
     if (twin) $('edit-title').setAttribute('aria-label', `要配图的词，${$('target').textContent}`);
@@ -471,7 +472,7 @@
   /* 跨局记录：上次的难度、题包、人数、近期谜底、各模式最好成绩、教过 AI 的联想、聚会的名字、战绩档案。读不到或损坏时从空白开始 */
   /* 名称、玩起来怎样、图标上限 */
   const LEVEL = { mini: ['极简', '适合第一次玩，几分钟一局。', '四题，每版线索最多三个图标。'], normal: ['标准', '自由组合，轻松合作。', '每版线索最多八个图标。'], mid: ['熟练', '线索有限，AI 的首版更含蓄。', '三版线索最多 4、6、8 个图标。'], hard: ['进阶', '六个候选词更像，AI 更含蓄。', '三版线索最多 3、5、8 个图标。'] };
-  const MODE = { solo: '一人局', duo: '两人局', free: '自由出题', pair: '默契挑战', party: '聚会', relay: '接力翻译' }, COUNT = { 4: '四', 6: '六' };
+  const MODE = { solo: '一人局', duo: '两人局', free: '自由出题', pair: '默契挑战', party: '看图抢答', relay: '接力翻译' }, COUNT = { 4: '四', 6: '六' };
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), isDeck = x => x === 'all' || DECKS.some(d => d.id === x), deckName = x => (x === 'all' ? '全部' : DECKS.find(d => d.id === x).name);
   const MATES = 6; // 搭档名单最多记几个
   const words = x => (Array.isArray(x) ? x.filter(w => typeof w === 'string') : []);
@@ -589,7 +590,7 @@
     if (name === 'home') drawHome();
     else if (name !== 'stale') {
       const v = M.view(match, 'guesser'); // 公开信息；编辑画面的谜底由 render 另取
-      const what = { write: '写谜底', judge: '判定', edit: ['pair', 'relay'].includes(match.mode) ? '配图' : '出题', cover: solo() ? 'AI 猜错了' : '换人', guess: v.relay ? '看图写词' : '猜题', done: v.relay ? '揭晓' : '结算' }[name];
+      const what = { write: v.relay ? '起头' : '写谜底', judge: '判定', edit: ['pair', 'relay'].includes(match.mode) ? '配图' : '出题', cover: solo() ? 'AI 猜错了' : '换人', guess: v.relay ? '看图写词' : '猜题', done: v.relay ? '揭晓' : '结算' }[name];
       $('status').textContent = name === 'final' ? (v.relay ? '全部接力' : '总成绩') : v.relay ? `第 ${M.round(match) + 1}/${M.size(match)} 条${name === 'done' ? '' : ` · 第 ${v.step + 1}/${v.relay.length} 棒`} · ${what}` : `第 ${M.round(match) + 1}/${M.size(match)} 题 · ${what}` + (match.mode === 'party' ? '' : ` · 共 ${M.total(match)} 分`);
       if (name === 'cover') drawCover(v);
       if (name === 'write') drawWrite();
@@ -620,7 +621,7 @@
     $('home-title').textContent = lobby && !invite ? LOBBY[lobby] : '图标翻译社';
     $('learn').hidden = !fresh;
     $('resume').hidden = !match || (!front && !invite);
-    if (match) $('resume').textContent = M.over(match) ? '看上一局成绩' + (M.isCrowd(match.mode) ? '' : `（${M.total(match)} 分）`) : `继续${daily ? '每日挑战' : MODE[match.mode]}${plain(match.mode) ? '' : `（${LEVEL[match.level][0]}）`}，第 ${M.round(match) + 1} ${unit()}`;
+    if (match) $('resume').textContent = M.over(match) ? (match.mode === 'relay' ? '看上一局接力' : '看上一局成绩') + (M.isCrowd(match.mode) ? '' : `（${M.total(match)} 分）`) : `继续${daily ? '每日挑战' : MODE[match.mode]}${plain(match.mode) ? '' : `（${LEVEL[match.level][0]}）`}，第 ${M.round(match) + 1} ${unit()}`;
     $('resume').classList.toggle('primary', !idle);
     $('last').hidden = !front || !idle || !record.last;
     if (record.last) {
@@ -775,6 +776,15 @@
     box.append(...x.snapshot.map(c => clueRow(c)));
     return box;
   })] : []);
+  /* 默契词典：两个人用同一个图标说通过哪些词 */
+  const LEX = 8, LEX_WORDS = 4;
+  function lexicon(log) {
+    const rows = P.lexicon(log);
+    if (!rows.length) return [];
+    const list = make('ul', { className: 'lex' });
+    list.append(...rows.slice(0, LEX).map(({ id, words }) => make('li', {}, `${svg(id)}<b>${ICONS[id].name}</b><span>${words.slice(0, LEX_WORDS).map(esc).join('、')}${words.length > LEX_WORDS ? ` 等 ${words.length} 个` : ''}</span>`)));
+    return [make('h3', { textContent: '默契词典' }), say(`你们用这些图标说通过的词${rows.length > LEX ? `，列出最常用的 ${LEX} 个图标` : ''}。`), list];
+  }
   function profile(who = null) {
     const people = P.mates(record.log), some = who === null ? record.log : P.withMate(record.log, who);
     const { solo: ai, two, pair } = P.summary(some), out = [];
@@ -792,10 +802,11 @@
     if (two.games) out.push(make('h3', { textContent: `两个人 · ${two.games} 局` }), statTable([['两人轮流', two.all]]));
     if (pair.games) out.push(make('h3', { textContent: `默契挑战 · ${pair.games} 局` }), say(`平均每题对上 ${avg(pair.each)} 个图标，最好一局 ${pair.best} 分。`));
     out.push(...bestClues(two.top, '两人最精炼的线索'));
+    out.push(...lexicon(some));
     if (ai.games) out.push(make('h3', { textContent: `和 AI · ${ai.games} 局` }), statTable([['你', ai.mine], ['AI', ai.theirs]]), ...bestClues(ai.top, '你给 AI 最精炼的线索'));
     const box = make('div', { id: 'profile', className: 'ledger' });
     box.append(...(out.length ? out : [say('打完一局就会记在这里：猜中率、一次就中的比例、平均用几个图标，还有最精炼的线索。')]));
-    if (out.length) box.append(make('p', { className: 'fine', textContent: `最近 ${P.KEEP} 局，只保存在当前浏览器里。两人局先在「双人合作」里选好「和谁玩」，就会按人分开。没打完的、重玩的和聚会不记。平均图标只算猜中的那一版。` }));
+    if (out.length) box.append(make('p', { className: 'fine', textContent: `最近 ${P.KEEP} 局，只保存在当前浏览器里。两人局先在「双人合作」里选好「和谁玩」，就会按人分开。没打完的、重玩的和聚会模式不记。平均图标只算猜中的那一版。` }));
     openSheet('战绩档案', [box], [...(out.length ? [['清空', () => openSheet('清空档案？', [say('所有战绩和精炼线索都会删掉，不能恢复。最好成绩、每日挑战和 AI 笔记不受影响。')], [['取消', () => profile(), true], ['清空', () => { record.log = []; keep(); toast('档案已清空'); }]])]] : []), ['关闭', null, true]]);
   }
   $('profile-go').onclick = () => profile();
@@ -1163,6 +1174,7 @@
   const ranking = () => Object.entries(M.scores(match)).sort((x, y) => y[1] - x[1]);
   const winners = () => { const list = ranking(), top = list[0][1], who = list.filter(x => x[1] === top).map(x => NAME[x[0]]); return !top ? '这一局没人得分' : who.length > 1 ? `${who.join('、')}并列第一，${top} 分` : `${who[0]}赢了，${top} 分`; };
   function drawFinal() {
+    $('fresh').textContent = match.mode === 'relay' ? '再传一局' : '换新题再来';
     if (match.mode === 'relay') return drawRelayFinal();
     const party = match.mode === 'party';
     const sum = M.total(match), line = M.passOf(match.level), pass = sum >= line;
@@ -1288,8 +1300,8 @@
     '还可以给相关事物写关系，例如「动物＋黑白，需要，植物＋细长」。点组号旁的「＋关系」，算一个图标。只有默契挑战没有。',
     '每日挑战：每天一套题，当天谁打开都一样。和 AI 玩，熟练难度，成绩只记第一次。',
     '默契挑战：两人先后给同一个词各配最多三个图标，中途不商量。配完一起揭晓，一样的图标每个 1 分，六题满分 18。',
-    '聚会：可以按座位填名字。三到六人轮流写谜底、配图标，其他人看着图标喊答案。第 1、2、3 版猜中，猜中的人和出题的人各得 3、2、1 分，各算各的。',
-    '接力翻译：三到六人。起头的人写一个词并配图标，下一位只看图标写词，再下一位只看那个词配图标，一路传下去，最后揭晓词是怎么变的。每次最多五个图标，不比分。',
+    '看图抢答：在「聚会模式」里，可以按座位填名字。三到六人轮流写谜底、配图标，其他人看着图标喊答案。第 1、2、3 版猜中，猜中的人和出题的人各得 3、2、1 分，各算各的。',
+    '接力翻译：也在「聚会模式」里，三到六人。起头的人写一个词并配图标，下一位只看图标写词，再下一位只看那个词配图标，一路传下去，最后揭晓词是怎么变的。每次最多五个图标，不比分。',
     '题包：在单人或双人页选自然、生活或人文，六题都出自这个题包。发给朋友的链接会带上题包。',
     '个人档案：在首页查看猜中率、一次就中的比例、平均用几个图标和最精炼的线索，只保存在当前浏览器里。两人局先在「双人合作」里点「和谁玩」选好搭档，就能按人分开看。里面的「默契词典」列出你们用同一个图标说通过哪些词。',
     '认图标：在「单人游戏」里，十个图标只看图选意思，适合开局前热身。认错的下一轮会再出现。',

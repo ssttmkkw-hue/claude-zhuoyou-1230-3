@@ -90,7 +90,7 @@ try {
   const tapAt = async p => { await down(p); await up(); await sleep(30); };
   // 弹层刚出现时按钮有连点保护，先等它结束
   // 首页分两层，点之前先走到它在的那一层；写成 '#levels ...' 的按开头认
-  const PAGE = { '#solo': '1', '#quiz': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
+  const PAGE = { '#solo': '1', '#quiz': '1', '#notes': '1', '#duo': '2', '#free': '2', '#pair': '2', '#mate': '2', '#party': '3', '#relay': '3', '#daily': '', '#demo': '', '#profile-go': '', '#home-help': '', '#who': '', '#last': '', '#resume': '' }, ANY = ['#levels', '#deck', '#limit'];
   const lobby = async sel => {
     const id = sel.split(' ')[0], now = await ev(`(()=>{const h=document.getElementById('home');return h.hidden?null:h.dataset.lobby})()`);
     if (now === null || now === 'invite' || !(id in PAGE || ANY.includes(id)) || await ev(`!!document.querySelector(${J(sel)})?.offsetParent`)) return;
@@ -666,7 +666,7 @@ try {
       await go('#go'); assert.match(await text('#cover-title'), /交给乙/); await go('#take'); await type('#pen', '灯塔'); await go('#written'); await lay('tool'); await publish(); await go('#take'); await go('#choices [data-word=d]'); await tap('#confirm');
       for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
       await go('#go'); assert.equal(await text('#final-title'), '丁赢了，5 分'); assert.match(await text('#recap'), /丁 5 分，乙 3 分，甲 2 分/); await settle(); await audit('聚会总成绩'); await shot(`${w}-party-final`);
-      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /聚会 · 标准\n丁赢了，5 分（丁 5，/); assert.ok(!/six=|火锅|灯塔/.test(msg)); await tap('#sheet-actions button');
+      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /看图抢答 · 标准\n丁赢了，5 分（丁 5，/); assert.ok(!/six=|火锅|灯塔/.test(msg)); await tap('#sheet-actions button');
       await open(); assert.equal(await screen(), 'final'); await go('#fresh'); assert.match(await text('#status'), /1\/6/);
     });
     await check(`${w}×${h} 限时：倒计时、到点自动发布、发布不了记 0 分`, async () => {
@@ -757,7 +757,7 @@ try {
       await tap('#learn'); assert.match(await title(), /新手教学 1\/3/); await tapAt({ x: w / 2, y: 20 }); await settle();
       await tap('#who [data-who="1"]'); assert.equal(await seen(), 'solo,quiz'); assert.equal(await text('#home-title'), '单人游戏'); assert.equal(await ev('document.activeElement.id'), 'home-title'); await audit('单人'); await shot(`${w}-home15-1`);
       await tap('#back'); assert.equal(await ev('document.activeElement.dataset.who'), '1'); await tap('#who [data-who="2"]'); assert.equal(await seen(), 'duo,free,pair'); await audit('双人'); await shot(`${w}-home15-2`);
-      await tap('#back'); await tap('#who [data-who="3"]'); assert.equal(await seen(), 'party'); assert.match(await text('#home-text'), /抢答/); await audit('聚会'); await shot(`${w}-home15-3`);
+      await tap('#back'); await tap('#who [data-who="3"]'); assert.equal(await seen(), 'party,relay'); assert.match(await text('#home-text'), /三到六人/); await audit('聚会'); await shot(`${w}-home15-3`);
       await tap('#deck'); await settle(); await audit('题包'); await shot(`${w}-deck`); await tap('[data-deck=nature]'); assert.equal(await isOpen(), false); assert.equal(await text('#deck'), '题包：自然'); await settle();
       await tap('#levels [data-level=mini]'); await tap('#solo'); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target);
       await open(SEED); assert.equal(await text('#target'), M.plan(SEED, undefined, 'nature')[0].target, '刷新后仍是同一题');
@@ -949,6 +949,41 @@ try {
       await go('#go'); assert.equal(await screen(), 'final'); await go('#again'); assert.equal(await text('#target'), '熊猫');
     }
     finally { await cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); }
+  });
+  // —— 第 16 轮：接力翻译、默契词典 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    const V = `${w}×${h}`, html = () => ev(`document.documentElement.outerHTML+[...document.querySelectorAll('input')].map(e=>e.value).join()`);
+    await check(`${V} 接力翻译：三人整局，各棒只看得到该看的，揭晓标出变样，刷新不丢，收场后看全部`, async () => {
+      await load(SEED, null); await tap('#who [data-who="3"]'); await audit('聚会两种玩法'); await shot(`${w}-relay-home`); await tap('#relay'); await settle(); await audit('接力选人数'); await shot(`${w}-relay-count`);
+      await ev(`document.querySelectorAll('.names input')[1].value='<b>花'`); await ev(`document.querySelectorAll('.names input')[1].dispatchEvent(new Event('input'))`); await tap('#sheet-actions button:nth-child(2)');
+      assert.match(await text('#cover-title'), /交给甲/); assert.match(await text('#status'), /第 1\/3 条 · 第 1\/4 棒/); await settle(); await audit('接力交接'); await go('#take');
+      const first = await ev(`document.getElementById('pen').value`); assert.ok(first, '应先给一个词'); await go('#idea'); assert.notEqual(await ev(`document.getElementById('pen').value`), first); await settle(); await audit('接力起头'); await shot(`${w}-relay-write`);
+      await type('#pen', '麻辣火锅'); await go('#written'); assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), '麻辣火锅'); assert.match(await text('#free-hint'), /下一棒<b>花只看得到图标/); await settle(); await audit('接力配图'); await shot(`${w}-relay-edit`);
+      await lay('food', 'red', 'hot'); await publish(); assert.match(await text('#cover-title'), /交给<b>花/); assert.ok(!(await html()).includes('火锅'), '交接页残留词'); await open(); assert.equal(await screen(), 'cover'); await go('#take');
+      assert.equal(await screen(), 'guess'); assert.equal(await clueIcons(), 'food,red,hot'); assert.ok(!(await html()).includes('火锅'), '写词页残留词'); await settle(); await audit('看图写词'); await shot(`${w}-relay-tell`);
+      await tap('#confirm'); assert.match(await toastText(), /先写一个词/); await type('#answer', '辣椒'); assert.match(await text('#confirm'), /传下去/); await tap('#confirm');
+      assert.match(await text('#cover-title'), /交给丙/); assert.ok(!(await html()).includes('辣椒')); await go('#take'); assert.equal(await text('#target'), '辣椒'); assert.equal(await grid(), ',,,|,,,|,,,'); assert.ok(!(await html()).includes('火锅'), '后面的棒看得到原词'); assert.equal(await ev(`document.getElementById('rewrite').hidden`), true);
+      await lay('plant', 'red'); await publish(); assert.match(await text('#cover-text'), /转了一圈又回到你手里/); await go('#take'); assert.match(await text('#reply-hint'), /最后一棒/); await type('#answer', '辣椒'); assert.match(await text('#confirm'), /揭晓/); await tap('#confirm');
+      assert.equal(await screen(), 'done'); assert.equal(await text('#done-title'), '「麻辣火锅」传成了「辣椒」'); assert.match(await text('#ledger'), /<b>花看成辣椒变了[^]*甲看成辣椒✓ 没变/); assert.match(await text('#ledger'), /聊一聊/); await settle(); await audit('接力揭晓'); await shot(`${w}-relay-done`);
+      assert.match(await text('#go'), /下一条，由<b>花起头/); await go('#go'); await go('#take'); await go('#written'); await go('#menu'); await settle(); await audit('接力菜单'); await tap('#sheet-actions button:nth-child(2)'); assert.equal(await title(), '这条不传了？'); await tap('#sheet-actions button:last-child'); assert.equal(await text('#done-title'), '这条没传完');
+      await go('#menu'); await tap('#sheet-actions button:nth-child(2)'); assert.equal(await screen(), 'final'); assert.equal(await ev(`document.querySelectorAll('#board .chain').length`), 2); assert.match(await text('#board'), /麻辣火锅 → 辣椒 → 辣椒/); await settle(); await audit('全部接力'); await shot(`${w}-relay-final`);
+      await tap('#board .chain'); await settle(); await audit('回看一条'); await tap('#sheet-actions button'); await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /^图标翻译社 · 接力翻译\n麻辣火锅 → 辣椒 → 辣椒\n/); assert.ok(!msg.includes('six=')); await settle(); await audit('接力分享'); await tap('#sheet-actions button');
+      await go('#home-go'); await settle(); await audit('接力后的首页'); await shot(`${w}-relay-last`); assert.match(await text('#home'), /接力翻译/);
+    });
+    await check(`${V} 默契词典：两人猜中后列进档案，换图标和词，不溢出`, async () => {
+      await load(SEED, 'duo'); await lay('animal', 'bw'); await tap(slot(1, 0)); await lay('plant', 'slim'); await publish(); await go('#take'); await guess('熊猫'); assert.equal(await screen(), 'done');
+      for (let i = 1; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
+      await go('#go'); assert.equal(await screen(), 'final'); await go('#home-go'); await go('#profile-go'); assert.match(await text('#profile'), /默契词典/); assert.equal(await ev(`[...document.querySelectorAll('.lex li')].map(e=>e.textContent).sort().join('|')`), '细长熊猫|黑白熊猫'); await settle(); await audit('默契词典'); await shot(`${w}-lexicon`);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('接力翻译限时：到点自动传下去，没放图标就收场；宽屏不出屏', async () => {
+    await limit(3); await tap('#relay'); await go('#sheet-actions button:nth-child(3)'); await go('#take'); await go('#written'); await lay('food', 'red'); await skipTime(31000); assert.equal(await screen(), 'cover'); assert.match(await toastText(), /已按放好的图标发布/);
+    await go('#take'); await type('#answer', '草莓'); await tap('#confirm'); await go('#take'); assert.ok(await seconds() >= 28, '下一棒重新计时'); await skipTime(31000); assert.equal(await screen(), 'done'); assert.match(await text('#ledger'), /没赶上限时/);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    try { await go('#go'); await go('#take'); await settle(); await audit('宽屏起头'); await go('#written'); await lay('food', 'red'); await publish(); await go('#take'); await settle(); await audit('宽屏写词'); await shot('1280-relay-tell'); }
+    finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
   });
   await check('控制台无错误，全部请求在本站子路径内', async () => {
     assert.deepEqual(problems, []);
