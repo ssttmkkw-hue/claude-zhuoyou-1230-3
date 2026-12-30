@@ -735,3 +735,39 @@ test('两图标说法：顺口的在前，每个词至少有一种说得通的�
   let odd = 0; GROUPS.forEach(g => g.words.forEach(t => { const e = A.duets(t, g.words).map(s => A.ease(t, s)); assert.deepEqual(e, [...e].sort()); if (e.length) assert.ok(e[0] < 3, t); odd += e.filter(x => x === 3).length; })); assert.ok(odd > 0);
   const bw = A.duets('熊猫', ['熊猫', '香蕉', '西瓜', '雨伞', '飞机', '医生']); assert.equal(A.ease('熊猫', bw[0]), 0);
 });
+
+// —— 第 19 轮：二维码、谜题连成一组、词包发给朋友 ——
+test('二维码：定位图形和格式信息齐全，内容固定时图案不变，装不下返回 null', () => {
+  const Q = require('../js/qr.js'), crypto = require('node:crypto'), print = m => crypto.createHash('sha256').update(m.map(r => r.join('')).join('\n')).digest('hex').slice(0, 16);
+  // 指纹对应的图案在第 19 轮用 ZXing 逐个解出过原文，改了编码要重新验证
+  const marks = [[20, 'a3e099e1e0c9e07c'], [60, '19c129e174d83394'], [140, '49b689d901c44acc'], [300, '8abea0cfb8fcd9fd'], [560, 'ff619f63f8c20507'], [1019, '8a50a157e3728ca2'], [1271, '17fa5d54f8c414e8']]; for (const [n, want] of marks) { const m = Q.encode('https://a.b/?ask='.padEnd(n, 'Ab_9xZ-')); assert.equal(print(m), want, `长度 ${n}`); assert.equal((m.length - 17) % 4, 0); for (const [x, y] of [[0, 0], [m.length - 7, 0], [0, m.length - 7]]) assert.deepEqual([m[y][x], m[y + 1][x + 1], m[y + 3][x + 3]], [1, 0, 1]); }
+  assert.ok(Q.encode('a'.repeat(1273))); assert.equal(Q.encode('a'.repeat(1274)), null); const p = Q.picture(Q.encode('a'), 4); assert.equal(p.width, (21 + 8) * 4); assert.equal((Q.encode('谜题').length - 17) / 4, 1);
+});
+const OLD_ASK = 'oE3wKgxBw2LUmu7OOdRjyiHMWcs-gtfJinE3-WhHBljY9eYUgzjOWLm-7ZKiHVHEPSQnUdwx2BJKRG3dkFTft__wipTls_2f6qX-kr4_OyDgvveM';
+test('谜题连成一组：第 18 轮发出的链接照旧能读；两到五道来回一致，重复和改坏的不认；攒的时候有提示', () => {
+  const R = require('../js/riddle.js'), { ANY } = require('../js/ideas.js'), { seal } = require('../js/link.js'), q = (target, words = []) => ({ target, topic: ANY, words, snapshot: [{ no: 1, cls: 'food', attrs: ['red'] }] });
+  const old = R.decode(OLD_ASK); assert.equal(old.target, '糖葫芦'); assert.equal(old.snapshot[1].rel, 'from'); assert.equal(R.encode(old), OLD_ASK); assert.deepEqual(R.decodeSet(OLD_ASK), [old]);
+  const list = ['火锅', '寿司', '粽子', '月饼', '烤鸭'].map(t => q(t)); list[1] = q('西瓜', ['西瓜', '香蕉', '辣椒', '面条', '汤圆', '冰淇淋']);
+  for (let n = 1; n <= 5; n++) { const code = R.encodeSet(list.slice(0, n)); assert.deepEqual(R.decodeSet(code), list.slice(0, n)); if (n > 1) assert.equal(R.decode(code), null); for (let i = 0; i < code.length; i += 7) { const x = R.decodeSet(code.slice(0, i) + (code[i] === 'A' ? 'B' : 'A') + code.slice(i + 1)); assert.ok(x === null || JSON.stringify(x) === JSON.stringify(list.slice(0, n))); } }
+  const row = t => [t, ANY, [], [[1, 0, 'food', 'red']]]; assert.equal(R.decodeSet(seal([2, row('一'), row('二')])).length, 2); for (const x of [[2], [2, row('一')], [2, row('一'), row('一')], [2, ...'一二三四五六'].map((t, i) => (i ? row(t) : t)), [2, row('一'), null], [2, row('一'), []], [3, row('一'), row('二')], ['pack', '一', ['二']], {}, 5, null]) assert.equal(R.decodeSet(seal(x)), null, JSON.stringify(x));
+  let codes = []; for (const x of list) codes = R.gather(codes, x).codes; assert.equal(codes.length, 5); assert.match(R.gather(codes, list[0]).error, /已经在里面/); assert.match(R.gather(codes, q('火 锅', [])).error, /已经有一道/); assert.match(R.gather(codes, q('汤圆')).error, /最多 5 道/);
+  assert.deepEqual(R.tidy([...codes, codes[0], 'x', 3]), codes); assert.deepEqual(R.tidy([codes[0], codes[0], null]), [codes[0]]); assert.deepEqual(R.tidy('x'), []);
+});
+test('猜一组：没揭晓不能往下，按第几次猜中计分，认定同义改分；存取一致，存档坏了从头来', () => {
+  const R = require('../js/riddle.js'), { ANY } = require('../js/ideas.js'), list = ['火锅', '寿司', '粽子', '月饼'].map(target => ({ target, topic: ANY, words: [], snapshot: [{ no: 1, cls: 'food', attrs: [] }] })), code = R.encodeSet(list);
+  let r = R.run(list); const same = () => assert.deepEqual(R.unpack(clone(R.pack(r, code)), code, list), r), say = w => { const x = R.guess(r.plays[r.at], w); assert.ok(!x.error, x.error); r = R.play(r, x.state); same(); }, next = () => { r = R.next(r); same(); };
+  assert.equal(R.next(r), r); say('火锅'); next(); say('饭团'); assert.equal(R.next(r), r); r = R.play(r, R.reveal(r.plays[1])); same(); assert.equal(R.total(r), 3); r = R.play(r, R.claim(r.plays[1], 0)); same(); assert.equal(R.total(r), 6); next();
+  say('一'); say('二'); say('三'); assert.equal(R.total(r), 6); r = R.play(r, R.claim(r.plays[2], 2)); same(); assert.equal(R.total(r), 7); next(); say('饼'); say('月饼'); assert.equal(R.total(r), 9); next(); assert.equal(r.at, 4); assert.equal(R.next(r), r);
+  const good = clone(R.pack(r, code)); assert.equal(R.unpack(good, 'x', list), null); for (const bad of [null, {}, { ...good, at: 9 }, { ...good, plays: [] }, { ...good, plays: good.plays.map(() => [[], false, -1]) }, { ...good, at: 0 }, { ...good, plays: good.plays.map(() => [['', ''], false, -1]) }]) assert.equal(R.unpack(bad, code, list), null);
+});
+test('谜题图片：给了网址就带二维码，没有谜底；一组只画第 1 道并写明道数；太长时略过二维码', () => {
+  const R = require('../js/riddle.js'), { ANY } = require('../js/ideas.js'), q = { target: '火锅', topic: ANY, words: [], snapshot: [{ no: 1, cls: 'food', attrs: ['red'] }] }, link = 'https://a.b/?ask=' + R.encode(q);
+  const a = R.picture(q), b = R.picture(q, { link }), c = R.picture(q, { link, count: 3 }), d = R.picture(q, { link: 'a'.repeat(2000) }); assert.deepEqual([a.code, b.code, c.code, d.code], [false, true, true, false]); assert.ok(b.height > a.height + 200); assert.equal(d.height, a.height);
+  assert.match(c.svg, /第 1 道：/); assert.match(c.svg, /一共 3 道/); assert.ok(!/道/.test(b.svg)); for (const x of [a, b, c, d]) assert.ok(!x.svg.includes('火锅'));
+});
+test('词包链接：来回一致，带空格的词不拆开，最长也读得出；改坏、超量、和谜题混用的不认', () => {
+  const K = require('../js/packs.js'), R = require('../js/riddle.js'), { seal } = require('../js/link.js');
+  for (const p of [{ name: '同事', words: ['老王', '小李'] }, { name: '剧', words: ['Tom Cat'] }, { name: '<i>', words: Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0') + '一二三四五六七八') }]) { const code = K.encode(p); assert.deepEqual(K.decode(code), p); assert.equal(R.decodeSet(code), null); assert.deepEqual(K.put([], -1, p.name, K.listing(p.words)).list, [p]); assert.equal(K.decode(code.slice(1)), null); assert.equal(K.decode(code + 'A'), null); }
+  for (const x of [['pack', '同事', []], ['pack', '', ['一']], ['pack', '一二三四五', ['一']], ['pack', '同事', ['一', '一']], ['pack', '同事', ['一', 3]], ['pack', '同事', ['一、二']], ['pack', '同事', ['一二三四五六七八九十一']], ['pack', '同事', Array.from({ length: 61 }, (_, i) => 'w' + i)], ['pack', '同事', '一'], [1, '同事', ['一']], null, 3]) assert.equal(K.decode(seal(x)), null, JSON.stringify(x));
+  for (const x of [null, '', 'abc', OLD_ASK]) assert.equal(K.decode(x), null); assert.ok(K.same({ name: 'a', words: ['x'] }, { name: 'a', words: ['x'] })); assert.ok(!K.same({ name: 'a', words: ['x'] }, { name: 'a', words: ['x', 'y'] }));
+});

@@ -1,10 +1,11 @@
 /* 我的词：玩家自己写的词包，给自由出题、看图抢答、接力翻译和谜题卡片抽用。只存在本机，机器不认识这些词，也不参与算分。
-   一包 = { name, words }。名字在出题时当作范围告诉猜的人，写进局面时记作「我的·名字」，见 ideas.js 的 own。纯函数，界面在 app.js。 */
+   一包 = { name, words }。名字在出题时当作范围告诉猜的人，写进局面时记作「我的·名字」，见 ideas.js 的 own。纯函数，界面在 ui-packs.js。 */
 (function (root) {
   'use strict';
   const T = root.TY || {};
   const J = T.judge || require('./judge.js');
   const M = T.match || require('./match.js');
+  const { seal, open } = T.link || require('./link.js');
   const KEEP = 4, MAX = 60; // 最多几包，每包最多几个词
 
   /* 从一段文字里拆出词。有换行、逗号、顿号或分号就按它们拆，词里的空格保留；都没有才按空格拆。
@@ -42,7 +43,18 @@
     return { list: at < 0 ? [...list, pack] : list.map((p, i) => (i === at ? pack : p)) };
   }
 
-  const api = { KEEP, MAX, parse, tidy, put };
+  const listing = words => words.join('\n') + (words.length === 1 ? '\n' : ''); // 放进输入框的写法。只有一个词时多一个换行，词里的空格才不会被当成分隔
+  const same = (a, b) => a.name === b.name && a.words.join('\n') === b.words.join('\n');
+  /* 发给朋友的链接。读的时候逐项核对，和重新整理一遍的结果不一样就不认 */
+  const encode = ({ name, words }) => seal(['pack', name, words]);
+  function decode(text) {
+    const data = open(text, 8000);
+    if (!Array.isArray(data) || data[0] !== 'pack' || !Array.isArray(data[2])) return null;
+    const pack = { name: data[1], words: data[2] }, [clean] = tidy([pack]);
+    return clean && same(clean, pack) ? clean : null;
+  }
+
+  const api = { KEEP, MAX, parse, tidy, put, listing, same, encode, decode };
   root.TY = Object.assign(root.TY || {}, { packs: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

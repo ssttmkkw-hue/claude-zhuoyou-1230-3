@@ -442,3 +442,19 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 #topics .mine { padding: 0 2px; font-size: 14px; color: var(--teal); border-color: var(--teal); overflow: hidden; white-space: nowrap; }
 #topics .mine[aria-pressed="true"] { border-color: var(--mark); }
 #home[data-lobby="2"] .trio { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+
+/* 第 19 轮：攒成一组、一组的总成绩、词包的二维码和收下 */
+.asks { margin: 6px 0; }
+.asks .ask-btn { margin: 0; }
+.brow { display: grid; grid-template-columns: 1.4em 1fr auto; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding: 6px 0; }
+.brow > b { color: var(--teal); }
+.brow p { margin: 0 !important; min-width: 0; overflow-wrap: anywhere; }
+.brow small { display: block; color: var(--soft); font-size: 13px; }
+.brow button { min-width: 44px; min-height: 44px; margin-right: 3px; }
+#pack-send { width: calc(100% - 6px); margin: 0 3px 3px; }
+.qr-pic { width: min(38vh, 100%); image-rendering: pixelated; }
+#sheet-content .qr-pic ~ textarea { height: 6em; }
+.gift-words { max-height: 20vh; overflow-y: auto; padding: 8px 10px; background: var(--paper); border-radius: 8px; overflow-wrap: anywhere; }
+.swaps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.swaps button { padding: 4px 8px; }
+.swaps button:only-child { grid-column: 1 / -1; }

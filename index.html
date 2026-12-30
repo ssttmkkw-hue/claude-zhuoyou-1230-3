@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f4e5f">
 <title>图标翻译社</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=22">
+<link rel="stylesheet" href="css/style.css?v=23">
 </head>
 <body>
 <main id="app">
@@ -23,12 +23,13 @@
     <p id="home-text"></p>
     <p id="warn" hidden>这个浏览器不能保存进度，刷新后本局无法续玩，但可以照常玩。</p>
     <button id="riddle" type="button" class="primary" hidden>猜朋友的谜题</button>
+    <button id="gift" type="button" class="primary" hidden>看朋友发来的词包</button>
     <button id="learn" type="button" class="primary" hidden><strong>第一次玩？</strong><small>三小课，边点边学</small></button>
     <button id="resume" type="button" class="primary" hidden></button>
     <button id="last" type="button" class="primary" hidden><strong></strong><small></small></button>
     <div id="who" role="group" aria-label="选玩法"><button type="button" data-who="1"><strong>单人游戏</strong><small>和 AI 搭档、最少图标、谜题卡片</small></button><button type="button" data-who="2"><strong>双人合作</strong><small>猜词、自由出题、默契挑战</small></button><button type="button" data-who="3"><strong>聚会模式</strong><small>三到六人，看图抢答、接力翻译</small></button></div>
     <div id="front"><button id="daily" type="button"><strong>每日挑战</strong><small id="daily-text"></small></button><button id="demo" type="button">新手教学</button><button id="profile-go" type="button">个人档案</button><button id="home-help" type="button">玩法说明</button></div>
-    <div class="modes" data-who="1"><button id="solo" type="button" class="primary wide"><strong>人机搭档</strong><small id="solo-text"></small></button><button id="few" type="button"><strong>最少图标</strong><small id="few-text"></small></button><button id="quiz" type="button"><strong>认图标</strong><small id="quiz-text"></small></button><button id="card" type="button" class="wide"><strong>谜题卡片</strong><small>出一道图标谜题，发给朋友猜</small></button></div>
+    <div class="modes" data-who="1"><button id="solo" type="button" class="primary wide"><strong>人机搭档</strong><small id="solo-text"></small></button><button id="few" type="button"><strong>最少图标</strong><small id="few-text"></small></button><button id="quiz" type="button"><strong>认图标</strong><small id="quiz-text"></small></button><button id="card" type="button" class="wide"><strong>谜题卡片</strong><small>出一道图标谜题，发给朋友猜</small></button><button id="bundle" type="button" class="wide" hidden></button></div>
     <div class="modes" data-who="2"><button id="duo" type="button" class="primary wide"><strong>两人猜词</strong><small id="duo-text"></small></button><button id="free" type="button"><strong>自由出题</strong><small id="free-text"></small></button><button id="pair" type="button"><strong>默契挑战</strong><small id="pair-text"></small></button></div>
     <div class="modes" data-who="3"><button id="party" type="button" class="primary wide"><strong>看图抢答</strong><small>轮流出题，喊对的和出题的都得分</small></button><button id="relay" type="button" class="wide"><strong>接力翻译</strong><small>看词配图、看图写词，看它怎么变</small></button></div>
     <div id="setup">
@@ -132,18 +133,24 @@
 </dialog>
 
 <noscript>请开启 JavaScript 后再玩。</noscript>
-<script src="js/icons.js?v=22"></script>
-<script src="js/words.js?v=22"></script>
-<script src="js/editor.js?v=22"></script>
-<script src="js/ideas.js?v=22"></script>
-<script src="js/judge.js?v=22"></script>
-<script src="js/ai.js?v=22"></script>
-<script src="js/match.js?v=22"></script>
-<script src="js/packs.js?v=22"></script>
-<script src="js/riddle.js?v=22"></script>
-<script src="js/lesson.js?v=22"></script>
-<script src="js/profile.js?v=22"></script>
-<script src="js/quiz.js?v=22"></script>
-<script src="js/app.js?v=22"></script>
+<script src="js/icons.js?v=23"></script>
+<script src="js/words.js?v=23"></script>
+<script src="js/editor.js?v=23"></script>
+<script src="js/ideas.js?v=23"></script>
+<script src="js/judge.js?v=23"></script>
+<script src="js/ai.js?v=23"></script>
+<script src="js/match.js?v=23"></script>
+<script src="js/link.js?v=23"></script>
+<script src="js/qr.js?v=23"></script>
+<script src="js/packs.js?v=23"></script>
+<script src="js/riddle.js?v=23"></script>
+<script src="js/lesson.js?v=23"></script>
+<script src="js/profile.js?v=23"></script>
+<script src="js/quiz.js?v=23"></script>
+<script src="js/ui-lesson.js?v=23"></script>
+<script src="js/ui-quiz.js?v=23"></script>
+<script src="js/ui-riddle.js?v=23"></script>
+<script src="js/ui-packs.js?v=23"></script>
+<script src="js/app.js?v=23"></script>
 </body>
 </html>
