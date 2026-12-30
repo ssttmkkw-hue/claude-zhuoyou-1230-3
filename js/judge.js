@@ -1,11 +1,13 @@
 /* 裁判：唯一持有谜底的完整局面，纯状态函数。
    界面和机器只能拿 view(局面, 席位)；动作须带局号与动作序号，过期或重复的动作不生效。
-   阶段：edit（出题者编辑）→ guess（猜者猜）→ 猜错回 edit，或 done。 */
+   阶段：edit（出题者编辑）→ guess（猜者猜）→ 猜错回 edit，或 done。
+   自由出题没有候选词：先 write（出题者写谜底）；猜的字面不同时进 judge，由出题者判对错。 */
 (function (root) {
   'use strict';
   const E = root.TY && root.TY.editor ? root.TY.editor : require('./editor.js');
+  const I = root.TY && root.TY.ideas ? root.TY.ideas : require('./ideas.js');
   const POINTS = [3, 2, 1], MAX_GUESSES = POINTS.length;
-  const ACTOR = { edit: 'author', guess: 'guesser' };
+  const ACTOR = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author' };
 
   const freeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
   const copy = o => JSON.parse(JSON.stringify(o));
@@ -18,10 +20,20 @@
     return freeze({ id, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null });
   }
 
+  // —— 自由出题 ——
+  const MAX_WORD = 10;
+  const compose = (id, seed = 0, caps = FREE) =>
+    freeze({ id, free: true, topic: I.ANY, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'write', words: [], target: null, versions: [], guesses: [], gaveUp: null });
+  const tidyWord = x => (typeof x === 'string' ? x.normalize('NFKC').replace(/\s+/g, ' ').trim() : '');
+  /* 比对时不管空格、标点和大小写 */
+  const letters = x => tidyWord(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const wordError = x => (!letters(x) ? '先写一个词' : [...tidyWord(x)].length > MAX_WORD ? `最多 ${MAX_WORD} 个字` : '');
+
   /* 分数只由猜测记录推出，不单独累加，因此不会重复结算 */
   function settle(guesses, gaveUp) {
     const hit = guesses.findIndex(x => x.ok);
     if (hit >= 0) return { points: POINTS[hit], reason: 'hit', attempt: hit + 1 };
+    if (guesses.some(x => x.ok === null)) return null; // 还等出题者判定
     if (gaveUp) return { points: 0, reason: 'giveup', by: gaveUp };
     if (guesses.length >= MAX_GUESSES) return { points: 0, reason: 'miss' };
     return null;
@@ -41,11 +53,24 @@
   function act(st, a) {
     if (a.id !== st.id || a.seq !== st.seq) return fail(st, '这一步已经处理过了');
     if (st.phase === 'done') return fail(st, '本题已经结算');
-    if (a.seat !== ACTOR[st.phase]) return fail(st, st.phase === 'guess' ? '线索已发布，猜完前不能改' : '还没轮到猜者');
+    if (a.seat !== ACTOR[st.phase]) return fail(st, st.phase === 'guess' ? '线索已发布，猜完前不能改' : st.phase === 'judge' ? '等出题者判定' : '还没轮到猜者');
     const next = Object.assign({}, st, { seq: st.seq + 1 });
 
-    if (a.type === 'giveup') {
+    if (a.type === 'giveup' && st.phase !== 'judge') {
       Object.assign(next, { phase: 'done', gaveUp: a.seat });
+    } else if (a.type === 'write' && st.free && !st.versions.length) {
+      const error = wordError(a.word) || (I.isTopic(a.topic) ? '' : '没有这个范围');
+      if (error) return fail(st, error);
+      Object.assign(next, { phase: 'edit', target: tidyWord(a.word), topic: a.topic });
+    } else if (a.type === 'judge' && st.phase === 'judge' && typeof a.ok === 'boolean') {
+      next.guesses = st.guesses.map(x => (x.ok === null ? { word: x.word, ok: a.ok } : x));
+      next.phase = settle(next.guesses, null) ? 'done' : 'edit';
+    } else if (a.type === 'guess' && st.phase === 'guess' && st.free) {
+      const error = wordError(a.word), word = tidyWord(a.word);
+      if (error) return fail(st, error);
+      if (st.guesses.some(x => letters(x.word) === letters(word))) return fail(st, `「${word}」猜过了，换一个`);
+      const ok = letters(word) === letters(st.target) || null; // 字面不同不等于猜错，交给出题者
+      Object.assign(next, { guesses: [...st.guesses, { word, ok }], phase: ok ? 'done' : 'judge' });
     } else if (a.type === 'publish' && st.phase === 'edit') {
       const last = st.versions[st.versions.length - 1];
       const errors = publishErrors(a.groups, last, st.caps[st.versions.length]);
@@ -70,13 +95,14 @@
       cap: st.caps[Math.min(st.versions.length, st.caps.length - 1)],
       worth: POINTS[st.guesses.length] || 0
     };
+    if (st.free) Object.assign(v, { free: true, topic: st.topic, length: [...letters(st.target || '')].length }); // 范围和字数是公开提示
     if (seat === 'author' || done) v.target = st.target;
     if (seat === 'author') v.lastGroups = st.versions[st.versions.length - 1] || null;
     if (done) v.result = settle(st.guesses, st.gaveUp);
     return copy(v);
   }
 
-  const api = { POINTS, MAX_GUESSES, create, act, view, settle, publishErrors };
+  const api = { POINTS, MAX_GUESSES, MAX_WORD, create, compose, wordError, letters, act, view, settle, publishErrors };
   root.TY = Object.assign(root.TY || {}, { judge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

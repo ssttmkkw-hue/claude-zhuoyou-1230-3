@@ -204,3 +204,89 @@ test('同题口令：往返一致，读出同一套六题；写错的口令不�
   assert.deepEqual(M.plan(x.seed, x.bank), M.plan(123456789, 8));
   [null, '', 'mid-8', 'toString-8-1', 'mid-5-1', 'mid-99-1', 'mid-8--1', 'mid-8-9999999999', 'mid-8-1x'].forEach(t => assert.equal(M.decode(t), null, String(t)));
 });
+
+// —— 第 8 轮：极简与自由出题 ——
+test('极简：四题、满分 12、8 分过关；72 词任意错猜顺序，AI 三版都不超三个图标，终版唯一领先', () => {
+  assert.deepEqual([M.sizeOf('mini'), M.maxOf('mini'), M.passOf('mini')], [4, 12, 8]);
+  assert.deepEqual([M.sizeOf('hard'), M.maxOf('hard'), M.passOf('hard')], [6, 18, 12]);
+  let least = 99;
+  GROUPS.forEach(g => g.words.forEach(t => {
+    const rest = g.words.filter(w => w !== t);
+    rest.forEach(a => rest.filter(b => b !== a).forEach(b => {
+      let st = J.create('g', g.words, t, 1, M.LEVELS.mini);
+      const send = (seat, x) => { const r = J.act(st, { id: 'g', seq: st.seq, seat, ...x }); assert.equal(r.error, undefined, t); st = r.state; };
+      [a, b, null].forEach((wrong, i) => {
+        const { groups } = A.author(J.view(st, 'author'), 'mini');
+        assert.ok(groups.flat().filter(Boolean).length <= 3);
+        const gap = A.gap(t, groups, g.words.filter(w => !st.guesses.some(x => x.word === w)));
+        if (i === 2) { assert.ok(gap > 0, `${t} 终版不唯一`); least = Math.min(least, gap); }
+        send('author', { type: 'publish', groups });
+        if (wrong) send('guesser', { type: 'guess', word: wrong });
+      });
+    }));
+  }));
+  console.log('极简终版最小分差', least);
+  for (let seed = 0; seed < 30; seed++) {
+    let m = M.create({ id: 'x', mode: 'solo', seed, level: 'mini' });
+    for (;;) { assert.deepEqual(M.unpack(clone(M.pack(m, null))).match, m); if (M.over(m)) break; m = M.actor(m) ? ok(send(m, seatOf(m) === 'author' ? { type: 'publish', groups: A.author(M.view(m, 'author'), 'mini').groups } : { type: 'guess', word: A.guess(M.view(m, 'guesser')).word })) : ok(M.next(m, M.round(m))); }
+    assert.equal(m.games.length, 4);
+  }
+});
+
+const N = null, NONE = [N, N, N, N], CLUE = [['food', 'hot', N, N], NONE, NONE], CLUE2 = [['food', 'hot', 'red', N], NONE, NONE], CLUE3 = [['food', 'red', N, N], NONE, NONE];
+const freeSend = (m, seat, a) => { const v = M.view(m, 'guesser'); return M.act(m, { id: v.id, seq: v.seq, seat, ...a }); };
+const freeGame = (word = '火锅', topic = '吃喝') => ok(freeSend(M.create({ id: 'x', mode: 'free', seed: 1 }), 'author', { type: 'write', word, topic }));
+
+test('自由出题：写谜底、发布、判错、改线索、判对得 2 分；猜者看不到谜底', () => {
+  let m = freeGame(); const seen = [];
+  const look = () => { const v = M.view(m, 'guesser'); assert.equal('target' in v, false); assert.ok(!JSON.stringify(v).includes('火锅')); seen.push(v.phase); return v; };
+  assert.deepEqual([look().topic, look().length], ['吃喝', 2]);
+  m = ok(freeSend(m, 'author', { type: 'publish', groups: CLUE })); look();
+  m = ok(freeSend(m, 'guesser', { type: 'guess', word: '烤肉' })); look();
+  assert.equal(M.actor(m), 'a'); assert.equal(M.total(m), 0);
+  assert.match(freeSend(m, 'guesser', { type: 'judge', ok: true }).error, /等出题者判定/);
+  assert.ok(freeSend(m, 'author', { type: 'giveup' }).error); assert.ok(freeSend(m, 'author', { type: 'judge', ok: 'x' }).error);
+  m = ok(freeSend(m, 'author', { type: 'judge', ok: false }));
+  assert.ok(freeSend(m, 'author', { type: 'write', word: '面', topic: '吃喝' }).error, '发布后不能换谜底');
+  m = ok(freeSend(m, 'author', { type: 'publish', groups: CLUE2 }));
+  assert.match(freeSend(m, 'guesser', { type: 'guess', word: ' 烤 肉！' }).error, /猜过/);
+  m = ok(freeSend(m, 'guesser', { type: 'guess', word: '麻辣火锅店' })); // 猜者自己的答案可以含谜底
+  m = ok(freeSend(m, 'author', { type: 'judge', ok: true }));
+  assert.equal(M.total(m), 2); assert.equal(M.view(m, 'guesser').target, '火锅');
+  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  assert.deepEqual(M.recap(m).best.icons, 3);
+});
+
+test('自由出题：字面相同直接算对；空格、标点、大小写不计；不合格的词拒收', () => {
+  for (const [word, say] of [['火锅', '火锅。'], ['《西游记》', '西游记'], ['KTV', 'ｋｔｖ'], ['a b', 'AB']]) {
+    const m = ok(freeSend(ok(freeSend(freeGame(word, '不限'), 'author', { type: 'publish', groups: CLUE })), 'guesser', { type: 'guess', word: say }));
+    assert.equal(M.total(m), 3, word);
+  }
+  const m = M.create({ id: 'x', mode: 'free', seed: 1 });
+  for (const word of ['', '  ', '！？', '一二三四五六七八九十一', 5, null]) assert.ok(freeSend(m, 'author', { type: 'write', word, topic: '不限' }).error, String(word));
+  assert.ok(freeSend(m, 'author', { type: 'write', word: '好', topic: 'x' }).error); assert.ok(freeSend(m, 'guesser', { type: 'write', word: '好', topic: '不限' }).error);
+  assert.ok(freeSend(m, 'author', { type: 'publish', groups: CLUE }).error, '没写谜底不能发布');
+  assert.equal(M.total(ok(freeSend(m, 'author', { type: 'giveup' }))), 0);
+});
+
+test('自由出题：第三次等待判定时不提前结算；三次判错为 0 分；每一步都能存取', () => {
+  let m = freeGame(); const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  assert.deepEqual(M.unpack(clone(M.pack(M.create({ id: 'x', mode: 'free', seed: 1 })))).match.games[0].phase, 'write'); same();
+  [[CLUE, '烤肉'], [CLUE2, '辣条'], [CLUE3, '番茄']].forEach(([groups, word], i) => {
+    m = ok(freeSend(m, 'author', { type: 'publish', groups })); same();
+    m = ok(freeSend(m, 'guesser', { type: 'guess', word })); same();
+    assert.equal(M.results(m)[0], null); assert.equal(M.view(m, 'guesser').phase, 'judge');
+    m = ok(freeSend(m, 'author', { type: 'judge', ok: false })); same();
+    assert.equal(M.view(m, 'guesser').phase, i < 2 ? 'edit' : 'done');
+  });
+  assert.equal(M.results(m)[0].reason, 'miss');
+  m = ok(M.next(m, 0)); assert.equal(M.roles(m).author, 'b'); same();
+  const bad = clone(M.pack(m)); bad.games[0].topic = 'x'; assert.equal(M.unpack(bad), null);
+});
+
+test('灵感词：长度合格、互不重复，尽量不重复抽', () => {
+  const I = require('../js/ideas.js'), all = I.TOPICS.flatMap(t => t.words);
+  assert.equal(new Set(all).size, all.length); all.forEach(w => assert.equal(J.wordError(w), '', w));
+  const used = I.TOPICS[0].words.slice(1); assert.equal(I.pick(I.TOPICS[0].name, used, () => 0.99).word, I.TOPICS[0].words[0]);
+  assert.ok(I.pick(I.ANY, all, () => 0).word);
+});

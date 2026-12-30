@@ -11,9 +11,13 @@
   const J = T.judge || require('./judge.js');
   const A = T.ai || require('./ai.js');
   /* 难度：标准每版都能放八个；熟练和进阶逐版放宽，首版不能一口气说完。AI 出题也守同样的上限 */
-  const LEVELS = { normal: [8, 8, 8], mid: [4, 6, 8], hard: [3, 5, 8] };
+  const LEVELS = { normal: [8, 8, 8], mid: [4, 6, 8], hard: [3, 5, 8], mini: [3, 3, 3] };
   const isLevel = x => Object.prototype.hasOwnProperty.call(LEVELS, x);
   const SIZE = 6, PASS = 12, MAX = SIZE * J.POINTS[0], VERSION = 1;
+  /* 极简只玩四题。过关线都是满分的三分之二 */
+  const sizeOf = level => (level === 'mini' ? 4 : SIZE), maxOf = level => sizeOf(level) * J.POINTS[0], passOf = level => maxOf(level) * 2 / 3;
+  /* solo 一人一 AI；duo 两人猜候选词；free 两人自由出题，不经过 AI 和题库 */
+  const MODES = ['solo', 'duo', 'free'];
 
   const OLD_BANK = 8; // 第 5 轮及以前的存档没记题组数
 
@@ -25,13 +29,14 @@
       return { words: GROUPS[g].words, target: GROUPS[g].words[A.draw(seed, 200 + i, 6)] };
     });
   }
-  const open = (id, seed, round, level, bank) => {
+  const open = (id, seed, round, level, bank, mode) => {
+    if (mode === 'free') return J.compose(`${id}/${round + 1}`, seed + round, LEVELS[level]);
     const q = plan(seed, bank)[round];
     return J.create(`${id}/${round + 1}`, q.words, q.target, seed + round, LEVELS[level]);
   };
   function create({ id, mode, seed, level = 'normal', bank = GROUPS.length, taught = {} }) {
-    if ((mode !== 'solo' && mode !== 'duo') || !isLevel(level)) throw new Error('没有这种模式');
-    return drive({ id, mode, level, seed: seed >>> 0, bank, taught: A.tidy(taught), games: [open(id, seed >>> 0, 0, level, bank)] });
+    if (!MODES.includes(mode) || !isLevel(level)) throw new Error('没有这种模式');
+    return drive({ id, mode, level, seed: seed >>> 0, bank, taught: A.tidy(taught), games: [open(id, seed >>> 0, 0, level, bank, mode)] });
   }
 
   const round = m => m.games.length - 1;
@@ -41,11 +46,11 @@
     const second = m.mode === 'solo' ? 'ai' : 'b';
     return r % 2 ? { author: second, guesser: 'a' } : { author: 'a', guesser: second };
   }
-  const SEAT = { edit: 'author', guess: 'guesser' };
+  const SEAT = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author' };
   /* 此刻该谁行动；结算后为 null */
   const actor = m => (current(m).phase === 'done' ? null : roles(m)[SEAT[current(m).phase]]);
   const view = (m, seat, r = round(m)) => J.view(m.games[r], seat);
-  const over = m => m.games.length === SIZE && current(m).phase === 'done';
+  const over = m => m.games.length === sizeOf(m.level) && current(m).phase === 'done';
 
   function act(m, action) {
     const r = J.act(current(m), action);
@@ -66,7 +71,7 @@
   /* from 是点按时的题号，连点或过期时不会跳题 */
   function next(m, from) {
     if (from !== round(m) || current(m).phase !== 'done' || over(m)) return { state: m, error: '现在不能进入下一题' };
-    return { state: drive(Object.assign({}, m, { games: [...m.games, open(m.id, m.seed, m.games.length, m.level, m.bank)] })) };
+    return { state: drive(Object.assign({}, m, { games: [...m.games, open(m.id, m.seed, m.games.length, m.level, m.bank, m.mode)] })) };
   }
 
   /* 总分每次从各题记录推出，不另存 */
@@ -83,7 +88,12 @@
       points[author] = (points[author] || 0) + (x ? x.points : 0);
       if (author === 'ai' || !x || x.reason !== 'hit') return;
       const groups = g.versions[x.attempt - 1], snapshot = E.snapshot(groups), taught = guesser === 'ai' ? m.taught : {};
-      const icons = groups.flat().filter(Boolean).length, mine = A.score(g.target, snapshot, taught).total;
+      const icons = groups.flat().filter(Boolean).length;
+      if (g.free) { // 自由出题没有候选词可比
+        if (!best || icons < best.icons || (icons === best.icons && x.attempt < best.attempt)) best = { round: r, target: g.target, icons, attempt: x.attempt, snapshot, rivals: 0 };
+        return;
+      }
+      const mine = A.score(g.target, snapshot, taught).total;
       if (best && (icons > best.icons || (icons === best.icons && x.attempt >= best.attempt))) return;
       const rest = g.words.filter(w => w !== g.target && !g.guesses.slice(0, x.attempt - 1).some(k => k.word === w));
       const rivals = rest.filter(w => A.score(w, snapshot, taught).total >= mine).length;
@@ -103,21 +113,23 @@
   // —— 存取：只存真实发生的动作，读取时由裁判重放，对不上就作废 ——
   const pack = (m, draft) => ({
     v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, bank: m.bank, taught: m.taught, draft: draft || null,
-    games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp }))
+    games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp, ...(g.free ? { topic: g.topic, verdicts: g.guesses.map(x => x.ok) } : {}) }))
   });
 
-  function replay(id, seed, r, saved, level, bank) {
-    let g = open(id, seed, r, level, bank);
+  function replay(id, seed, r, saved, level, bank, mode) {
+    let g = open(id, seed, r, level, bank, mode);
     const step = (seat, a) => {
       const x = J.act(g, Object.assign({ id: g.id, seq: g.seq, seat }, a));
       if (x.error) throw new Error(x.error);
       g = x.state;
     };
+    if (g.free && saved.target !== null) step('author', { type: 'write', word: saved.target, topic: saved.topic });
     if (g.target !== saved.target) throw new Error('题库已变');
     if (saved.guesses.length > saved.versions.length) throw new Error('记录不全');
     saved.versions.forEach((groups, i) => {
       step('author', { type: 'publish', groups });
       if (i < saved.guesses.length) step('guesser', { type: 'guess', word: saved.guesses[i] });
+      if (g.phase === 'judge' && saved.verdicts[i] !== null) step('author', { type: 'judge', ok: saved.verdicts[i] });
     });
     if (saved.gaveUp) step(saved.gaveUp, { type: 'giveup' });
     return g;
@@ -132,10 +144,10 @@
   function unpack(data) {
     try {
       const { v, id, mode, seed, games, draft, level = 'normal', bank = OLD_BANK } = data; // 没有难度的旧存档按标准读
-      if (v !== VERSION || typeof id !== 'string' || !['solo', 'duo'].includes(mode) || !isLevel(level) || seed !== seed >>> 0) return null;
+      if (v !== VERSION || typeof id !== 'string' || !MODES.includes(mode) || !isLevel(level) || seed !== seed >>> 0) return null;
       if (!Number.isInteger(bank) || bank < SIZE || bank > GROUPS.length) return null;
-      if (!games.length || games.length > SIZE) return null;
-      const list = games.map((g, r) => replay(id, seed, r, g, level, bank));
+      if (!games.length || games.length > sizeOf(level)) return null;
+      const list = games.map((g, r) => replay(id, seed, r, g, level, bank, mode));
       if (list.slice(0, -1).some(g => g.phase !== 'done')) return null;
       const match = drive({ id, mode, level, seed, bank, taught: A.tidy(data.taught), games: list });
       return { match, draft: actor(match) && current(match).phase === 'edit' && legalDraft(draft, view(match, 'author').cap) ? draft : null };
@@ -152,7 +164,7 @@
     return best.seed;
   }
 
-  const api = { LEVELS, isLevel, recap, code, decode, fresh, SIZE, PASS, MAX, plan, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { LEVELS, isLevel, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

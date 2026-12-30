@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f4e5f">
 <title>图标翻译社</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=7">
+<link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
 <main id="app">
@@ -22,9 +22,9 @@
     <p id="warn" hidden>这个浏览器不能保存进度，刷新后本局无法续玩，但可以照常玩。</p>
     <button id="resume" type="button" class="primary" hidden></button>
     <button id="solo" type="button"><strong>一人玩</strong><small id="solo-text"></small></button>
-    <button id="duo" type="button"><strong>两人玩</strong><small id="duo-text"></small></button>
-    <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="mid">熟练</button><button type="button" data-level="hard">进阶</button></div>
-    <button id="decline" type="button" hidden>不玩这六题，随机开局</button>
+    <div class="pair modes"><button id="duo" type="button"><strong>两人玩</strong><small id="duo-text"></small></button><button id="free" type="button"><strong>自由出题</strong><small id="free-text"></small></button></div>
+    <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="mid">熟练</button><button type="button" data-level="hard">进阶</button><button type="button" data-level="mini">极简</button></div>
+    <button id="decline" type="button" hidden>不玩这几题，随机开局</button>
     <p id="level-text"></p>
     <div class="pair trio"><button id="demo" type="button">看例子</button><button id="home-help" type="button">玩法</button><button id="notes" type="button">AI 笔记</button></div>
   </section>
@@ -35,6 +35,7 @@
       <button id="veil" type="button" aria-pressed="false">遮住</button>
     </div>
     <ul id="words" aria-label="六个候选词"></ul>
+    <div id="free-note"><p id="free-hint"></p><button id="rewrite" type="button">换谜底</button></div>
   </section>
 
   <section id="slots" class="v-edit" aria-label="线索编辑区"></section>
@@ -61,10 +62,28 @@
     <button id="take" type="button" class="primary"></button>
   </section>
 
+  <section id="write" class="v-write" aria-label="写谜底" hidden>
+    <h2 id="write-title" tabindex="-1">写一个谜底，别让对方看到</h2>
+    <p>范围和字数会告诉对方。</p>
+    <div id="topics" role="group" aria-label="范围"></div>
+    <input id="pen" type="text" aria-label="谜底" placeholder="谜底，最多 10 个字" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+    <button id="idea" type="button">想不出来，给我一个</button>
+    <button id="written" type="button" class="primary">用这个词出题</button>
+  </section>
+
+  <section id="judge" class="v-judge" aria-label="判定" hidden>
+    <h2 id="judge-title" tabindex="-1"></h2>
+    <p id="judge-target"></p>
+    <p>意思一样就算对，差得远就判不对。</p>
+    <button id="judge-yes" type="button" class="primary">算对</button>
+    <button id="judge-no" type="button">不对</button>
+  </section>
+
   <section id="guess" class="v-guess" aria-label="看图标猜词" hidden>
     <h2 id="guess-title" tabindex="-1"></h2>
     <div id="clues"></div>
     <div id="choices" role="group" aria-label="六个候选词"></div>
+    <div id="reply"><p id="reply-hint"></p><input id="answer" type="text" aria-label="你的答案" placeholder="写下你的答案" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></div>
     <button id="confirm" type="button" class="primary"></button>
   </section>
 
@@ -84,8 +103,8 @@
     <h2 id="final-title" tabindex="-1"></h2>
     <p id="final-text"></p>
     <div id="board"></div>
-    <button id="fresh" type="button" class="primary">换六题再来</button>
-    <div class="pair trio"><button id="again" type="button">重玩这六题</button><button id="share" type="button">发给朋友</button><button id="home-go" type="button">回首页</button></div>
+    <button id="fresh" type="button" class="primary">换新题再来</button>
+    <div class="pair trio"><button id="again" type="button">原题重玩</button><button id="share" type="button">发给朋友</button><button id="home-go" type="button">回首页</button></div>
   </section>
 </main>
 
@@ -101,12 +120,13 @@
 </dialog>
 
 <noscript>请开启 JavaScript 后再玩。</noscript>
-<script src="js/icons.js?v=7"></script>
-<script src="js/words.js?v=7"></script>
-<script src="js/editor.js?v=7"></script>
-<script src="js/judge.js?v=7"></script>
-<script src="js/ai.js?v=7"></script>
-<script src="js/match.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/icons.js?v=8"></script>
+<script src="js/words.js?v=8"></script>
+<script src="js/editor.js?v=8"></script>
+<script src="js/ideas.js?v=8"></script>
+<script src="js/judge.js?v=8"></script>
+<script src="js/ai.js?v=8"></script>
+<script src="js/match.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

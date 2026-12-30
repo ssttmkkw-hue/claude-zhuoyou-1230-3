@@ -41,7 +41,7 @@ const rows = Object.keys(M.LEVELS).map(level => {
     x.rivals.slice(0, 2).forEach((n, i) => ties[i].push(n));
     const rand = rng(s * 97 + k + 1); raw.push(single(g.words, t, level, s, v => novice(v, rand)).points);
   } }));
-  const sums = Array.from({ length: 2000 }, (_, s) => M.plan(s).reduce((sum, q, r) => sum + single(q.words, q.target, level, s + r, v => A.author(v, level)).points, 0));
-  return { 难度: level, 首版并列: mean(ties[0]).toFixed(2), 次版并列: mean(ties[1]).toFixed(2), 单题均分: mean(ai).toFixed(2), 新手出题均分: mean(raw).toFixed(2), 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.PASS)))).toFixed(0) + '%' };
+  const sums = Array.from({ length: 2000 }, (_, s) => M.plan(s).slice(0, M.sizeOf(level)).reduce((sum, q, r) => sum + single(q.words, q.target, level, s + r, v => A.author(v, level)).points, 0));
+  return { 难度: level, 首版并列: mean(ties[0]).toFixed(2), 次版并列: mean(ties[1]).toFixed(2), 单题均分: mean(ai).toFixed(2), 新手出题均分: mean(raw).toFixed(2), 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.passOf(level))))).toFixed(0) + '%' };
 });
 console.table(rows);

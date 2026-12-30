@@ -37,10 +37,19 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--soft)
 .target { flex: none; width: 88px; display: flex; flex-direction: column; align-items: center; background: var(--mark-bg); border-radius: 10px; padding: 2px 4px 4px; }
 .target span { font-size: 11px; color: var(--soft); }
 .target strong { font-size: 17px; line-height: 1.3; }
+.target strong.long { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .target button { width: 100%; font-size: 13px; margin-top: 2px; }
 #words { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #words li { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
 #words li.out { color: #6f7a7f; border-style: dashed; text-decoration: line-through; }
+
+#free-note { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+#free-note p, #reply p { margin: 0; overflow-wrap: anywhere; }
+input { font: inherit; font-size: 18px; color: inherit; width: 100%; min-height: 52px; padding: 0 12px; background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; }
+input:focus-visible { outline: 3px solid var(--mark); outline-offset: 1px; }
+#reply { display: grid; gap: 6px; }
+#topics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#topics button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
 
 #slots { display: grid; gap: 4px; }
 .row { display: grid; grid-template-columns: 30px repeat(4, 1fr); gap: 4px; align-items: stretch; }
@@ -64,7 +73,14 @@ nav { display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr; gap: 6px; }
 nav button { padding: 0; font-size: 14px; }
 #info[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
 
-#app > #home, #app > #stale, #app > #cover, #app > #guess, #app > #done, #app > #final { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#app > #home, #app > #stale, #app > #cover, #app > #write, #app > #judge, #app > #guess, #app > #done, #app > #final { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#write p { margin: 0; }
+#write h2, #judge h2 { font-size: 22px; margin: 4px 0 0; overflow-wrap: anywhere; }
+#judge { justify-content: center; }
+#judge p { margin: 0 0 8px; }
+#judge-target { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+#judge button { min-height: 56px; }
+#written { min-height: 52px; }
 #cover, #stale { justify-content: center; align-items: center; text-align: center; padding: 0 16px; }
 #cover h2, #stale h2 { font-size: 24px; }
 #cover p, #stale p { margin: 0 0 16px; }
@@ -109,11 +125,13 @@ nav button { padding: 0; font-size: 14px; }
 #home p { margin: 0 0 8px; }
 #warn { color: var(--mark); }
 #home button { min-height: 52px; }
-#solo, #duo { min-height: 68px !important; text-align: left; padding: 8px 14px; }
-#solo strong, #duo strong { display: block; font-size: 18px; }
+#solo, #duo, #free { min-height: 68px !important; text-align: left; padding: 8px 14px; }
+#solo strong, #duo strong, #free strong { display: block; font-size: 18px; }
 #home small { font-size: 13px; color: var(--soft); }
 #home #level-text { font-size: 13px; color: var(--soft); margin: 0; }
-#levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#home .modes button { padding: 8px 10px; }
+.modes button:first-child:has(+ [hidden]) { grid-column: 1 / -1; }
+#levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #home #levels button, #home #decline { min-height: 44px; }
 #levels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
 #home .primary small { color: #fff; font-weight: 400; }
@@ -127,12 +145,20 @@ nav button { padding: 0; font-size: 14px; }
 #sheet-content textarea { width: 100%; height: 10em; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: none; }
 #board { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 6px; align-content: start; padding: 2px; }
 #board button { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 0 8px; align-items: center; align-content: center; text-align: left; min-height: 48px; padding: 2px 10px; }
+/* 矮屏每行两题，免得要滚动才看到后几题 */
+@media (max-height: 699px) {
+  #board { grid-template-columns: 1fr 1fr; }
+  #board > :not(button) { grid-column: 1 / -1; }
+  #board button { padding: 2px 6px; grid-template-columns: 1.1em 1fr auto; gap: 0 4px; }
+  #board button small { grid-column: 2 / -1; }
+  #board button i { grid-row: 1; font-size: 15px; }
+}
 #board b { color: var(--teal); grid-row: span 2; }
 #board i { font-style: normal; font-weight: 600; grid-row: 1 / span 2; grid-column: 3; font-size: 17px; }
 #board small { font-size: 12px; color: var(--soft); grid-column: 2; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair button { padding: 0 2px; }
-.trio { grid-template-columns: 1fr 1fr 1fr; }
+.trio { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .teach button { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 4px 10px; text-align: left; }
 .teach button span { flex: 1; }
 .teach svg, .ledger .teach svg { width: 24px; height: 24px; }

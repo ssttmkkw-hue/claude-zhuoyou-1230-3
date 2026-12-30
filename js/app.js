@@ -1,7 +1,7 @@
 /* 界面层：把编辑器状态画到页面，处理触控。 */
 (function () {
   'use strict';
-  const { icons: { CATS, ICONS, ORDER, svg }, words: { BOOK }, editor: E, judge: J, ai: A, match: M } = globalThis.TY;
+  const { icons: { CATS, ICONS, ORDER, svg }, words: { BOOK }, ideas: I, editor: E, judge: J, ai: A, match: M } = globalThis.TY;
   const $ = id => document.getElementById(id);
   const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350;
 
@@ -17,6 +17,7 @@
   let guardUntil = 0; // 类别自动切换后短暂忽略图标点击，防止双击误放
   let screenGuard = 0; // 换屏或弹层刚出现时忽略按钮点击，防止双击穿透到新按钮
 
+  const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`); // 玩家自己写的词拼进 HTML 前先转义
   const make = (tag, props, html) => {
     const el = Object.assign(document.createElement(tag), props);
     if (html !== undefined) el.innerHTML = html;
@@ -168,6 +169,12 @@
     const editing = screen === 'edit', v = editing ? M.view(match, 'author') : null;
     const groups = editing ? st.groups : E.create().groups;
     $('target').textContent = !editing ? '' : veiled ? '已遮住' : v.target;
+    $('target').classList.toggle('long', $('target').textContent.length > 4);
+    const own = editing && !!v.free;
+    $('words').hidden = own;
+    $('free-note').hidden = !own;
+    $('free-hint').textContent = !own ? '' : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `对方会知道：${hintOf(v)}`;
+    $('rewrite').hidden = !own || v.snapshots.length > 0;
     $('left').textContent = editing ? `谜底 · 剩 ${v.left} 次` : '';
     if (editing) $('edit-title').setAttribute('aria-label', `谜底，${$('target').textContent}，还能猜 ${v.left} 次`);
     else $('edit-title').removeAttribute('aria-label');
@@ -191,7 +198,8 @@
     }));
     tabButtons.forEach((b, i) => b.setAttribute('aria-pressed', CATS[i].id === tab));
     $('grid').querySelectorAll('button').forEach(b => b.setAttribute('aria-disabled', !!E.whyNot(st, b.dataset.icon)));
-    $('hint').textContent = editing ? E.advice(st) : '';
+    const same = editing && v.lastGroups && !E.changed(v.lastGroups, st.groups); // 与上一版相同，还不能发布
+    $('hint').textContent = !editing ? '' : same ? (E.count(st) >= st.max ? '图标已放满，先点掉一个再换' : '和上一版还一样，先改一处') : E.advice(st);
     $('undo').setAttribute('aria-disabled', !st.past.length);
     $('redo').setAttribute('aria-disabled', !st.future.length);
     $('clear').setAttribute('aria-disabled', !E.count(st));
@@ -267,7 +275,8 @@
   };
 
   /* 跨局记录：上次的难度、近期谜底、各模式最好成绩、教过 AI 的联想。读不到或损坏时从空白开始 */
-  const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], mid: ['熟练', '三版线索最多 4、6、8 个图标，AI 的首版更含蓄。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'] };
+  const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], mid: ['熟练', '三版线索最多 4、6、8 个图标，AI 的首版更含蓄。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'], mini: ['极简', '只玩四题，每版最多三个图标。满分 12，8 分过关。'] };
+  const MODE = { solo: '一人局', duo: '两人局', free: '自由出题' }, COUNT = { 4: '四', 6: '六' };
   const readRecord = () => {
     const r = store(s => JSON.parse(s.getItem(RECORD))) || {};
     return { mute: r.mute === true, taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
@@ -322,9 +331,10 @@
     if (r.error) return toast(r.error);
     match = r.state;
     draft();
-    enter();
     const v = M.view(match, 'guesser');
-    chime(v.phase === 'done' ? (v.result.reason === 'hit' ? 'win' : 'lose') : action.type === 'guess' || solo() ? 'wrong' : 'pass');
+    if (v.phase === 'edit' && (action.type === 'write' || action.type === 'judge')) show('edit'); // 还是同一个人拿着手机，不用交接
+    else enter();
+    if (action.type !== 'write') chime(v.phase === 'done' ? (v.result.reason === 'hit' ? 'win' : 'lose') : v.phase === 'judge' ? 'pass' : action.type !== 'publish' || solo() ? 'wrong' : 'pass');
     if (solo() && byAi() && action.type === 'guess' && v.phase === 'guess') toast(`不是「${action.word}」，线索已增补`);
     save();
   }
@@ -346,7 +356,7 @@
     show(v.phase === 'guess' ? 'guess' : v.guesses.length ? 'cover' : 'edit');
   }
 
-  const SCREENS = ['home', 'edit', 'cover', 'guess', 'done', 'final', 'stale'];
+  const SCREENS = ['home', 'write', 'edit', 'cover', 'guess', 'judge', 'done', 'final', 'stale'];
   function show(name) {
     screen = name;
     hideToast();
@@ -356,15 +366,18 @@
     veiled = false;
     $('app').dataset.screen = name;
     SCREENS.forEach(s => document.querySelectorAll('.v-' + s).forEach(el => { el.hidden = s !== name; }));
-    ['clues', 'choices', 'ledger', 'cover-why', 'board'].forEach(id => $(id).replaceChildren());
+    ['clues', 'choices', 'ledger', 'cover-why', 'board', 'judge-title', 'judge-target', 'reply-hint'].forEach(id => $(id).replaceChildren());
+    $('pen').value = $('answer').value = ''; // 写过的词不留在换手后的页面里
     $('bar').hidden = name === 'home' || name === 'stale';
     render();
     if (name === 'home') drawHome();
     else if (name !== 'stale') {
       const v = M.view(match, 'guesser'); // 公开信息；编辑画面的谜底由 render 另取
-      const what = { edit: '出题', cover: solo() ? 'AI 猜错了' : '换人', guess: '猜题', done: '结算' }[name];
-      $('status').textContent = name === 'final' ? '总成绩' : `第 ${M.round(match) + 1}/${M.SIZE} 题 · ${what} · 共 ${M.total(match)} 分`;
+      const what = { write: '写谜底', judge: '判定', edit: '出题', cover: solo() ? 'AI 猜错了' : '换人', guess: '猜题', done: '结算' }[name];
+      $('status').textContent = name === 'final' ? '总成绩' : `第 ${M.round(match) + 1}/${M.sizeOf(match.level)} 题 · ${what} · 共 ${M.total(match)} 分`;
       if (name === 'cover') drawCover(v);
+      if (name === 'write') drawWrite();
+      if (name === 'judge') drawJudge(v);
       if (name === 'guess') drawGuess(v);
       if (name === 'done') drawDone(v);
       if (name === 'final') drawFinal();
@@ -379,11 +392,13 @@
   function drawHome() {
     $('warn').hidden = canSave;
     $('resume').hidden = !match;
-    if (match) $('resume').textContent = M.over(match) ? `看上一局成绩（${M.total(match)} 分）` : `继续${solo() ? '一人' : '两人'}局，第 ${M.round(match) + 1} 题`;
+    if (match) $('resume').textContent = M.over(match) ? `看上一局成绩（${M.total(match)} 分）` : `继续${MODE[match.mode]}，第 ${M.round(match) + 1} 题`;
     $('solo').classList.toggle('primary', !match);
     $('solo-text').textContent = '和 AI 搭档，轮流出题和猜' + bestOf('solo');
-    $('duo-text').textContent = '共用一台手机，换人时遮住谜底' + bestOf('duo');
-    $('home-text').textContent = invite ? `朋友发来了六题，${LEVEL[invite.level][0]}难度。选一人或两人开始，看你能拿几分。` : HOME_TEXT;
+    $('duo-text').textContent = '共用手机，从六个词里猜' + bestOf('duo');
+    $('free-text').textContent = '自己写谜底，对方来猜' + bestOf('free');
+    $('free').hidden = !!invite; // 朋友发来的是题库里的题
+    $('home-text').textContent = invite ? `朋友发来了${COUNT[M.sizeOf(invite.level)]}题，${LEVEL[invite.level][0]}难度。选一人或两人开始，看你能拿几分。` : HOME_TEXT;
     $('levels').hidden = !!invite;
     $('decline').hidden = !invite;
     $('level-text').textContent = LEVEL[levelNow()][1];
@@ -394,7 +409,8 @@
     match = M.create({ id: Date.now().toString(36), mode, seed, level, bank, taught: record.taught });
     away = false;
     rerun = again;
-    record.recent = [...record.recent, ...M.plan(seed, bank).map(q => q.target)].slice(-3 * M.SIZE); // 近三局的谜底，下次选题避开
+    pen = null;
+    if (mode !== 'free') record.recent = [...record.recent, ...M.plan(seed, bank).slice(0, M.sizeOf(level)).map(q => q.target)].slice(-3 * M.SIZE); // 近三局的谜底，下次选题避开
     keep();
     draft();
     enter();
@@ -414,6 +430,7 @@
   };
   $('solo').onclick = ask('solo');
   $('duo').onclick = ask('duo');
+  $('free').onclick = ask('free');
   $('resume').onclick = () => { away = false; dropCode(); if (M.over(match)) show('final'); else enter(); save(); };
   const goHome = () => { away = true; save(); show('home'); };
   $('home-go').onclick = goHome;
@@ -499,6 +516,11 @@
     }
     const who = NAME[role[v.phase === 'guess' ? 'guesser' : 'author']], other = NAME[role[v.phase === 'guess' ? 'author' : 'guesser']];
     $('cover-title').textContent = `请交给${who}`;
+    if (v.free && v.phase !== 'edit') {
+      $('cover-text').textContent = { write: `这一题由${who}出题。接手后自己写一个谜底，请${other}先别看屏幕。`, guess: `谜底已经收起。${who}接手后会看到图标线索，再写下答案。`, judge: `${other}的答案是「${wrong && wrong.word}」，请${who}来判对不对。` }[v.phase];
+      $('take').textContent = `我是${who}，${{ write: '写谜底', guess: '看线索', judge: '来判定' }[v.phase]}`;
+      return;
+    }
     $('cover-text').textContent = v.phase === 'guess' ? `谜底已经收起。${who}接手后会看到图标线索和六个候选词。`
       : wrong ? `${other}猜的是「${wrong.word}」，不对。还能再猜 ${v.left} 次，请${who}修改线索。`
       : `这一题由${who}出题。接手后会看到谜底，请${other}先别看屏幕。`;
@@ -508,12 +530,53 @@
 
   // 切到后台时两人局立刻遮屏，回来须重新确认接手。单人局没有要防的人，不打断
   function cover() {
-    if (!match || solo() || !(screen === 'edit' || screen === 'guess')) return;
+    if (!match || solo() || !['write', 'edit', 'guess', 'judge'].includes(screen)) return;
     if (sheet.open) sheet.close();
     show('cover');
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) cover(); });
   window.addEventListener('pagehide', cover);
+
+  // —— 自由出题：写谜底、判定 ——
+  const hintOf = v => `${v.topic === I.ANY ? '范围不限' : v.topic}，${v.length} 个字`;
+  let pen = null; // 正在写的谜底，切到后台再回来还在；不放进存档
+  I.TOPICS.concat({ name: I.ANY }).forEach(t => $('topics').append(make('button', { type: 'button', textContent: t.name, onclick: () => { pen.topic = t.name; drawTopics(); } })));
+  const drawTopics = () => $('topics').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === pen.topic));
+  function drawWrite() {
+    const v = M.view(match, 'author');
+    if (!pen) pen = { word: v.target || '', topic: v.topic };
+    $('pen').value = pen.word;
+    drawTopics();
+  }
+  $('pen').oninput = () => { pen.word = $('pen').value; };
+  $('idea').onclick = () => {
+    const used = [...M.results(match).map((_, r) => M.view(match, 'author', r).target), pen.word];
+    const x = I.pick(pen.topic, used, Math.random);
+    pen.word = $('pen').value = x.word;
+    pen.topic = x.topic;
+    drawTopics();
+    speak(`${x.word}，${x.topic}`);
+  };
+  $('written').onclick = () => {
+    const error = J.wordError(pen.word), v = M.view(match, 'author');
+    if (error) return toast(error);
+    const { word, topic } = pen;
+    if (v.target && J.letters(v.target) === J.letters(word) && v.topic === topic) return show('edit'); // 没改，草稿照留
+    ticket('author')({ type: 'write', word, topic });
+  };
+  $('rewrite').onclick = () => { pen = null; show('write'); };
+  /* 输入法选字时的回车不算提交 */
+  const onEnter = (id, button) => $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $(button).click(); } });
+  onEnter('pen', 'written');
+  onEnter('answer', 'confirm');
+  function drawJudge(v) {
+    $('judge-title').textContent = `对方的答案：${v.guesses[v.guesses.length - 1].word}`;
+    $('judge-target').textContent = `谜底：${M.view(match, 'author').target}`;
+    $('judge-no').textContent = v.left ? '不对，去改线索' : '不对，本题结束';
+  }
+  const verdict = ok => () => ticket('author')({ type: 'judge', ok });
+  $('judge-yes').onclick = verdict(true);
+  $('judge-no').onclick = verdict(false);
 
   function drawGuess(v) {
     const now = v.snapshots[v.snapshots.length - 1], prev = v.snapshots[v.snapshots.length - 2];
@@ -535,6 +598,12 @@
       });
       return row;
     }));
+    $('choices').hidden = !!v.free;
+    $('reply').hidden = !v.free;
+    if (v.free) {
+      $('reply-hint').textContent = `提示：${hintOf(v)}。${v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : ''}`;
+      $('answer').value = choice || '';
+    }
     $('choices').replaceChildren(...v.words.map(w => {
       const out = v.guesses.some(x => x.word === w);
       const b = make('button', { type: 'button', textContent: w, onclick: () => {
@@ -549,13 +618,15 @@
     }));
     drawChoice();
   }
+  const blankChoice = () => (match.mode === 'free' ? '先写下答案' : '先选一个词');
+  $('answer').oninput = () => { choice = $('answer').value.trim() || null; drawChoice(); };
   function drawChoice() {
     $('choices').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.word === choice));
-    $('confirm').textContent = choice ? `就猜「${choice}」` : '先选一个词';
+    $('confirm').textContent = choice ? `就猜「${choice}」` : blankChoice();
     $('confirm').setAttribute('aria-disabled', !choice);
   }
   $('confirm').onclick = () => {
-    if (!choice) return toast('先选一个词，再确认');
+    if (!choice) return toast(blankChoice() + '，再确认');
     ticket('guesser')({ type: 'guess', word: choice });
   };
 
@@ -571,9 +642,9 @@
     const why = reason === 'hit' ? `第 ${attempt} 次猜中得 ${points} 分。三次依次值 ${J.POINTS.join('、')} 分。`
       : reason === 'miss' ? '三次猜测都不对，不得分。' : `${solo() ? '你' : NAME[M.roles(match, r)[by]]}放弃，不得分。`;
     return [
-      make('p', {}, `谜底是 <strong>${v.target}</strong>`), make('p', { textContent: why }), ...(ofAi(r) ? teachBox(v) : []),
+      make('p', {}, v.target === null ? '没有写谜底' : `谜底是 <strong>${esc(v.target)}</strong>`), make('p', { textContent: why }), ...(ofAi(r) ? teachBox(v) : []),
       ...v.snapshots.map((snap, i) => {
-        const g = v.guesses[i], box = make('section', {}, `<h3>第 ${i + 1} 版：${g ? `猜「${g.word}」${g.ok ? '✓ 正确' : '✕ 不对'}` : '没有猜'}</h3>`);
+        const g = v.guesses[i], box = make('section', {}, `<h3>第 ${i + 1} 版：${g ? `猜「${esc(g.word)}」${g.ok ? (v.free && J.letters(g.word) !== J.letters(v.target) ? '✓ 出题者判对' : '✓ 正确') : '✕ 不对'}` : '没有猜'}</h3>`);
         box.append(...snap.map(clueRow));
         if (g && solo() && !(byAi(r) && g.ok)) box.append(...explain(v, i, v.target, r));
         return box;
@@ -593,6 +664,7 @@
     const r = M.next(match, M.round(match));
     if (r.error) return toast(r.error);
     match = r.state;
+    pen = null;
     draft();
     enter();
     save();
@@ -600,11 +672,12 @@
 
   // —— 总成绩 ——
   function drawFinal() {
-    const sum = M.total(match), pass = sum >= M.PASS;
-    $('final-title').textContent = `${pass ? '过关' : '没过关'}：${sum} / ${M.MAX} 分`;
+    const sum = M.total(match), line = M.passOf(match.level), pass = sum >= line;
+    $('final-title').textContent = `${pass ? '过关' : '没过关'}：${sum} / ${M.maxOf(match.level)} 分`;
+    $('again').hidden = match.mode === 'free'; // 谜底是现写的，没有原题可重玩
     const key = match.mode + '-' + match.level;
     if (!rerun && !(record.best[key] >= sum)) { record.best[key] = sum; keep(); }
-    $('final-text').textContent = (pass ? `过关线是 ${M.PASS} 分。` : `离过关还差 ${M.PASS - sum} 分。`) + '点一题可看依据。';
+    $('final-text').textContent = (pass ? `过关线是 ${line} 分。` : `离过关还差 ${line - sum} 分。`) + '点一题可看依据。';
     $('board').replaceChildren(recapBox(), ...M.results(match).map((x, r) => {
       const v = M.view(match, 'guesser', r), role = M.roles(match, r), name = k => (solo() ? (role[k] === 'ai' ? 'AI ' : '你') : NAME[role[k]]);
       const end = x.reason === 'hit' ? `第 ${x.attempt} 次猜中` : x.reason === 'miss' ? '三次没中' : '放弃';
@@ -612,8 +685,8 @@
         const box = make('div', { className: 'ledger' });
         box.append(...ledger(v, r));
         openSheet(`第 ${r + 1} 题：得 ${x.points} 分`, [box], [['关闭', null, true]]);
-      } }, `<b>${r + 1}</b><span>${v.target}</span><small>${name('author')}出题，${end}</small><i>${x.points} 分</i>`);
-    }), make('p', { className: 'seed', textContent: `${LEVEL[match.level][0]}难度 · 本局种子 ${match.seed}` }));
+      } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : esc(v.target)}</span><small>${name('author')}出题，${end}</small><i>${x.points} 分</i>`);
+    }), make('p', { className: 'seed', textContent: `${LEVEL[match.level][0]}难度` + (match.mode === 'free' ? '' : ` · 本局种子 ${match.seed}`) }));
     $('board').scrollTop = 0;
   }
   function recapBox() {
@@ -631,10 +704,10 @@
   }
   /* 战绩只有分数和口令，不含谜底 */
   $('share').onclick = () => {
-    const sum = M.total(match), web = /^https?:$/.test(location.protocol);
-    const box = make('textarea', { readOnly: true, value: [`图标翻译社 · ${solo() ? '一人局' : '两人局'} · ${LEVEL[match.level][0]}`,
-      `${sum}/${M.MAX} 分，${sum >= M.PASS ? '过关' : '没过关'}（${M.results(match).map(x => x.points).join(' ')}）`,
-      ...(web ? ['同样六题，换你来：', `${location.origin}${location.pathname}?six=${M.code(match)}`] : [])].join('\n') });
+    const sum = M.total(match), web = /^https?:$/.test(location.protocol), own = match.mode === 'free', page = location.origin + location.pathname;
+    const box = make('textarea', { readOnly: true, value: [`图标翻译社 · ${MODE[match.mode]} · ${LEVEL[match.level][0]}`,
+      `${sum}/${M.maxOf(match.level)} 分，${sum >= M.passOf(match.level) ? '过关' : '没过关'}（${M.results(match).map(x => x.points).join(' ')}）`,
+      ...(web ? own ? ['你也来出题：', page] : [`同样${COUNT[M.sizeOf(match.level)]}题，换你来：`, `${page}?six=${M.code(match)}`] : [])].join('\n') });
     box.setAttribute('aria-label', '要发送的文字');
     const copy = async () => {
       let ok = false;
@@ -644,7 +717,7 @@
       }
       note.textContent = ok ? '已复制，去粘贴给朋友吧。' : '没能自动复制，请长按上面的文字手动复制。';
     };
-    const note = make('p', { textContent: '不含谜底。朋友打开链接会玩到同样的六题。' });
+    const note = make('p', { textContent: own ? '不含谜底。谜底是你们自己写的，朋友打开链接后要另写。' : '不含谜底。朋友打开链接会玩到同样的题。' });
     note.setAttribute('role', 'status');
     if (!web) note.textContent = '现在是从本地文件打开的，没有可以发送的链接。';
     openSheet('发给朋友', [box, note], [['关闭', null]]);
@@ -656,8 +729,8 @@
   // —— 菜单与玩法 ——
   $('menu').onclick = () => {
     const actions = [['关闭', null, true], ['回首页', goHome]];
-    if (screen === 'edit' || screen === 'guess') {
-      const send = ticket(screen === 'edit' ? 'author' : 'guesser');
+    if (['write', 'edit', 'guess'].includes(screen)) {
+      const send = ticket(screen === 'guess' ? 'guesser' : 'author');
       actions.splice(1, 0, ['放弃本题', () => openSheet('放弃这一题？', [make('p', { textContent: '本题记 0 分，并公布谜底。' })],
         [['取消', null, true], ['放弃', () => send({ type: 'giveup' })]])]);
     }
@@ -669,7 +742,8 @@
     `每题最多猜三次，依次猜中得 3、2、1 分。总分 ${M.PASS} 过关，满分 ${M.MAX}。`,
     '出题：先点空格，再点下方图标。第 1 组说谜底本身，必须有一个物类；第 2、3 组说相关事物，例如它吃什么、住哪里。',
     '每组最多三个不同属性，全部图标最多八个。点已放的图标可移除。',
-    '熟练和进阶难度限制每版的图标数，依次最多 4、6、8 个和 3、5、8 个，双方都一样。',
+    '熟练和进阶难度限制每版的图标数，依次最多 4、6、8 个和 3、5、8 个，双方都一样。极简只玩四题，每版最多三个图标，8 分过关。',
+    '自由出题：两人轮流自己写谜底，对方看图标写答案。写得和谜底不一样时，由出题者判对不对。',
     '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',
     'AI 按图标算分：第 1 组物类对上加 4；相关事物的物类对上加 2、对不上减 2；属性对上加 2、对不上减 1。较远的联想，物类和属性各加 1，不倒扣。分最高的就是它的答案，同分抽签。',
     '合理的联想 AI 没认出来，可以在结算页教它，从下一局起生效。首页「AI 笔记」能查看和忘掉。',
@@ -699,5 +773,6 @@
   else enter();
   if (lastText && !saved) toast('上一局的存档已失效，请开新局');
   else if (query.has('six') && !M.decode(query.get('six'))) toast('这条链接里的题目读不出来，可以随机开局');
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {}); // 断网也能重新打开；装不上不影响玩
   screenGuard = 0; // 首屏前面没有画面，不必防穿透
 })();

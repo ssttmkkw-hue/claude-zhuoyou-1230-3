@@ -18,7 +18,9 @@ const SEED = range.find(s => target(s, 0) === '熊猫' && target(s, 1) === '香�
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+let serverDown = false;
 const server = http.createServer((q, r) => {
+  if (serverDown) return q.socket.destroy();
   const p = decodeURIComponent(new URL(q.url, 'http://x').pathname);
   const f = path.join(ROOT, p.replace(/^\/repo-name\//, '/').replace(/\/$/, '/index.html'));
   if (!p.startsWith('/repo-name/') || !f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
@@ -39,6 +41,8 @@ try {
   const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page');
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise(r => { ws.onopen = r; });
+  let finished = false;
+  ws.onclose = () => { if (!finished) { console.error('Chrome 中途退出，测试没有跑完'); process.exit(2); } };
   let seq = 0; const wait = new Map(), problems = [], requests = [];
   ws.onmessage = m => {
     const d = JSON.parse(m.data);
@@ -93,7 +97,7 @@ try {
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
 
   const text = sel => ev(`document.querySelector(${J(sel)}).textContent`);
-  const screen = () => ev(`['home','cover','guess','done','final','stale'].find(i=>!document.getElementById(i).hidden)||'edit'`);
+  const screen = () => ev(`['home','cover','guess','write','judge','done','final','stale'].find(i=>!document.getElementById(i).hidden)||'edit'`);
   const go = async sel => { await settle(); await tap(sel); };
   const publish = async () => { await tap('#check'); assert.equal(await title(), '发布这版线索？'); await tap('#sheet-actions button:last-child'); };
   const clueIcons = () => ev(`[...document.querySelectorAll('#clues [data-icon]')].map(b=>b.dataset.icon).join()`);
@@ -112,7 +116,7 @@ try {
   const audit = async where => {
     const r = await ev(`(()=>{const top=document.querySelector('dialog[open]')||document,W=innerWidth,H=innerHeight,g=document.getElementById('grid');
       const small=[],off=[];top.querySelectorAll('button').forEach(b=>{if(!b.offsetParent&&!b.closest('dialog[open]'))return;const r=b.getBoundingClientRect(),n=b.id||b.textContent;if(r.width<44||r.height<44)small.push(n+' '+r.width.toFixed(1)+'×'+r.height.toFixed(1));if(r.left<0||r.right>W||(!g.contains(b)&&!b.closest('#board')&&(r.top<0||r.bottom>H)))off.push(n)});
-      const clipped=[...document.querySelectorAll('.slot span,#grid span,#words li,nav button,#tabs button,#clues span,#choices button,#confirm,#take,h1 small,#home button,#board button')].filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth).map(e=>e.textContent);
+      const clipped=[...document.querySelectorAll('.slot span,#grid span,#words li,nav button,#tabs button,#clues span,#choices button,#confirm,#take,h1 small,#home button,#board button,#topics button')].filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth).map(e=>e.textContent);
       return{small,off,clipped,over:document.documentElement.scrollWidth>W,vert:document.documentElement.scrollHeight>H,gridH:g.clientHeight}})()`);
     assert.deepEqual([r.small, r.off, r.clipped, r.over, r.vert], [[], [], [], false, false], where);
     return r.gridH;
@@ -521,6 +525,64 @@ try {
       assert.equal(await text('#hint'), '');
     } finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
   });
+  // —— 第 8 轮：自由出题、极简、离线重开 ——
+  const type = async (sel, t) => { await settle(); await tap(sel); await ev(`document.querySelector(${J(sel)}).select()`); await cdp('Input.insertText', { text: t }); await sleep(40); };
+  const clue1 = async () => { await settle(); await tap(icon('food')); await settle(); await tap(icon('red')); await publish(); };
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${w}×${h} 自由出题整局：写谜底、判错、判对、直接猜中、放弃，总成绩与战绩`, async () => {
+      await load(SEED, null); await tap('#levels [data-level=mini]'); await audit('首页极简'); await shot(`${w}-home8`); await tap('#levels [data-level=normal]'); await tap('#free');
+      assert.match(await text('#cover-title'), /交给甲/); await go('#take'); assert.equal(await screen(), 'write'); await audit('写谜底');
+      await go('#written'); assert.match(await toastText(), /先写一个词/);
+      await tap('#topics button:nth-child(4)'); await tap('#idea'); assert.equal((await ev(`document.getElementById('pen').value`)).length, 4, '成语'); await shot(`${w}-write`);
+      await type('#pen', '<b>麻辣火锅'); await tap('#topics button:nth-child(2)'); await go('#written');
+      assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), '<b>麻辣火锅'); await audit('自由编辑'); await shot(`${w}-free-edit`);
+      await go('#rewrite'); assert.equal(await screen(), 'write'); await type('#pen', '麻辣大火锅加双份肉丸'); await go('#written'); await settle(); await audit('长谜底'); await shot(`${w}-free-long`);
+      await go('#rewrite'); await type('#pen', '<i>火锅'); await go('#written');
+      await clue1(); assert.equal(await screen(), 'cover'); assert.equal(await ev(`document.documentElement.outerHTML.includes('火锅')||document.getElementById('pen').value!==''`), false, '交接页残留谜底');
+      await go('#take'); await settle(); await audit('写答案'); assert.match(await text('#reply-hint'), /吃喝，3 个字/); await shot(`${w}-free-guess`);
+      await tap('#confirm'); assert.match(await toastText(), /先写下答案/);
+      await type('#answer', '<img src=x onerror=console.error(1)>'); await tap('#confirm'); assert.match(await toastText(), /最多 10 个字/);
+      await type('#answer', '<b>烤肉'); await tap('#confirm'); assert.match(await text('#cover-text'), /<b>烤肉.*请甲来判/);
+      await open(); assert.equal(await screen(), 'cover'); await go('#take'); assert.equal(await screen(), 'judge'); assert.match(await text('#judge-target'), /<i>火锅/); await settle(); await audit('判定'); await shot(`${w}-judge`);
+      await tap('#judge-no'); assert.equal(await screen(), 'edit', '判错后同一人直接改'); await settle(); await audit('自由回编'); assert.match(await text('#free-hint'), /不是：<b>烤肉/); assert.match(await text('#hint'), /和上一版还一样/); assert.equal(await ev(`document.getElementById('rewrite').hidden`), true);
+      await tap('#tabs button:nth-child(4)'); await tap(icon('hot')); await publish(); await go('#take'); await type('#answer', '涮锅'); await tap('#confirm'); await go('#take'); await go('#judge-yes');
+      assert.match(await text('#done-title'), /得 2 分/); assert.match(await text('#ledger'), /谜底是 <i>火锅.*出题者判对/); await settle(); await audit('自由结算'); await shot(`${w}-free-done`);
+      await go('#go'); assert.match(await text('#cover-title'), /交给乙/); await go('#take'); await type('#pen', 'KTV'); await go('#written'); await clue1(); await go('#take'); await type('#answer', 'ktv'); await tap('#confirm'); assert.match(await text('#done-title'), /得 3 分/);
+      for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); assert.match(await text('#ledger'), /没有写谜底.*[甲乙]放弃/); }
+      await go('#go'); assert.match(await text('#final-title'), /没过关：5 \/ 18/); await settle(); await audit('自由总成绩'); await shot(`${w}-free-final`);
+      assert.equal(await ev(`document.getElementById('again').hidden`), true); if (h === 568) assert.equal(await ev(`(()=>{const b=document.getElementById('board').getBoundingClientRect(),x=[...document.querySelectorAll('#board button')].pop().getBoundingClientRect();return x.bottom<=b.bottom+1})()`), true, '六题应一屏看全');
+      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /自由出题 · 标准\n5\/18/); assert.ok(!/six=|火锅|KTV/.test(msg)); await tap('#sheet-actions button');
+      await go('#fresh'); await go('#take'); assert.equal(await screen(), 'write');
+    });
+    await check(`${w}×${h} 极简：四题结束，8 分过关，链接仍是极简`, async () => {
+      await load(SEED, null); await tap('#levels [data-level=mini]'); assert.match(await text('#level-text'), /四题.*三个图标/); await tap('#solo');
+      for (let i = 0; i < 4; i++) { await settle(); assert.match(await text('#status'), new RegExp(`第 ${i + 1}/4 题`)); if (await screen() === 'edit') { assert.match(await text('#check'), /\/3$/); await giveUp(); } else await guess(target(SEED, i)); await go('#go'); }
+      assert.match(await text('#final-title'), /没过关：6 \/ 12/); assert.match(await text('#final-text'), /差 2 分/); await settle(); await audit('极简总成绩');
+      await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /同样四题[^]*six=mini-12-/); await tap('#sheet-actions button');
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await check('自由出题：切后台遮屏，正在写的谜底还在；没改谜底时草稿保留', async () => {
+    await load(SEED, 'free'); await go('#take'); await type('#pen', '灯塔'); await background(); assert.equal(await screen(), 'cover');
+    await go('#take'); assert.equal(await ev(`document.getElementById('pen').value`), '灯塔'); await go('#written'); await settle(); await tap(icon('place')); await go('#rewrite'); await go('#written'); assert.equal(await grid(), 'place,,,|,,,|,,,');
+    await open(); await go('#take'); assert.equal(await text('#target'), '灯塔'); assert.equal(await grid(), 'place,,,|,,,|,,,');
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    try { await audit('宽屏自由出题'); await shot('1280-free-edit'); await settle(); await publish(); await go('#take'); await audit('宽屏自由猜题'); await shot('1280-free-guess'); }
+    finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
+  });
+  if (!process.env.SITE) await check('服务器停掉后仍能重新打开并续玩，带参数的网址也行；恢复后换上新版', async () => {
+    await ev(`navigator.serviceWorker.ready.then(()=>1)`); for (let i = 0; i < 50 && !(await ev(`!!navigator.serviceWorker.controller`)); i++) await sleep(100);
+    await tap(icon('animal'));
+    serverDown = true; server.closeAllConnections(); await cdp('Network.clearBrowserCache');
+    try {
+      await open(); assert.equal(await grid(), 'animal,,,|,,,|,,,'); assert.equal(await ev(`getComputedStyle(document.getElementById('home')).flexDirection`), 'column', '样式也要在');
+      await open(SEED + 1); assert.equal(await screen(), 'edit');
+    } finally { serverDown = false; }
+    await ev(`caches.open('tubiao-fanyishe').then(c=>c.put(new URL('js/old.js?v=1',location.href).href,new Response('x')))`);
+    await open(); await sleep(500);
+    const list = await ev(`caches.open('tubiao-fanyishe').then(c=>c.keys()).then(k=>k.map(q=>q.url))`); assert.ok(!list.some(u => u.includes('old.js')), '旧文件应清掉'); assert.equal(list.length, 10);
+  });
   await check('断网后从发布玩到总成绩并重开', async () => {
     await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     try {
@@ -534,6 +596,7 @@ try {
     assert.deepEqual(problems, []);
     assert.deepEqual([...new Set(requests)].filter(u => !u.startsWith(BASE) && !u.startsWith('data:') && u !== 'about:blank'), []);
   });
+  finished = true;
   ws.close();
 } catch (e) { failed++; console.error(e); } finally {
   const gone = new Promise(r => chrome.once('exit', r)); chrome.kill(); await Promise.race([gone, sleep(3000)]);

@@ -183,10 +183,25 @@
     return list.length ? list.reduce((a, b) => (b.n > a.n ? b : a)).groups : null;
   }
 
+  // —— 极简：每版都只有三个图标，放不下就换，不再逐版累加 ——
+  const subsets = list => list.reduce((out, x) => out.concat(out.map(s => [...s, x])), [[]]);
+  function terse(w, v, cap, rest) {
+    const none = row(null, []), used = v.snapshots.map(s => JSON.stringify(s));
+    const best = attrs => {
+      const all = subsets(attrs).filter(s => s.length < cap && s.length < E.SLOTS).flatMap(s => [[row(w.cls, s), none, none],
+        ...w.links.flatMap(l => subsets(l.attrs).filter(t => s.length + t.length + 2 <= cap).map(t => [row(w.cls, s), row(l.cls, t), none]))])
+        .filter(g => !used.includes(JSON.stringify(E.snapshot(g))) && (!v.lastGroups || E.changed(v.lastGroups, g)));
+      return all.reduce((a, b) => (gap(w.name, b, rest) > gap(w.name, a, rest) ? b : a));
+    };
+    const usual = best(w.attrs);
+    return gap(w.name, usual, rest) > 0 ? usual : best([...w.attrs, ...w.also]); // 常用属性说不清时，才用只在猜词时承认的
+  }
+
   /* 各难度里哪几版要留悬念，下标从 0 起；没列出的版本按标准策略走 */
   const SHY = { mid: [0], hard: [0, 1] };
   function author(v, level) {
     const w = BOOK[v.target], made = v.snapshots.length, rest = remaining(v);
+    if (level === 'mini' && made) return { groups: terse(w, v, v.cap, rest), source: 'terse' };
     const shy = (SHY[level] || []).includes(made) && veiled(w, v.lastGroups, made, rest);
     if (shy) return { groups: shy, source: 'veiled' };
     const plan = greedy(w, v.lastGroups, made, rest);
