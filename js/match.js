@@ -235,7 +235,7 @@
 
   // —— 每日挑战：同一天、同一版题库下人人同题，固定为一人局的熟练难度 ——
   /* 每天用哪一版题库：[从哪天起, 题组数]，按日期从早到晚排。加了题组后在末尾添一行，日期至少写到发布的第二天，当天的题就不会变 */
-  const DAILY_BANKS = [['2026-12-30', 18]];
+  const DAILY_BANKS = [['2026-12-30', 18], ['2027-01-01', 21]];
   const dailyBank = (day, table = DAILY_BANKS) => (table.filter(([from]) => from <= day).pop() || table[0])[1];
   const DAILY = 'mid', isDay = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
   const dayOf = d => [String(d.getFullYear()).padStart(4, '0'), ...[d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0'))].join('-'); // 按玩家手机上的日期
@@ -248,7 +248,7 @@
     return n;
   }
 
-  const api = { callNames, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, size, scores, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, size, scores, recap, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

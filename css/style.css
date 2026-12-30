@@ -330,3 +330,25 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
   .rels { gap: 4px; }
   .rels button { padding: 2px 8px; font-size: 14px; }
 }
+
+/* 首页：每个人数下面写着有哪些玩法 */
+#home #who button { padding: 0; line-height: 1.25; }
+#home #who small { display: block; font-size: 11px; font-weight: 400; }
+
+/* 搭档名单、认图标 */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.chips button { padding: 0 12px; }
+.chips button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
+#quiz-box { min-height: 268px; }
+.qpics { display: flex; justify-content: center; gap: 20px; margin: 4px 0 12px; }
+.qcard { margin: 0; width: 96px; height: 96px; display: grid; place-items: center; flex: none; background: var(--tint, var(--paper)); border: 1.5px solid var(--line); border-radius: 12px; }
+.qcard svg { width: 64px; height: 64px; }
+.qcard.other { border-style: dashed; opacity: .75; }
+.qkeys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.qkeys button { min-height: 52px; font-size: 17px; }
+.qkeys .right { border: 2.5px solid var(--teal); border-style: solid; color: var(--teal); font-weight: 600; }
+.qkeys .bad { border: 2.5px solid var(--mark); border-style: solid; color: var(--mark); }
+.qmiss { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 6px 0; }
+.qmiss .qcard { width: 52px; height: 52px; border-radius: 8px; }
+.qmiss .qcard svg { width: 36px; height: 36px; }
+.qmiss p { margin: 0 !important; }

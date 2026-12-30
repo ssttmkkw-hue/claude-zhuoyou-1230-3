@@ -1,7 +1,7 @@
 /* 界面层：把编辑器状态画到页面，处理触控。 */
 (function () {
   'use strict';
-  const { icons: { CATS, ICONS, RELS, ORDER, svg }, words: { BOOK, GROUPS, DECKS }, ideas: I, editor: E, judge: J, ai: A, match: M, lesson: L, profile: P } = globalThis.TY;
+  const { icons: { CATS, ICONS, RELS, ORDER, svg }, words: { BOOK, GROUPS, DECKS }, ideas: I, editor: E, judge: J, ai: A, match: M, lesson: L, profile: P, quiz: Q } = globalThis.TY;
   const $ = id => document.getElementById(id);
   const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350;
 
@@ -333,6 +333,8 @@
   const KEY = 'tubiao-fanyishe:match', RECORD = 'tubiao-fanyishe:record';
   const TAB = Math.random().toString(36).slice(2); // 本标签页的记号，用来认出别的标签页写的存档
   let daily = null; // 正在玩的是哪一天的每日挑战，形如 2026-12-30；不是则为 null
+  let mate = ''; // 这一局两人搭档的名字，没记名为空；只用来称呼和归档，不进口令和战绩文字
+  const isTwo = mode => ['duo', 'free', 'pair'].includes(mode);
   let canSave = true, away = false, rerun = false; // away：玩家主动回了首页；rerun：重玩过的题，不计最好成绩
   let lastText = null; // 本页最后读到或写下的存档
   const store = fn => { try { return fn(localStorage); } catch (e) { return undefined; } };
@@ -346,7 +348,7 @@
     if (!match || !canSave) return;
     const now = store(s => s.getItem(KEY));
     if (now && now !== lastText && !onlyClock(now)) return show('stale'); // 别的标签页走得更新，不覆盖它
-    const text = JSON.stringify(Object.assign(M.pack(match, st.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, daily, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
+    const text = JSON.stringify(Object.assign(M.pack(match, st.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, daily, mate, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
     if (store(s => { s.setItem(KEY, text); return true; })) { lastText = text; return; }
     canSave = false;
     store(s => s.removeItem(KEY)); // 旧进度已过时，不留着误导
@@ -359,6 +361,7 @@
     const data = lastText && store(() => JSON.parse(lastText)), saved = data && M.unpack(data);
     if (!saved) return false;
     match = saved.match;
+    mate = isTwo(match.mode) ? M.tidyName(data.mate) : '';
     callSeats();
     away = !!data.away;
     rerun = !!data.rerun;
@@ -389,10 +392,11 @@
   const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], mid: ['熟练', '三版线索最多 4、6、8 个图标，AI 的首版更含蓄。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'], mini: ['极简', '每版线索最多三个图标，题目也少，几分钟一局。'] };
   const MODE = { solo: '一人局', duo: '两人局', free: '自由出题', pair: '默契挑战', party: '聚会' }, COUNT = { 4: '四', 6: '六' };
   const WHO = ['1', '2', '3'], isDeck = x => x === 'all' || DECKS.some(d => d.id === x), deckName = x => (x === 'all' ? '全部' : DECKS.find(d => d.id === x).name);
+  const MATES = 6; // 搭档名单最多记几个
   const words = x => (Array.isArray(x) ? x.filter(w => typeof w === 'string') : []);
   const readRecord = () => {
     const r = store(s => JSON.parse(s.getItem(RECORD))) || {};
-    return { mute: r.mute === true, quick: r.quick === true, limit: M.LIMITS.includes(r.limit) ? r.limit : 0, who: WHO.includes(r.who) ? r.who : '1', deck: isDeck(r.deck) ? r.deck : 'all', names: Array.from({ length: M.SEATS.length }, (_, i) => (Array.isArray(r.names) && typeof r.names[i] === 'string' ? r.names[i].slice(0, 12) : '')), log: P.tidy(r.log), taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: words(r.recent), pairs: words(r.pairs), best: r.best && typeof r.best === 'object' ? r.best : {},
+    return { mute: r.mute === true, quick: r.quick === true, limit: M.LIMITS.includes(r.limit) ? r.limit : 0, seen: Q.tidy(r.seen), mate: M.tidyName(r.mate), mates: [...new Set(words(r.mates).map(M.tidyName).filter(Boolean))].slice(0, MATES), who: WHO.includes(r.who) ? r.who : '1', deck: isDeck(r.deck) ? r.deck : 'all', names: Array.from({ length: M.SEATS.length }, (_, i) => (Array.isArray(r.names) && typeof r.names[i] === 'string' ? r.names[i].slice(0, 12) : '')), log: P.tidy(r.log), taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: words(r.recent), pairs: words(r.pairs), best: r.best && typeof r.best === 'object' ? r.best : {},
       daily: Object.fromEntries(Object.entries(r.daily && typeof r.daily === 'object' ? r.daily : {}).filter(([k, n]) => M.isDay(k) && (n === null || Number.isInteger(n))).sort().slice(-400)) };
   };
   const record = readRecord();
@@ -438,7 +442,7 @@
 
   // —— 对局流程 ——
   const NAME = { all: '大家', ai: 'AI ' }; // 各座位的称呼随当前这一局变，聚会里可能是玩家自己填的，拼进 HTML 前要转义
-  const callSeats = () => { const list = M.callNames([], M.SEATS.length); M.SEATS.forEach((k, i) => { NAME[k] = (match && match.names[i]) || list[i]; }); };
+  const callSeats = () => { const list = M.callNames(['', mate], M.SEATS.length); M.SEATS.forEach((k, i) => { NAME[k] = (match && match.names[i]) || list[i]; }); };
   callSeats();
   const solo = () => match.mode === 'solo';
   const byAi = r => M.roles(match, r).author === 'ai';
@@ -529,7 +533,11 @@
     const twin = !!invite && invite.mode === 'pair';
     $('solo').hidden = $('duo').hidden = twin; // 朋友发来的题只能用对应的模式玩
     $('pair').hidden = !!invite && !twin;
-    $('free').hidden = $('party').hidden = $('daily').hidden = !!invite;
+    $('free').hidden = $('party').hidden = $('daily').hidden = $('quiz').hidden = !!invite;
+    $('quiz-text').textContent = Object.keys(record.seen).length ? `只看图选意思 · 认得 ${Q.known(record.seen)}/${Q.TOTAL}` : '热身：十个图标，只看图选意思';
+    $('mate').hidden = !invite && record.who !== '2';
+    $('mate').textContent = record.mate ? `和${record.mate}` : '和谁玩';
+    $('mate').setAttribute('aria-label', `两人局的搭档：${record.mate || '没记名'}`);
     const day = M.dayOf(new Date()), got = record.daily[day];
     $('daily-text').textContent = Number.isInteger(got) ? `今天 ${got} 分` : '人人同样六题';
     $('deck').hidden = !!invite;
@@ -544,8 +552,9 @@
     $('levels').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === record.level));
   }
   $('levels').querySelectorAll('button').forEach(b => { b.onclick = () => { record.level = b.dataset.level; keep(); drawHome(); }; });
-  function begin(mode, seed, { level = record.level, again = false, bank, deck = 'all', deal, players, names, day = null } = {}) {
+  function begin(mode, seed, { level = record.level, again = false, bank, deck = 'all', deal, players, names, day = null, partner = record.mate } = {}) {
     match = M.create({ id: Date.now().toString(36), mode, seed, level, bank, deck, deal, players, names, limit: record.limit, taught: day ? {} : record.taught }); // 每日挑战人人同一个 AI，不带教过的联想
+    mate = isTwo(mode) ? partner : '';
     callSeats();
     daily = day;
     clock = null;
@@ -623,6 +632,27 @@
     openSheet('选题包', [say('从下一局起生效，只管「人机搭档」和「两人猜词」。其他玩法的词是自己写的，或另有词表。'), box], [['关闭', null, true]]);
   };
 
+  /* 两人局的搭档：记了名字，换手时就叫名字，档案也按人分开 */
+  $('mate').onclick = () => {
+    const use = name => { record.mate = name; if (name) record.mates = [name, ...record.mates.filter(x => x !== name)].slice(0, MATES); keep(); drawHome(); };
+    const box = make('div', { className: 'chips' });
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '搭档');
+    box.append(...['', ...record.mates].map(name => {
+      const b = make('button', { type: 'button', textContent: name || '不记名', onclick: () => { sheet.close(); use(name); } });
+      b.setAttribute('aria-pressed', name === record.mate);
+      return b;
+    }));
+    const pen = make('input', { type: 'text', id: 'mate-name', placeholder: '新搭档，最多四个字', maxLength: 12, autocomplete: 'off', spellcheck: false });
+    pen.setAttribute('aria-label', '新搭档的名字');
+    pen.setAttribute('enterkeyhint', 'done');
+    const add = () => { const name = M.tidyName(pen.value); if (name) use(name); };
+    pen.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; e.preventDefault(); sheet.close(); add(); });
+    openSheet('这次和谁玩？', [say('你是甲，先出题。搭档的名字会代替「乙」，战绩档案也按人分开。从下一局起生效。'), box, pen],
+      [...(record.mate ? [[`删去「${record.mate}」`, () => { record.mates = record.mates.filter(x => x !== record.mate); use(''); }]] : [['取消', null]]), ['好', add, true]]);
+    sheet.classList.add('high');
+  };
+
   // —— 战绩档案：只存在这台手机上 ——
   const rate = x => (x === null ? '—' : Math.round(x * 100) + '%'), avg = x => (x === null ? '—' : x.toFixed(1));
   function statTable(rows) {
@@ -634,18 +664,30 @@
     box.append(...x.snapshot.map(c => clueRow(c)));
     return box;
   })] : []);
-  function profile() {
-    const { solo: ai, two, pair } = P.summary(record.log), out = [];
+  function profile(who = null) {
+    const people = P.mates(record.log), some = who === null ? record.log : P.withMate(record.log, who);
+    const { solo: ai, two, pair } = P.summary(some), out = [];
+    if (people.length) {
+      const tabs = make('div', { className: 'chips' }), loose = record.log.some(x => x.mode !== 'solo' && !x.mate);
+      tabs.setAttribute('role', 'group');
+      tabs.setAttribute('aria-label', '两人局的搭档');
+      tabs.append(...[null, ...people, ...(loose ? [''] : [])].map(x => {
+        const b = make('button', { type: 'button', textContent: x === null ? '全部搭档' : x || '没记名', onclick: () => { profile(x); $('sheet-content').querySelector('[aria-pressed=true]').focus(); } });
+        b.setAttribute('aria-pressed', x === who);
+        return b;
+      }));
+      out.push(tabs);
+    }
     if (two.games) out.push(make('h3', { textContent: `两个人 · ${two.games} 局` }), statTable([['两人轮流', two.all]]));
     if (pair.games) out.push(make('h3', { textContent: `默契挑战 · ${pair.games} 局` }), say(`平均每题对上 ${avg(pair.each)} 个图标，最好一局 ${pair.best} 分。`));
     out.push(...bestClues(two.top, '两人最精炼的线索'));
     if (ai.games) out.push(make('h3', { textContent: `和 AI · ${ai.games} 局` }), statTable([['你', ai.mine], ['AI', ai.theirs]]), ...bestClues(ai.top, '你给 AI 最精炼的线索'));
     const box = make('div', { id: 'profile', className: 'ledger' });
     box.append(...(out.length ? out : [say('打完一局就会记在这里：猜中率、一次就中的比例、平均用几个图标，还有最精炼的线索。')]));
-    if (out.length) box.append(make('p', { className: 'fine', textContent: `最近 ${P.KEEP} 局，只存在这台手机上，两人局都算在一起。没打完的、重玩的和聚会不记。平均图标只算猜中的那一版。` }));
-    openSheet('战绩档案', [box], [...(out.length ? [['清空', () => openSheet('清空档案？', [say('所有战绩和精炼线索都会删掉，不能恢复。最好成绩、每日挑战和 AI 笔记不受影响。')], [['取消', profile, true], ['清空', () => { record.log = []; keep(); toast('档案已清空'); }]])]] : []), ['关闭', null, true]]);
+    if (out.length) box.append(make('p', { className: 'fine', textContent: `最近 ${P.KEEP} 局，只存在这台手机上。两人局先在首页「和谁玩」选好搭档，就会按人分开。没打完的、重玩的和聚会不记。平均图标只算猜中的那一版。` }));
+    openSheet('战绩档案', [box], [...(out.length ? [['清空', () => openSheet('清空档案？', [say('所有战绩和精炼线索都会删掉，不能恢复。最好成绩、每日挑战和 AI 笔记不受影响。')], [['取消', () => profile(), true], ['清空', () => { record.log = []; keep(); toast('档案已清空'); }]])]] : []), ['关闭', null, true]]);
   }
-  $('profile-go').onclick = profile;
+  $('profile-go').onclick = () => profile();
   $('resume').onclick = () => { away = false; dropCode(); if (M.over(match)) show('final'); else enter(); save(); };
   const goHome = () => { away = true; save(); show('home'); };
   $('home-go').onclick = goHome;
@@ -928,7 +970,7 @@
     const { reason, points, same, by } = v.result, role = M.roles(match, r), who = [NAME[role.author], NAME[role.guesser]];
     const out = [make('p', {}, `词是 <strong>${v.target}</strong>`), make('p', { textContent: reason === 'giveup' ? `${NAME[role[by]]}${v.result.late ? '没赶上限时' : '放弃'}，不得分。` : `有 ${points} 个图标一样，得 ${points} 分。第 1 组对第 1 组；相关事物要物类相同，才接着比属性。` })];
     v.snapshots.forEach((snap, i) => {
-      const box = make('section', {}, `<h3>${who[i]}的配图</h3>`);
+      const box = make('section', {}, `<h3>${esc(who[i])}的配图</h3>`);
       box.append(...snap.map(c => clueRow(c, same && same[i ? 'b' : 'a'])));
       out.push(box);
     });
@@ -972,7 +1014,7 @@
     const key = match.mode + '-' + match.level;
     if (!party && !rerun && !(record.best[key] >= sum)) { record.best[key] = sum; keep(); }
     if (daily && record.daily[daily] === null) { record.daily[daily] = sum; keep(); }
-    if (!party && !rerun && !record.log.some(x => x.id === match.id)) { record.log = P.add(record.log, P.digest(match, M.dayOf(new Date()))); keep(); }
+    if (!party && !rerun && !record.log.some(x => x.id === match.id)) { record.log = P.add(record.log, P.digest(match, M.dayOf(new Date()), mate)); keep(); }
     $('final-text').textContent = (daily ? `${dayName(daily)}的每日挑战。${streakText(daily)}` : '') + (party ? '猜中的人和出题的人都得分。点一题可看线索。' : twin ? '每个一样的图标得 1 分。点一题可看两人的配图。' : (pass ? `过关线是 ${line} 分。` : `离过关还差 ${line - sum} 分。`) + '点一题可看依据。');
     $('board').replaceChildren(recapBox(), ...M.results(match).map((x, r) => {
       const v = M.view(match, 'guesser', r), role = M.roles(match, r), name = k => (solo() ? (role[k] === 'ai' ? 'AI ' : '你') : NAME[role[k]]);
@@ -982,7 +1024,7 @@
         box.append(...ledger(v, r));
         openSheet(`第 ${r + 1} 题：得 ${x.points} 分`, [box], [['关闭', null, true]]);
       } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : esc(v.target)}</span><small>${esc((twin ? '' : `${name('author')}出题，`) + end)}</small><i>${x.points} 分</i>`);
-    }), make('p', { className: 'seed', textContent: twin ? `本局种子 ${match.seed}` : `${LEVEL[match.level][0]}难度` + (match.deck === 'all' ? '' : ` · ${deckName(match.deck)}题包`) + (M.ownWord(match) ? '' : ` · 本局种子 ${match.seed}`) }));
+    }), make('p', { className: 'seed', textContent: twin ? (mate ? `和${mate} · ` : '') + `本局种子 ${match.seed}` : `${LEVEL[match.level][0]}难度` + (match.deck === 'all' ? '' : ` · ${deckName(match.deck)}题包`) + (mate ? ` · 和${mate}` : '') + (M.ownWord(match) ? '' : ` · 本局种子 ${match.seed}`) }));
     $('board').scrollTop = 0;
   }
   function recapBox() {
@@ -1023,10 +1065,10 @@
     openSheet('发给朋友', [box, note], [['关闭', null]]);
     $('sheet-actions').append(make('button', { type: 'button', className: 'primary', id: 'copy', textContent: '复制', onclick: copy })); // 复制后不关闭，好看到结果
   };
-  $('again').onclick = () => begin(match.mode, match.seed, { level: match.level, again: true, bank: match.bank, deck: match.deck });
-  $('fresh').onclick = () => { // 换题不换规则：难度、题包、人数和名字都照旧
+  $('again').onclick = () => begin(match.mode, match.seed, { level: match.level, again: true, bank: match.bank, deck: match.deck, partner: mate });
+  $('fresh').onclick = () => { // 换题不换规则：难度、题包、人数、名字和搭档都照旧
     const { mode, level, deck, players, names } = match, seed = nextSeed === null ? M.fresh(usedFor(mode), Math.random, 60, mode, deck) : newSeed(mode);
-    begin(mode, seed, { level, deck, players, names });
+    begin(mode, seed, { level, deck, players, names, partner: mate });
   };
 
   // —— 菜单与玩法 ——
@@ -1053,7 +1095,8 @@
     '默契挑战：两人先后给同一个词各配最多三个图标，中途不商量。配完一起揭晓，一样的图标每个 1 分，六题满分 18。',
     '聚会：可以按座位填名字。三到六人轮流写谜底、配图标，其他人看着图标喊答案。第 1、2、3 版猜中，猜中的人和出题的人各得 3、2、1 分，各算各的。',
     '题包：在首页选自然、生活或人文，六题都出自这个题包。发给朋友的链接会带上题包。',
-    '战绩档案：在首页查看猜中率、一次就中的比例、平均用几个图标和最精炼的线索，只存在这台手机上。',
+    '战绩档案：在首页查看猜中率、一次就中的比例、平均用几个图标和最精炼的线索，只存在这台手机上。两人局先在首页「和谁玩」选好搭档，就能按人分开看。',
+    '认图标：在首页「一个人」里，十个图标只看图选意思，适合开局前热身。认错的下一轮会再出现。',
     '出题限时：在首页打开，每版线索限 60 或 30 秒。时间到按放好的图标发布，发布不了就记 0 分。',
     '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。嫌确认麻烦，可以在菜单里关掉「发布前确认」。',
     'AI 按图标算分：第 1 组物类对上加 4；相关事物的物类对上加 2、对不上减 2；属性对上加 2、对不上减 1。较远的联想只加 1，意思相近的图标（例如「发光」和「闪烁」）不加不扣。关系说对加 1，不对不扣；「不是」后面的属性，哪个词有就扣它 2 分。分最高的就是它的答案，同分抽签。',
@@ -1108,6 +1151,58 @@
     openSheet('练习：你来出题', [box], []);
     draw();
   }
+
+  // —— 认图标：只看图选意思。出题和记录在 quiz.js，这里只画 ——
+  function quiz() {
+    let q = Q.create(record.seen, Math.random);
+    const box = make('div', { id: 'quiz-box' });
+    const button = (textContent, onclick, primary) => make('button', { type: 'button', textContent, onclick, className: primary ? 'primary' : '' });
+    const act = (next, e) => {
+      q = next;
+      draw();
+      if (!e.detail) ($('sheet-actions').querySelector('.primary') || box.querySelector('.qkeys button')).focus();
+    };
+    const line = id => `${Q.ALL[id].name}：${[].concat(Q.ALL[id].mean).join('；')}`;
+    const card = (id, cls = '') => { const el = make('figure', { className: 'qcard ' + cls }, svg(id)); if (Q.ALL[id].cat) el.dataset.cat = Q.ALL[id].cat; return el; };
+    function draw() {
+      if (Q.over(q)) {
+        const bad = Q.missed(q);
+        $('sheet-title').textContent = `认出 ${q.list.length - bad.length} 个，共 ${q.list.length} 个`;
+        box.replaceChildren(say(bad.length ? '这几个没认出来，下一轮会再出现：' : '全都认得，出题时放心用。'), ...bad.map(x => {
+          const row = make('div', { className: 'qmiss' });
+          row.append(card(x.id), make('p', { textContent: `${line(x.id)}。你选的是「${Q.ALL[x.as].name}」` }));
+          return row;
+        }));
+        $('sheet-content').scrollTop = 0;
+        return $('sheet-actions').replaceChildren(button('关闭', () => { sheet.close(); drawHome(); }), button('再认十个', e => act(Q.create(record.seen, Math.random), e), true));
+      }
+      const { id, options } = Q.now(q), got = Q.picked(q), kind = Q.ALL[id].kind;
+      $('sheet-title').textContent = `第 ${q.at + 1}/${q.list.length} 个：这个图标是什么意思？`;
+      const keys = make('div', { className: 'qkeys' });
+      keys.append(...options.map(x => {
+        const b = button(Q.ALL[x].name + (got && x === id ? ' ✓' : got === x ? ' ✕' : ''), e => {
+          if (got) return;
+          record.seen = Q.note(record.seen, id, x);
+          keep();
+          act(Q.pick(q, x), e);
+          chime(x === id ? 'pass' : 'wrong');
+        });
+        b.dataset.name = x;
+        b.setAttribute('aria-disabled', !!got);
+        if (got) b.classList.add(x === id ? 'right' : got === x ? 'bad' : 'off');
+        return b;
+      }));
+      const tell = make('p', { id: 'quiz-say', textContent: !got ? { class: '物类：说这一组讲的是什么。', attr: '属性：形容同组的东西。', rel: '关系：谜底和相关事物怎么连。' }[kind] : got === id ? `对。${line(id)}。` : `这是「${Q.ALL[id].name}」：${[].concat(Q.ALL[id].mean).join('；')}。右边才是「${Q.ALL[got].name}」。` });
+      tell.setAttribute('role', 'status');
+      const pics = make('div', { className: 'qpics' });
+      pics.append(card(id), ...(got && got !== id ? [card(got, 'other')] : []));
+      box.replaceChildren(pics, keys, tell);
+      $('sheet-actions').replaceChildren(button('不认了', () => { sheet.close(); drawHome(); }), ...(got ? [button(q.at + 1 < q.list.length ? '下一个' : '看结果', e => act(Q.next(q), e), true)] : []));
+    }
+    openSheet('认图标', [box], []);
+    draw();
+  }
+  $('quiz').onclick = quiz;
 
   // —— 启动：有没玩完的局就接着玩，主动回过首页的停在首页 ——
   canSave = !!store(s => { s.setItem(KEY + ':t', '1'); s.removeItem(KEY + ':t'); return true; });

@@ -395,14 +395,14 @@ test('每日挑战：同一天同题，相邻几天不同；连续天数跨月�
 });
 
 /* —— 第 12 轮：题包、名字、战绩档案 —— */
-test('题包：每包六组不重叠，六题都出自所选题包；口令和存档带得上，旧题库和别的模式不能选', () => {
+test('题包：每包至少六组不重叠，六题都出自所选题包；口令和存档带得上，旧题库和别的模式不能选', () => {
   const { DECKS, DECK_BANK } = require('../js/words.js'), all = DECKS.flatMap(d => d.groups);
-  assert.deepEqual([...all].sort(), GROUPS.slice(0, DECK_BANK).map(g => g.id).sort());
+  assert.deepEqual([...all].sort(), GROUPS.map(g => g.id).sort());
   DECKS.forEach(d => {
-    assert.equal(d.groups.length, 6);
+    assert.ok(d.groups.length >= M.SIZE); assert.equal(GROUPS.slice(0, DECK_BANK).filter(g => d.groups.includes(g.id)).length, 6, '旧口令仍是当时的六组');
     const pool = GROUPS.filter(g => d.groups.includes(g.id)).flatMap(g => g.words), seen = new Set();
     for (let s = 0; s < 500; s++) { const p = M.plan(s, undefined, d.id); assert.equal(new Set(p.map(q => q.words)).size, 6); p.forEach(q => { assert.ok(pool.includes(q.target)); seen.add(q.target); }); }
-    assert.equal(seen.size, 36);
+    assert.equal(seen.size, d.groups.length * 6);
     let m = M.create({ id: 'x', mode: 'solo', seed: 77, level: 'mini', deck: d.id });
     assert.deepEqual(M.decode(M.code(m)), { level: 'mini', bank: GROUPS.length, seed: 77, deck: d.id });
     m = giveUp(m); m = ok(M.next(m, 0));
@@ -476,4 +476,43 @@ test('默契挑战：记着近八局的词，连玩二十局，新局与近八�
   const recent = []; let k = 5, again = 0; const random = () => (k = (k * 48271) % 2147483647) / 2147483647;
   for (let i = 0; i < 20; i++) { const t = M.pairPlan(M.fresh(recent.slice(-48), random, 60, 'pair')).map(q => q.target); again += t.filter(w => recent.slice(-48).includes(w)).length; recent.push(...t); }
   assert.ok(again <= 2, `重复 ${again} 个`);
+});
+
+/* —— 第 14 轮：加题不改旧题、按搭档分开的档案、认图标 —— */
+test('加了三组题：当天和旧链接的六题不变，新题库从第二天起用，新词都抽得到', () => {
+  assert.equal(M.dailyBank('2027-01-01'), 21);
+// 加题前就记下的两套题
+  assert.deepEqual(M.plan(3, 18, 'nature').map(q => q.target), ['台风', '草原', '螃蟹', '长颈鹿', '蝴蝶', '玫瑰']);
+  assert.deepEqual(M.plan(9, 18).map(q => q.target), ['生日', '花瓶', '面条', '自行车', '警察', '松树']);
+  const fresh = GROUPS.slice(18).flatMap(g => g.words), seen = new Set();
+  for (let s = 0; s < 1000; s++) { M.plan(s).forEach(q => seen.add(q.target)); M.plan(s, 18).forEach(q => assert.ok(!fresh.includes(q.target))); }
+  fresh.forEach(w => assert.ok(seen.has(w), w));
+});
+
+test('战绩档案按搭档分开：名字截短，旧记录算没记名，一人局不受影响', () => {
+  const P = require('../js/profile.js'), day = '2026-12-31', play = (id, mode, mate) => P.digest(finishAll(M.create({ id, mode, seed: 5 })), day, mate);
+  const log = [play('1', 'duo', '小林'), play('2', 'solo', '小林'), play('3', 'duo', ' 一二三四五 '), play('4', 'duo', '小林'), play('5', 'duo')];
+  assert.deepEqual(log.map(x => x.mate), ['小林', '', '一二三四', '小林', '']);
+  assert.deepEqual(P.mates(log), ['小林', '一二三四']);
+  assert.deepEqual(['小林', '一二三四', ''].map(n => { const s = P.summary(P.withMate(log, n)); return [s.two.games, s.solo.games]; }), [[2, 1], [1, 1], [1, 1]]);
+  assert.deepEqual(P.tidy(clone(log)), log);
+  const old = clone(log); old.forEach(x => delete x.mate); assert.deepEqual(P.mates(P.tidy(old)), []);
+  assert.equal(P.tidy([{ ...log[0], mate: 5 }])[0].mate, '');
+});
+
+test('认图标：十题不重复，四个选项含答案且同属一种，不放意思相近的；认错的下一轮再出，坏记录丢掉', () => {
+  const Q = require('../js/quiz.js'); let k = 7; const random = () => (k = (k * 48271) % 2147483647) / 2147483647, seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    const q = Q.create({}, random); assert.equal(new Set(q.list.map(x => x.id)).size, Q.SIZE);
+    q.list.forEach(({ id, options }) => { seen.add(id); assert.equal(new Set(options).size, 4); assert.ok(options.includes(id)); options.forEach(o => { assert.equal(Q.ALL[o].kind, Q.ALL[id].kind); assert.ok(!(A.NEAR[id] || []).includes(o)); }); });
+  }
+  assert.equal(seen.size, Q.TOTAL);
+  let q = Q.create({}, random), log = {}; assert.equal(Q.next(q), q, '没选不能往下走');
+  const wrong = Q.now(q).options.find(x => x !== Q.now(q).id), first = Q.now(q).id;
+  while (!Q.over(q)) { const { id } = Q.now(q), x = q.at ? id : wrong; q = Q.pick(q, x); assert.equal(Q.pick(q, id), q, '只算第一次点的'); log = Q.note(log, id, x); q = Q.next(q); }
+  assert.deepEqual(Q.missed(q), [{ id: first, as: wrong }]); assert.deepEqual([log[first], Q.known(log)], [[1, 0, wrong], 9]);
+  for (let i = 0; i < 20; i++) assert.ok(Q.create(log, random).list.some(x => x.id === first), '认错的要再出');
+  assert.equal(Q.known(Q.note(log, first, first)), 10);
+  const all = {}; for (let i = 0, n = {}; i < 8; i++) { Q.create(n, random).list.forEach(x => { n = Q.note(n, x.id, x.id); all[x.id] = 1; }); } assert.equal(Object.keys(all).length, Q.TOTAL, '八轮就能见全');
+  assert.deepEqual(Q.tidy(clone(log)), log); assert.deepEqual(Q.tidy({ 无: [1, 1, null], bw: [1, 2, null], red: 'x', big: [2, 1, 'toString'], toString: [1, 1, null] }), { big: [2, 1, null] }); [null, 1, 'x', []].forEach(x => assert.deepEqual(Q.tidy(x), {}));
 });

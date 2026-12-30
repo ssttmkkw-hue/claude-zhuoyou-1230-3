@@ -1,7 +1,8 @@
 /* 战绩档案：每局结束留一条，只存在本机。纯函数，不碰页面和存储。
-   一条 = { id, mode, level, day, sum, mine, theirs, same, best }
+   一条 = { id, mode, level, day, sum, mine, theirs, same, best, mate }
    mine 是真人出的题，theirs 是 AI 出的题（只有一人局有），各为 [题数, 猜中, 第一次就中, 猜中时的图标总数]。
-   same 只有默契挑战有，为 [题数, 对上的图标总数]。best 是本局最精炼的线索 { target, icons, snapshot }，可为 null。
+   same 只有默契挑战有，为 [题数, 对上的图标总数]。mate 是两人局搭档的名字，没记名或其他模式为空串。
+   best 是本局最精炼的线索 { target, icons, snapshot }，可为 null。
    聚会每次人不同，不记；重玩的题已经知道答案，也不记，由界面把关。 */
 (function (root) {
   'use strict';
@@ -12,8 +13,8 @@
   const MODES = ['solo', 'duo', 'free', 'pair'], KEEP = 60, TOP = 3;
 
   /* 从打完的一局算出一条 */
-  function digest(m, day) {
-    const out = { id: m.id, mode: m.mode, level: m.level, day, sum: M.total(m), mine: null, theirs: null, same: null, best: null }, list = M.results(m);
+  function digest(m, day, mate = '') {
+    const out = { id: m.id, mode: m.mode, level: m.level, day, sum: M.total(m), mine: null, theirs: null, same: null, best: null, mate: m.mode === 'solo' ? '' : M.tidyName(mate) }, list = M.results(m);
     if (m.mode === 'pair') { out.same = [list.length, out.sum]; return out; }
     const row = ai => {
       const t = [0, 0, 0, 0];
@@ -42,7 +43,7 @@
   const isBest = b => !!b && typeof b.target === 'string' && b.target.length > 0 && b.target.length <= 20 && int(b.icons, E.MAX_ICONS) && b.icons > 0 && Array.isArray(b.snapshot) && b.snapshot.length > 0 && b.snapshot.length <= E.GROUPS && b.snapshot.every(isClue);
   function clean(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !MODES.includes(x.mode) || !M.isLevel(x.level) || !M.isDay(x.day) || !int(x.sum, M.MAX)) return null;
-    const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null };
+    const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate) };
     if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null } : null;
     if (!isRow(x.mine) || (mode === 'solo' && !isRow(x.theirs))) return null;
     return { ...out, mine: x.mine, theirs: mode === 'solo' ? x.theirs : null };
@@ -73,7 +74,12 @@
     };
   }
 
-  const api = { KEEP, digest, tidy, add, summary };
+  /* 记过名字的搭档，最近一起玩的在前 */
+  const mates = log => [...new Set(log.map(x => x.mate).filter(Boolean).reverse())];
+  /* 只看和某人的两人局，空串是没记名的；一人局不受影响 */
+  const withMate = (log, mate) => log.filter(x => x.mode === 'solo' || (x.mate || '') === mate);
+
+  const api = { KEEP, digest, tidy, add, summary, mates, withMate };
   root.TY = Object.assign(root.TY || {}, { profile: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

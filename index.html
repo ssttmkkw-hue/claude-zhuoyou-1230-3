@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f4e5f">
 <title>图标翻译社</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=15">
+<link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
 <main id="app">
@@ -22,14 +22,14 @@
     <p id="home-text">用图标说出一个词，让搭档猜中。六题合作，满分 18，拿到 12 分过关。</p>
     <p id="warn" hidden>这个浏览器不能保存进度，刷新后本局无法续玩，但可以照常玩。</p>
     <button id="resume" type="button" class="primary" hidden></button>
-    <div id="who" role="group" aria-label="几个人玩"><button type="button" data-who="1">一个人</button><button type="button" data-who="2">两个人</button><button type="button" data-who="3">三人以上</button></div>
-    <div class="modes" data-who="1"><button id="solo" type="button"><strong>人机搭档</strong><small id="solo-text"></small></button><button id="daily" type="button"><strong>每日挑战</strong><small id="daily-text"></small></button></div>
+    <div id="who" role="group" aria-label="几个人玩"><button type="button" data-who="1">一个人<small>搭档·每日</small></button><button type="button" data-who="2">两个人<small>猜词·自由·默契</small></button><button type="button" data-who="3">三人以上<small>聚会抢答</small></button></div>
+    <div class="modes" data-who="1"><button id="solo" type="button"><strong>人机搭档</strong><small id="solo-text"></small></button><button id="daily" type="button"><strong>每日挑战</strong><small id="daily-text"></small></button><button id="quiz" type="button" class="wide"><strong>认图标</strong><small id="quiz-text"></small></button></div>
     <div class="modes" data-who="2"><button id="duo" type="button" class="wide"><strong>两人猜词</strong><small id="duo-text"></small></button><button id="free" type="button"><strong>自由出题</strong><small id="free-text"></small></button><button id="pair" type="button"><strong>默契挑战</strong><small id="pair-text"></small></button></div>
     <div class="modes" data-who="3"><button id="party" type="button" class="wide"><strong>聚会</strong><small>三到六人，一部手机，看图标抢答</small></button></div>
     <div id="levels" role="group" aria-label="难度"><button type="button" data-level="normal">标准</button><button type="button" data-level="mid">熟练</button><button type="button" data-level="hard">进阶</button><button type="button" data-level="mini">极简</button></div>
     <button id="decline" type="button" hidden>不玩这几题，随机开局</button>
     <p id="level-text"></p>
-    <div class="pair trio"><button id="deck" type="button"></button><button id="limit" type="button"></button></div>
+    <div class="pair trio"><button id="deck" type="button"></button><button id="limit" type="button"></button><button id="mate" type="button"></button></div>
     <div class="pair trio"><button id="demo" type="button">新手教学</button><button id="home-help" type="button">玩法</button><button id="notes" type="button">AI 笔记</button><button id="profile-go" type="button">档案</button></div>
   </section>
 
@@ -126,15 +126,16 @@
 </dialog>
 
 <noscript>请开启 JavaScript 后再玩。</noscript>
-<script src="js/icons.js?v=15"></script>
-<script src="js/words.js?v=15"></script>
-<script src="js/editor.js?v=15"></script>
-<script src="js/ideas.js?v=15"></script>
-<script src="js/judge.js?v=15"></script>
-<script src="js/ai.js?v=15"></script>
-<script src="js/match.js?v=15"></script>
-<script src="js/lesson.js?v=15"></script>
-<script src="js/profile.js?v=15"></script>
-<script src="js/app.js?v=15"></script>
+<script src="js/icons.js?v=16"></script>
+<script src="js/words.js?v=16"></script>
+<script src="js/editor.js?v=16"></script>
+<script src="js/ideas.js?v=16"></script>
+<script src="js/judge.js?v=16"></script>
+<script src="js/ai.js?v=16"></script>
+<script src="js/match.js?v=16"></script>
+<script src="js/lesson.js?v=16"></script>
+<script src="js/profile.js?v=16"></script>
+<script src="js/quiz.js?v=16"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>

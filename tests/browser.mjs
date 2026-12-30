@@ -86,7 +86,7 @@ try {
   const tapAt = async p => { await down(p); await up(); await sleep(30); };
   // 弹层刚出现时按钮有连点保护，先等它结束
   // 首页按人数分页，点玩法前先切到它那一页
-  const PAGE = { '#solo': 1, '#daily': 1, '#duo': 2, '#free': 2, '#pair': 2, '#party': 3 };
+  const PAGE = { '#solo': 1, '#daily': 1, '#quiz': 1, '#mate': 2, '#duo': 2, '#free': 2, '#pair': 2, '#party': 3 };
   const tap = async sel => {
     if (sel.startsWith('#sheet-actions')) await sleep(380);
     if (PAGE[sel] && await ev(`(()=>{const e=document.querySelector(${J(sel)}),w=document.getElementById('who');return !e.offsetParent&&!!w.offsetParent})()`)) await tapAt(await at(`#who [data-who="${PAGE[sel]}"]`));
@@ -792,6 +792,43 @@ try {
     await ev(`Storage.prototype.setItem=()=>{};localStorage.clear()`); await cdp('Page.navigate', { url: BASE + '?six=pair-727635-77' }); await sleep(800); await tap('#pair'); await go('#take');
     assert.equal(await text('#target'), M.pairPlan(77, 12)[0].target); await open(77); await go('#take'); assert.equal(await text('#target'), M.pairPlan(77, 12)[0].target, '刷新后不换词');
   });
+  // —— 第 14 轮：认图标、按搭档分开的档案、首页写明各人数的玩法 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    const V = `${w}×${h}`, saved = k => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:${k}'))`);
+    await check(`${V} 认图标：不露名字，认错当场对照，十个后列出没认出的，记录刷新还在`, async () => {
+      await load(SEED, null); assert.match(await text('#who'), /猜词·自由·默契/); await audit('首页一个人'); await shot(`${w}-home1`);
+      await tap('#quiz'); await settle(); await audit('认图标'); await shot(`${w}-quiz`);
+      const Q = createRequire(import.meta.url)('../js/quiz.js'), art = await ev(`(()=>{const o={};for(const [id,x] of Object.entries(TY.quiz.ALL)){const d=document.createElement('div');d.innerHTML=TY.icons.svg(id);o[d.innerHTML]=id}return o})()`);
+      let lost = [];
+      for (let i = 0; i < Q.SIZE; i++) {
+        const id = art[await ev(`document.querySelector('.qcard').innerHTML`)], opts = await ev(`[...document.querySelectorAll('.qkeys button')].map(b=>b.dataset.name)`); assert.ok(opts.includes(id));
+        assert.doesNotMatch(await ev(`document.querySelector('.qpics').outerHTML`), new RegExp(Q.ALL[id].name), '图上不能写名字');
+        const x = i < 2 ? opts.find(o => o !== id) : id; if (i < 2) lost.push(id);
+        assert.equal(await ev(`document.querySelectorAll('#sheet-actions button').length`), 1, '没选不能往下走');
+        await tap(`.qkeys [data-name=${x}]`); assert.match(await text('#quiz-say'), new RegExp(i < 2 ? `^这是「${Q.ALL[id].name}」.*「${Q.ALL[x].name}」` : `^对。${Q.ALL[id].name}`)); await tap(`.qkeys [data-name=${opts.find(o => o !== x)}]`);
+        if (!i) { await audit('认错对照'); await shot(`${w}-quiz-wrong`); }
+        await tap('#sheet-actions button:last-child');
+      }
+      assert.equal(await title(), '认出 8 个，共 10 个'); assert.equal(await ev(`document.querySelectorAll('.qmiss').length`), 2); await audit('认图标结果'); await shot(`${w}-quiz-end`);
+      const seen = (await saved('record')).seen; assert.equal(Object.keys(seen).length, 10); lost.forEach(id => assert.ok(seen[id][0] === 1 && seen[id][2]));
+      await tap('#sheet-actions button:first-child'); assert.match(await text('#quiz-text'), /认得 8\//); await open(); assert.match(await text('#quiz-text'), /认得 8\//); assert.equal(await saved('match'), null, '不影响对局');
+    });
+    await check(`${V} 和谁玩：换手叫名字，尖括号当文字，刷新不丢，档案按人分开，可删去`, async () => {
+      await load(SEED, null); await tap('#mate'); await sleep(380); await audit('和谁玩'); await ev(`document.getElementById('mate-name').value='<b>林'`); await shot(`${w}-mate`); await tap('#sheet-actions button:last-child');
+      assert.equal(await text('#mate'), '和<b>林'); await audit('首页两个人'); await shot(`${w}-home2`);
+      await tap('#duo'); await go('#take'); await settle(); await tap(icon('animal')); await tap('#check'); assert.match(await text('#sheet-content'), /<b>林只看得到/); await tap('#sheet-actions button:last-child'); assert.equal(await text('#cover-title'), '请交给<b>林');
+      await open(); assert.equal(await text('#cover-title'), '请交给<b>林', '刷新后仍叫名字'); await go('#take'); await guess('熊猫'); assert.equal(await screen(), 'done');
+      for (let i = 1; i < 6; i++) { await go('#go'); await go('#take'); await settle(); await giveUp(); } await go('#go'); assert.match(await text('#board .seed'), /和<b>林/);
+      await go('#home-go'); await go('#mate'); await sleep(380); await tap('.chips button:first-child'); assert.equal(await text('#mate'), '和谁玩');
+      await tap('#pair'); await go('#take'); for (let i = 0; i < 6; i++) { if (i) { await go('#go'); await go('#take'); } await settle(); await giveUp(); } assert.match(await text('#ledger'), /乙|甲/); await go('#go'); await go('#home-go');
+      await go('#profile-go'); await settle(); await audit('分人档案'); await shot(`${w}-mates`); assert.equal(await ev(`[...document.querySelectorAll('#profile .chips button')].map(b=>b.textContent).join('|')`), '全部搭档|<b>林|没记名'); assert.match(await text('#profile'), /两个人 · 1 局.*默契挑战 · 1 局/);
+      await tap('#profile .chips button:nth-child(2)'); assert.match(await text('#profile'), /两个人 · 1 局/); assert.doesNotMatch(await text('#profile'), /默契挑战 · /); await settle(); await tap('#profile .chips button:nth-child(3)'); assert.doesNotMatch(await text('#profile'), /两个人 · /); assert.match(await text('#profile'), /默契挑战 · 1 局/);
+      assert.equal(await ev(`document.querySelectorAll('#sheet b b').length`), 0); await go('#sheet-actions button:last-child');
+      await go('#mate'); await sleep(380); await tap('.chips button:nth-child(2)'); await go('#mate'); await sleep(380); await tap('#sheet-actions button:first-child'); assert.deepEqual([(await saved('record')).mate, (await saved('record')).mates], ['', []]);
+    });
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
   if (!process.env.SITE) await check('服务器停掉后仍能重新打开并续玩，带参数的网址也行；恢复后换上新版', async () => {
     await ev(`navigator.serviceWorker.ready.then(()=>1)`); for (let i = 0; i < 50 && !(await ev(`!!navigator.serviceWorker.controller`)); i++) await sleep(100);
     await tap(icon('animal'));
