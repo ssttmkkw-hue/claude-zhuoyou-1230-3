@@ -260,14 +260,31 @@
     章鱼: 'under secret | food:round hot tasty | person:many | place:under secret',
     金鱼: 'watch indoor love | feel:love quiet | person:slow | food:small | tool:clear round | place:indoor'
   };
+  /* 第 10 轮随新图标增补：格式同 MORE，已有的弱关联会并入，不另起一条 */
+  const MORE_NEW = {
+    熊猫: 'white', 斑马: 'white', 企鹅: 'white fall', 长颈鹿: '| plant:fall', 老虎: 'tail', 蜗牛: 'tail | sky:fall | feel:wish',
+    西瓜: '| feel:joy', 香蕉: '| animal:tail | person:fall', 辣椒: '| feel:sad', 冰淇淋: 'white vanish | feel:joy | time:vanish', 面条: 'white | tool:old pair | time:wish', 汤圆: 'white joy | sky:wish white | plant:white | feel:wish',
+    自行车: '| person:fall', 飞机: 'tail white | feel:wish sad | place:wish', 轮船: 'tail old white | feel:wish sad', 高铁: 'white tail', 热气球: 'old | feel:joy wish', 潜水艇: 'vanish fall old',
+    雨伞: '| sky:fall | person:sad', 剪刀: 'old', 闹钟: 'old | feel:sad joy', 蜡烛: 'old vanish twinkle white | feel:wish sad | food:joy wish', 冰箱: 'white', 风扇: 'old white',
+    向日葵: '| feel:wish joy', 荷花: 'white', 玫瑰: 'white | feel:joy wish | time:joy wish | person:joy', 蒲公英: 'white vanish fall | feel:wish joy | sky:vanish', 松树: 'old | sky:fall white',
+    图书馆: 'old', 医院: 'white sad | person:white | feel:sad wish | wear:white | food:white', 沙滩: '| sky:twinkle | feel:joy', 电影院: 'joy sad | feel:joy sad', 雪山: 'white old twinkle fall | sky:white fall', 游乐园: 'joy fall | feel:joy | vehicle:fall',
+    厨师: 'white | wear:white', 宇航员: 'wish | wear:white | sky:twinkle | feel:wish', 渔夫: 'old wish | feel:wish', 魔术师: 'vanish joy | animal:white vanish | feel:joy', 歌手: 'twinkle joy | feel:joy sad | wear:twinkle',
+    彩虹: 'vanish joy wish | sky:vanish | feel:joy wish', 闪电: 'twinkle vanish | sky:fall twinkle', 台风: '| feel:sad | plant:fall', 月亮: 'white old twinkle | feel:sad wish | sky:twinkle', 流星: 'fall tail twinkle vanish wish joy | feel:wish joy | sky:twinkle fall | time:twinkle', 大雪: 'white fall vanish joy | person:white vanish joy | place:white | feel:joy',
+    围巾: 'tail | animal:white', 手套: '| sky:white fall', 高跟鞋: 'twinkle | person:twinkle joy', 雨靴: '| sky:fall', 墨镜: '| sky:twinkle',
+    春节: 'old joy wish | feel:joy wish | sky:twinkle | person:old joy', 中秋节: 'old wish | sky:white | feel:wish sad | person:old', 端午节: 'old | food:old', 万圣节: 'joy old | feel:joy', 圣诞节: 'white wish joy old twinkle | person:old white joy | sky:white fall | feel:joy wish | plant:twinkle', 生日: 'wish joy | feel:wish joy',
+    钢琴: 'old white', 大鼓: 'old | time:joy', 吉他: '| feel:sad', 笛子: 'old | person:old | feel:sad', 小提琴: 'old | feel:sad | animal:tail white', 铃铛: 'twinkle old | feel:joy',
+    蝴蝶: 'white', 蜜蜂: '', 萤火虫: 'twinkle tail vanish wish | sky:twinkle | time:twinkle | feel:wish', 水母: 'white tail | tool:tail', 章鱼: 'tail vanish', 金鱼: 'tail | feel:wish'
+  };
   const mix = (list, extra, but = []) => { extra.forEach(a => { if (!list.includes(a) && !but.includes(a)) list.push(a); }); };
   GROUPS.forEach(g => g.items.forEach(w => {
-    const [own, ...rest] = (MORE[w.name] || '').split('|');
     w.weak = [];
-    mix(w.also, L(own), w.attrs);
-    rest.forEach(part => {
-      const [cls, attrs] = part.trim().split(':'), strong = w.links.find(l => l.cls === cls);
-      if (strong) mix(strong.also, L(attrs), strong.attrs); else w.weak.push({ cls, attrs: L(attrs) });
+    [MORE, MORE_NEW].forEach(book => {
+      const [own, ...rest] = (book[w.name] || '').split('|');
+      mix(w.also, L(own), w.attrs);
+      rest.forEach(part => {
+        const [cls, attrs] = part.trim().split(':'), strong = w.links.find(l => l.cls === cls), weak = w.weak.find(l => l.cls === cls);
+        if (strong) mix(strong.also, L(attrs), strong.attrs); else if (weak) mix(weak.attrs, L(attrs)); else w.weak.push({ cls, attrs: L(attrs) });
+      });
     });
   }));
   GROUPS.forEach(g => { g.words = g.items.map(w => w.name); });

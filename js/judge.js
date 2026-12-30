@@ -17,15 +17,15 @@
 
   /* seed 是公开的抽签种子，与谜底无关。caps 是三版线索各自的图标上限 */
   const FREE = POINTS.map(() => E.MAX_ICONS);
-  function create(id, words, target, seed = 0, caps = FREE) {
+  function create(id, words, target, seed = 0, caps = FREE, rel = false) {
     if (words.length !== 6 || new Set(words).size !== 6 || !words.includes(target)) throw new Error('题目数据有误');
-    return freeze({ id, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null });
+    return freeze({ id, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'edit', words: [...words], target, versions: [], guesses: [], gaveUp: null, ...(rel ? { rel } : {}) });
   }
 
   // —— 自由出题 ——
   const MAX_WORD = 10;
   const compose = (id, seed = 0, caps = FREE) =>
-    freeze({ id, free: true, topic: I.ANY, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'write', words: [], target: null, versions: [], guesses: [], gaveUp: null });
+    freeze({ id, free: true, rel: true, topic: I.ANY, seed: seed >>> 0, caps: [...caps], seq: 0, phase: 'write', words: [], target: null, versions: [], guesses: [], gaveUp: null });
   /* 聚会模式：guessers 是除出题者外的各人代号。猜测记录里的 word 是猜中者的代号，NOBODY 表示没人猜中 */
   const NOBODY = 'none';
   const party = (id, guessers, seed = 0, caps = FREE) => freeze({ ...compose(id, seed, caps), party: [...guessers] });
@@ -79,7 +79,7 @@
     return { points: same.a.length, reason: 'pair', same };
   }
 
-  /* 只有自由出题能写关系：每组可多带一格 */
+  /* 局面标了 rel 才能写关系（猜的都是真人的模式）：每组可多带一格 */
   const wellFormed = (g, rel) => Array.isArray(g) && g.length === E.GROUPS && g.every(r => Array.isArray(r) && (r.length === E.SLOTS || (rel && r.length === E.SLOTS + 1)));
   const wide = groups => groups.flat().filter(Boolean).length;
   /* 此刻不能发布的原因；空数组表示可以 */
@@ -128,7 +128,7 @@
       Object.assign(next, { phase: st.phase === 'edit' ? 'echo' : 'done', versions: [...st.versions, copy(a.groups)] });
     } else if (a.type === 'publish' && st.phase === 'edit') {
       const last = st.versions[st.versions.length - 1];
-      const errors = publishErrors(a.groups, last, st.caps[st.versions.length], !!st.free);
+      const errors = publishErrors(a.groups, last, st.caps[st.versions.length], !!st.rel);
       if (errors.length) return fail(st, errors[0]);
       Object.assign(next, { phase: 'guess', versions: [...st.versions, copy(a.groups)] });
     } else if (a.type === 'guess' && st.phase === 'guess') {

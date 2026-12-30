@@ -133,7 +133,7 @@ try {
     });
 
     await check(`${V} 拼熊猫线索、撤销重做、发布预览`, async () => {
-      await tap('#check'); assert.equal(await title(), '还不能发布'); await tap('#sheet-actions button');
+      assert.equal(await ev(`document.getElementById('check').getAttribute('aria-disabled')`), 'true'); await tap('#check'); assert.equal(await isOpen(), false); assert.match(await toastText(), /第 1 组.*物类/);
       await tap(icon('animal')); await settle(); await tap(icon('bw'));
       await tap(slot(1, 0)); await settle(); await tap(icon('plant')); await settle();
       await tap('#tabs button:nth-child(3)'); await tap(icon('slim'));
@@ -148,7 +148,7 @@ try {
       await tap('#check'); assert.match(await title(), /发布这版线索/); await audit('检查'); await shot(`${w}-check`);
       assert.ok(!(await ev(`document.getElementById('sheet').textContent`)).includes('熊猫'), '预览泄露谜底');
       await tap('#sheet-actions button:first-child');
-      await tap(slot(1, 0)); await tap('#check'); assert.match(await ev(`document.getElementById('sheet-content').textContent`), /第 2 组.*缺物类/);
+      await tap(slot(1, 0)); await tap('#check'); assert.match(await toastText(), /第 2 组.*缺物类/);
     });
 
     await check(`${V} 误触：双击、滑离、长按后抬手`, async () => {
@@ -210,8 +210,7 @@ try {
       await go('#take'); assert.equal(await screen(), 'edit'); assert.equal(await text('#target'), '熊猫');
       assert.equal(await text('#words .out'), '斑马'); assert.equal(await grid(), 'animal,bw,,|,,,|,,,'); await audit('回编'); assert.equal(await ev(`document.querySelector('#slots [aria-pressed=true]').getAttribute('aria-label')`), '第 1 组属性2，空'); assert.equal(await ev(`document.getElementById('toast').classList.contains('on')`), false); await shot(`${w}-rework`); await settle();
       await tap('#undo'); assert.equal(await grid(), 'animal,bw,,|,,,|,,,', '撤销越过了发布');
-      await tap('#check'); assert.equal(await title(), '还不能发布'); assert.match(await text('#sheet-content'), /只换顺序不算/);
-      await tap('#sheet-actions button');
+      assert.equal(await ev(`document.getElementById('check').getAttribute('aria-disabled')`), 'true'); await tap('#check'); assert.match(await toastText(), /只换顺序不算/);
       await tap(slot(1, 0)); await settle(); await tap(icon('plant')); await settle();
       await tap('#tabs button:nth-child(3)'); await tap(icon('slim')); await publish();
       await go('#take'); assert.equal(await ev(`document.querySelectorAll('#clues i').length`), 2, '新增标记'); await audit('第二猜'); await shot(`${w}-guess2`);
@@ -363,7 +362,7 @@ try {
   });
   await check('回首页可继续；有未完的局时开新局要确认', async () => {
     await tap(icon('animal')); await tap('#menu'); await tap('#sheet-actions button:last-child'); assert.equal(await screen(), 'home');
-    await settle(); await audit('首页有存档'); await shot('320-resume'); assert.match(await text('#resume'), /继续一人局，第 1 题/);
+    await settle(); await audit('首页有存档'); await shot('320-resume'); assert.match(await text('#resume'), /继续一人局（标准），第 1 题/);
     await open(); assert.equal(await screen(), 'home', '主动离开后刷新停在首页');
     await tap('#duo'); assert.equal(await title(), '开始新的一局？'); await tap('#sheet-actions button:first-child');
     await tap('#resume'); assert.equal(await screen(), 'edit'); assert.equal(await grid(), 'animal,,,|,,,|,,,');
@@ -556,7 +555,7 @@ try {
       await go('#fresh'); await go('#take'); assert.equal(await screen(), 'write');
     });
     await check(`${w}×${h} 极简：四题结束，8 分过关，链接仍是极简`, async () => {
-      await load(SEED, null); await tap('#levels [data-level=mini]'); assert.match(await text('#level-text'), /四题.*三个图标/); await tap('#solo');
+      await load(SEED, null); await tap('#levels [data-level=mini]'); assert.match(await text('#level-text'), /三个图标/); assert.match(await text('#home-text'), /四题.*满分 12，拿到 8 分/); await tap('#solo');
       for (let i = 0; i < 4; i++) { await settle(); assert.match(await text('#status'), new RegExp(`第 ${i + 1}/4 题`)); if (await screen() === 'edit') { assert.match(await text('#check'), /\/3$/); await giveUp(); } else await guess(target(SEED, i)); await go('#go'); }
       assert.match(await text('#final-title'), /没过关：6 \/ 12/); assert.match(await text('#final-text'), /差 2 分/); await settle(); await audit('极简总成绩');
       await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /同样四题[^]*six=mini-12-/); await tap('#sheet-actions button');
@@ -658,6 +657,12 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     try { await load(SEED, null); await tap('#party'); await go('#sheet-actions button:nth-child(2)'); await go('#take'); await type('#pen', '雨衣'); await go('#written'); await lay('tool'); await publish(); await go('#take'); await settle(); await audit('宽屏抢答'); await shot('1280-party-guess'); assert.ok(await ev(`document.getElementById('confirm').getBoundingClientRect().left>=document.getElementById('clues').getBoundingClientRect().right`), '确认按钮应在右栏'); }
     finally { await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); }
+  });
+  await check('两人局能写关系；关掉发布前确认后一点就发，刷新后仍然关着', async () => {
+    await load(SEED, 'duo'); await go('#menu'); await settle(); await audit('菜单两个开关'); await tap('#quick'); assert.equal(await text('#quick'), '发布前确认：关'); await tap('#sheet-actions button');
+    await lay('animal', 'bw'); await tap(slot(1, 0)); await lay('plant'); await tap('#slots .row:nth-child(2) .rel'); await go('#sheet [data-rel=use]'); await settle(); await audit('两人局关系'); await shot('320-duo-rel');
+    await tap('#check'); assert.equal(await isOpen(), false); assert.equal(await screen(), 'cover'); await go('#take'); assert.match(await text('#clues .rel'), /用于/); await settle(); await audit('两人局关系猜题');
+    await guess('熊猫'); assert.match(await text('#ledger'), /用于/); await open(); await go('#menu'); assert.equal(await text('#quick'), '发布前确认：关');
   });
   await check('首页最挤的情形：有旧局，各模式都有最好成绩，仍不溢出', async () => {
     await load(SEED, 'solo'); await go('#menu'); await tap('#sheet-actions button:last-child'); await ev(`localStorage.setItem('tubiao-fanyishe:record',JSON.stringify({level:'mini',limit:60,best:{'solo-mini':12,'duo-mini':12,'free-mini':12,'pair-normal':18}}))`); await open();

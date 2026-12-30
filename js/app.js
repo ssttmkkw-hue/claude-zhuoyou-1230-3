@@ -105,7 +105,7 @@
     putIcon(id);
   }
 
-  // —— 关系：谜底和相关事物怎么连，只在自由出题里有 ——
+  // —— 关系：谜底和相关事物怎么连，猜的是真人时才有 ——
   const relRow = r => `<span class="rel-line">${svg(r.id)}<span><strong>${r.name}</strong>${r.mean}<small>例：${r.eg}</small></span></span>`;
   function pickRel(g) {
     const now = st.groups[g][E.SLOTS] || null, put = id => { sheet.close(); act(E.relate(st, g, id), id ? `第 ${g + 1} 组写上关系：${RELS[id].name}` : `已去掉第 ${g + 1} 组的关系`); };
@@ -189,7 +189,7 @@
     const groups = editing ? st.groups : E.create().groups;
     $('target').textContent = !editing ? '' : veiled ? '已遮住' : v.target;
     $('target').classList.toggle('long', $('target').textContent.length > 4);
-    const own = editing && !!v.free, party = editing && match.mode === 'party';
+    const own = editing && !!v.free, party = editing && match.mode === 'party', rel = editing && M.hasRel(match);
     $('words').hidden = own || twin;
     $('free-note').hidden = !own && !twin;
     $('free-hint').textContent = twin ? `两人看到的是同一个词（${v.topic}）。想想${NAME[M.roles(match)[M.seat(match) === 'author' ? 'guesser' : 'author']]}会选哪三个图标。` : !own ? '' : party ? (v.guesses.length ? `已经给过 ${v.guesses.length} 版，还没人猜中` : `大家会知道：${hintOf(v)}`) : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `对方会知道：${hintOf(v)}`;
@@ -216,10 +216,10 @@
       b.setAttribute('aria-pressed', on);
       b.setAttribute('aria-label', `第 ${g + 1} 组${kind}${s || ''}，${id ? ICONS[id].name + '，点按移除' : '空'}`);
     }));
-    $('slots').classList.toggle('with-rel', own);
+    $('slots').classList.toggle('with-rel', rel);
     relButtons.forEach((b, g) => {
       const id = groups[g][E.SLOTS];
-      b.hidden = !own;
+      b.hidden = !rel;
       b.innerHTML = id ? `${svg(id)}<span>${g + 1} ${RELS[id].name}</span>` : `<span>${g + 1} 相关</span><span>＋关系</span>`;
       b.classList.toggle('full', !!id);
       b.setAttribute('aria-label', `第 ${g + 1} 组的关系，${id ? RELS[id].name : '没写'}，点按选择`);
@@ -231,6 +231,7 @@
     $('undo').setAttribute('aria-disabled', !st.past.length);
     $('redo').setAttribute('aria-disabled', !st.future.length);
     $('clear').setAttribute('aria-disabled', !E.count(st));
+    $('check').setAttribute('aria-disabled', editing && J.publishErrors(st.groups, v.lastGroups, st.max, rel).length > 0); // 原因就写在上面那句提示里
     $('check').textContent = `${twin ? '配好' : '发布'} ${E.count(st)}/${st.max}`;
   }
   function twinHint() {
@@ -258,11 +259,12 @@
   }
 
   $('check').onclick = () => {
-    const { lastGroups, cap } = M.view(match, 'author'), errors = J.publishErrors(st.groups, lastGroups, cap, M.ownWord(match));
+    const { lastGroups, cap } = M.view(match, 'author'), errors = J.publishErrors(st.groups, lastGroups, cap, M.hasRel(match));
     if (errors.length) {
-      return openSheet('还不能发布', [make('ul', {}, errors.map(e => `<li>${e}</li>`).join(''))], [['继续修改', null, true]]);
+      return toast(errors[0]);
     }
     const send = ticket(M.seat(match)), groups = st.groups;
+    if (record.quick) return send({ type: 'publish', groups });
     if (match.mode === 'pair') {
       const less = E.count(st) < cap ? `还可以再放 ${cap - E.count(st)} 个，多放才有机会多对上。` : '';
       return openSheet('就配这几个？', [make('p', { textContent: `${less}确定后不能再改。${M.seat(match) === 'guesser' ? '接着就公布两人的图标。' : `接着交给${NAME[M.roles(match).guesser]}，配同一个词。`}` }), ...E.snapshot(groups).map(c => clueRow(c))],
@@ -305,7 +307,7 @@
     pauseClock();
     endPress();
     if (sheet.open) sheet.close();
-    const v = M.view(match, 'author'), groups = J.salvage(st.groups, v.lastGroups, v.cap, M.ownWord(match));
+    const v = M.view(match, 'author'), groups = J.salvage(st.groups, v.lastGroups, v.cap, M.hasRel(match));
     ticket(M.seat(match))(groups ? { type: 'publish', groups } : { type: 'giveup', late: true });
     toast(groups ? '时间到，已按放好的图标发布' : v.lastGroups ? '时间到，线索没有改动，本题结束' : '时间到，谜底那组还没有物类，本题结束');
   }
@@ -364,11 +366,11 @@
   };
 
   /* 跨局记录：上次的难度、近期谜底、各模式最好成绩、教过 AI 的联想。读不到或损坏时从空白开始 */
-  const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], mid: ['熟练', '三版线索最多 4、6、8 个图标，AI 的首版更含蓄。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'], mini: ['极简', '只玩四题，每版最多三个图标。满分 12，8 分过关。'] };
+  const LEVEL = { normal: ['标准', '每版线索最多八个图标。'], mid: ['熟练', '三版线索最多 4、6、8 个图标，AI 的首版更含蓄。'], hard: ['进阶', '三版线索最多 3、5、8 个图标，AI 的线索也更含蓄。'], mini: ['极简', '每版线索最多三个图标，题目也少，几分钟一局。'] };
   const MODE = { solo: '一人局', duo: '两人局', free: '自由出题', pair: '默契挑战', party: '聚会' }, COUNT = { 4: '四', 6: '六' };
   const readRecord = () => {
     const r = store(s => JSON.parse(s.getItem(RECORD))) || {};
-    return { mute: r.mute === true, limit: M.LIMITS.includes(r.limit) ? r.limit : 0, taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
+    return { mute: r.mute === true, quick: r.quick === true, limit: M.LIMITS.includes(r.limit) ? r.limit : 0, taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: Array.isArray(r.recent) ? r.recent.filter(w => typeof w === 'string') : [], best: r.best && typeof r.best === 'object' ? r.best : {} };
   };
   const record = readRecord();
   // 别的标签页改了跨局记录，跟着更新，免得之后用旧内容盖掉
@@ -400,6 +402,13 @@
   const soundButton = () => {
     const b = make('button', { type: 'button', id: 'sound', onclick: () => { record.mute = !record.mute; keep(); draw(); chime('pass'); } });
     const draw = () => { b.textContent = `音效：${record.mute ? '关' : '开'}`; b.setAttribute('aria-pressed', !record.mute); };
+    draw();
+    return b;
+  };
+
+  const quickButton = () => {
+    const b = make('button', { type: 'button', id: 'quick', onclick: () => { record.quick = !record.quick; keep(); draw(); } });
+    const draw = () => { b.textContent = `发布前确认：${record.quick ? '关' : '开'}`; b.setAttribute('aria-pressed', !record.quick); };
     draw();
     return b;
   };
@@ -477,13 +486,13 @@
   }
 
   // —— 首页 ——
-  const HOME_TEXT = $('home-text').textContent;
+  const homeText = level => `用图标说出一个词，让搭档猜中。${COUNT[M.sizeOf(level)]}题合作，满分 ${M.maxOf(level)}，拿到 ${M.passOf(level)} 分过关。`;
   /* 口令用过就从网址里拿掉，之后刷新照常续玩 */
   const dropCode = () => { if (query.has('six')) try { history.replaceState(null, '', location.pathname); } catch (e) { /* 本地文件打开时可能不允许 */ } };
   function drawHome() {
     $('warn').hidden = canSave;
     $('resume').hidden = !match;
-    if (match) $('resume').textContent = M.over(match) ? '看上一局成绩' + (match.mode === 'party' ? '' : `（${M.total(match)} 分）`) : `继续${MODE[match.mode]}，第 ${M.round(match) + 1} 题`;
+    if (match) $('resume').textContent = M.over(match) ? '看上一局成绩' + (match.mode === 'party' ? '' : `（${M.total(match)} 分）`) : `继续${MODE[match.mode]}${match.mode === 'pair' ? '' : `（${LEVEL[match.level][0]}）`}，第 ${M.round(match) + 1} 题`;
     $('solo').classList.toggle('primary', !match);
     $('solo-text').textContent = '和 AI 搭档' + bestOf('solo');
     $('duo-text').textContent = '从六个词里猜' + bestOf('duo');
@@ -495,7 +504,7 @@
     $('free').hidden = $('party').hidden = !!invite;
     $('limit').textContent = record.limit ? `限${record.limit}秒` : '不限时';
     $('limit').setAttribute('aria-label', `出题限时：${record.limit ? record.limit + ' 秒' : '不限时'}`);
-    $('home-text').textContent = twin ? '朋友发来了默契挑战的六个词。两个人各配三个图标，看能对上几个，再和朋友比分。' : invite ? `朋友发来了${COUNT[M.sizeOf(invite.level)]}题，${LEVEL[invite.level][0]}难度。选一人或两人开始，看你能拿几分。` : HOME_TEXT;
+    $('home-text').textContent = twin ? '朋友发来了默契挑战的六个词。两个人各配三个图标，看能对上几个，再和朋友比分。' : invite ? `朋友发来了${COUNT[M.sizeOf(invite.level)]}题，${LEVEL[invite.level][0]}难度。选一人或两人开始，看你能拿几分。` : homeText(record.level);
     $('levels').hidden = !!invite;
     $('decline').hidden = !invite;
     $('level-text').hidden = twin;
@@ -920,7 +929,7 @@
       actions.splice(1, 0, ['放弃本题', () => openSheet('放弃这一题？', [make('p', { textContent: match.mode === 'pair' ? '本题记 0 分，直接看结果。' : '本题记 0 分，并公布谜底。' })],
         [['取消', null, true], ['放弃', () => send({ type: 'giveup' })]])]);
     }
-    openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), soundButton()], actions);
+    openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), soundButton(), quickButton()], actions);
   };
 
   $('help').onclick = $('home-help').onclick = () => openSheet('玩法', [make('ol', {}, [
@@ -930,11 +939,11 @@
     '每组最多三个不同属性，全部图标最多八个。点已放的图标可移除。',
     '熟练和进阶难度限制每版的图标数，依次最多 4、6、8 个和 3、5、8 个，双方都一样。极简只玩四题，每版最多三个图标，8 分过关。',
     '自由出题：两人轮流自己写谜底，对方看图标写答案。写得和谜底不一样时，由出题者判对不对。',
-    '自由出题还可以给相关事物写关系：用于、来自、里有、不是。点组号旁的「＋关系」，算一个图标。',
+    '两人以上玩时，还可以给相关事物写关系：用于、来自、里有、不是。点组号旁的「＋关系」，算一个图标。只有默契挑战和一人局没有。',
     '默契挑战：两人先后给同一个词各配最多三个图标，中途不商量。配完一起揭晓，一样的图标每个 1 分，六题满分 18。',
     '聚会：三到六人轮流写谜底、配图标，其他人看着图标喊答案。第 1、2、3 版猜中，猜中的人和出题的人各得 3、2、1 分，各算各的。',
     '出题限时：在首页打开，每版线索限 60 或 30 秒。时间到按放好的图标发布，发布不了就记 0 分。',
-    '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',
+    '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。嫌确认麻烦，可以在菜单里关掉「发布前确认」。',
     'AI 按图标算分：第 1 组物类对上加 4；相关事物的物类对上加 2、对不上减 2；属性对上加 2、对不上减 1。较远的联想，物类和属性各加 1，不倒扣。分最高的就是它的答案，同分抽签。',
     '合理的联想 AI 没认出来，可以在结算页教它，从下一局起生效。首页「AI 笔记」能查看和忘掉。',
     '长按图标可看它的多种意思。'

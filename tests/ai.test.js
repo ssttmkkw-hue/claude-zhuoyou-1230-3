@@ -221,3 +221,16 @@ test('弱关联：资料合法，每词至少四种相关事物，没列出的�
   assert.equal(A.score('熊猫', v, t).total, 4 + 2 + 2 + 2); assert.deepEqual(A.missed('熊猫', [v], t), []);
   assert.deepEqual(A.missed('熊猫', [snap(main, ['person', 'watch', n, n])], {}), [], '全认得就不必教');
 });
+
+/* —— 第二份评审（2026-12-30 21:23）提到的场景 —— */
+test('评审场景：流星用坠落、闪烁、拖尾一版说清；每个新图标都有几个词认得，每类不超过一屏', () => {
+  const words = GROUPS.find(g => g.words.includes('流星')).words, pick = (...g) => A.guess({ seed: 1, words, guesses: [], snapshots: [snap(...g)] }).tied;
+  for (const a of ['fall', 'tail', 'twinkle']) assert.ok(pick(['sky', a, n, n]).includes('流星'), a);
+  assert.deepEqual(pick(['sky', 'glow', 'fall', n]), ['流星']); assert.deepEqual(pick(['sky', 'tail', n, n]), ['流星']); assert.deepEqual(pick(['sky', 'white', 'fall', n]), ['大雪']);
+  for (const id of ['white', 'twinkle', 'tail', 'old', 'joy', 'sad', 'wish', 'fall', 'vanish']) {
+    const own = Object.values(BOOK).filter(w => w.also.includes(id)).length, any = Object.values(BOOK).filter(w => [w, ...w.links, ...w.weak].some(x => [...x.attrs, ...(x.also || [])].includes(id))).length;
+    assert.ok(any >= 5 && own >= 2, `${id} ${own}/${any}`);
+  }
+  const { CATS } = require('../js/icons.js'); CATS.forEach(c => assert.ok(Object.values(ICONS).filter(x => x.cat === c.id).length <= 12, c.name));
+  Object.values(BOOK).forEach(w => [w, ...w.links].forEach(x => { const all = [...x.attrs, ...x.also]; assert.equal(new Set(all).size, all.length, w.name); all.forEach(a => assert.equal(ICONS[a].kind, 'attr')); }));
+});

@@ -303,8 +303,11 @@ test('关系图标：只有自由出题能发布，算一个图标，改关系�
   assert.equal(M.view(m, 'guesser').snapshots[0][1].rel, 'use');
   m = ok(freeSend(ok(freeSend(m, 'guesser', { type: 'guess', word: '烤肉' })), 'author', { type: 'judge', ok: false }));
   assert.ok(freeSend(m, 'author', { type: 'publish', groups: rel('use') }).error); m = ok(freeSend(m, 'author', { type: 'publish', groups: rel('from') })); same();
-  const duo = M.create({ id: 'x', mode: 'duo', seed: 1 });
-  assert.ok(freeSend(duo, 'author', { type: 'publish', groups: rel('use') }).error, '题库模式不收'); assert.equal(M.unpack(clone(M.pack(duo, rel('use')))).draft, null);
+  const alone = M.create({ id: 'x', mode: 'solo', seed: 1 });
+  assert.ok(freeSend(alone, 'author', { type: 'publish', groups: rel('use') }).error, 'AI 不认关系'); assert.equal(M.unpack(clone(M.pack(alone, rel('use')))).draft, null);
+  let duo = M.create({ id: 'x', mode: 'duo', seed: 1 }); assert.deepEqual(M.unpack(clone(M.pack(duo, rel('use')))).draft, rel('use'));
+  duo = ok(freeSend(duo, 'author', { type: 'publish', groups: rel('use') })); duo = ok(freeSend(duo, 'guesser', { type: 'guess', word: M.view(duo, 'author').target }));
+  assert.deepEqual(M.unpack(clone(M.pack(duo))).match, duo); assert.deepEqual([M.recap(duo).best.icons, M.recap(duo).best.rivals], [5, 0]);
   let st = E.from(plain, 5);
   assert.ok(E.relate(st, 0, 'use').error); st = ok(E.relate(st, 1, 'use')); assert.equal(E.count(st), 5); assert.ok(E.relate(st, 2, 'not').error, '超出上限');
   st = ok(E.relate(st, 1, 'not')); st = ok(E.relate(st, 1, null)); assert.deepEqual(st.groups, plain); assert.deepEqual(ok(E.undo(st)).groups, rel('not'));

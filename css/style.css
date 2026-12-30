@@ -214,7 +214,7 @@ h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
   .slot svg, #grid svg { width: 34px; height: 34px; }
 }
 
-#sound { width: 100%; }
+#sound, #quick { width: 100%; margin-bottom: 8px; }
 
 /* 轻量动画：只提示换人、猜中和猜错 */
 @media (prefers-reduced-motion: no-preference) {
