@@ -3,13 +3,14 @@
    阶段：edit（出题者编辑）→ guess（猜者猜）→ 猜错回 edit，或 done。
    自由出题没有候选词：先 write（出题者写谜底）；猜的字面不同时进 judge，由出题者判对错。
    聚会模式也是自由出题，但猜的人口头抢答：出题者点最先喊对的人，没人猜中就补线索。
-   默契挑战两人都知道词：edit（先配图的人）→ echo（后配图的人）→ done，按相同图标计分。 */
+   默契挑战两人都知道词：edit（先配图的人）→ echo（后配图的人）→ done，按相同图标计分。
+   接力翻译：write（起头的人写词）→ edit（配图）→ tell（只看图标写词）→ edit → tell … → done。每一棒只看得到上一棒交来的东西。 */
 (function (root) {
   'use strict';
   const E = root.TY && root.TY.editor ? root.TY.editor : require('./editor.js');
   const I = root.TY && root.TY.ideas ? root.TY.ideas : require('./ideas.js');
   const POINTS = [3, 2, 1], MAX_GUESSES = POINTS.length;
-  const ACTOR = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author', echo: 'guesser' };
+  const ACTOR = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author', echo: 'guesser', tell: 'guesser' };
 
   const freeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
   const copy = o => JSON.parse(JSON.stringify(o));
@@ -56,6 +57,16 @@
     return join(both(main(a), main(b)), pair(subs(a), subs(b)));
   }
 
+  // —— 接力翻译：配图和看图写词轮流来。order 是各棒的座位，总是双数棒，最后一棒写词 ——
+  const RELAY_CAP = 5;
+  const relay = (id, order, seed = 0) =>
+    freeze({ id, relay: [...order], rel: true, topic: I.ANY, seed: seed >>> 0, caps: [RELAY_CAP], seq: 0, phase: 'write', words: [], target: null, versions: [], guesses: [], gaveUp: null });
+  const stepOf = st => st.versions.length + st.guesses.length; // 现在是第几棒，从 0 起
+  /* 这一棒手里的词：起头的是原词，其余是上一棒写的 */
+  const heldWord = st => (st.guesses.length ? st.guesses[st.guesses.length - 1].word : st.target);
+  /* 哪几次写词变了样：下标对应 guesses，和它前面那个词比，字面不同就算 */
+  const drift = st => st.guesses.map((g, i) => i).filter(i => letters(st.guesses[i].word) !== letters(i ? st.guesses[i - 1].word : st.target));
+
   /* 分数只由猜测记录推出，不单独累加，因此不会重复结算 */
   function settle(guesses, gaveUp) {
     const hit = guesses.findIndex(x => x.ok);
@@ -72,6 +83,12 @@
     return r && st.late ? { ...r, late: true } : r; // 限时出题没来得及
   }
   function outcome(st) {
+    if (st.relay) { // 不比分，原样传到的记 1，用来数一局里传到了几条
+      if (st.gaveUp) return { points: 0, reason: 'giveup', by: st.gaveUp, drift: drift(st) };
+      if (st.phase !== 'done') return null;
+      const same = letters(heldWord(st)) === letters(st.target);
+      return { points: +same, reason: 'relay', drift: drift(st) };
+    }
     if (!st.pair) return settle(st.guesses, st.gaveUp);
     if (st.gaveUp) return { points: 0, reason: 'giveup', by: st.gaveUp };
     if (st.versions.length < 2) return null;
@@ -105,10 +122,19 @@
 
     if (a.type === 'giveup' && st.phase !== 'judge') {
       Object.assign(next, { phase: 'done', gaveUp: a.seat }, a.late === true && st.phase !== 'guess' ? { late: true } : {});
-    } else if (a.type === 'write' && st.free && !st.versions.length) {
+    } else if (a.type === 'write' && (st.free || st.relay) && !st.versions.length) {
       const error = wordError(a.word) || (I.isTopic(a.topic) ? '' : '没有这个范围');
       if (error) return fail(st, error);
       Object.assign(next, { phase: 'edit', target: tidyWord(a.word), topic: a.topic });
+    } else if (a.type === 'publish' && st.relay && st.phase === 'edit') {
+      const errors = publishErrors(a.groups, null, RELAY_CAP, true);
+      if (errors.length) return fail(st, errors[0]);
+      Object.assign(next, { phase: 'tell', versions: [...st.versions, copy(a.groups)] });
+    } else if (a.type === 'guess' && st.phase === 'tell') {
+      const error = wordError(a.word);
+      if (error) return fail(st, error);
+      next.guesses = [...st.guesses, { word: tidyWord(a.word) }];
+      next.phase = stepOf(next) < st.relay.length ? 'edit' : 'done';
     } else if (a.type === 'judge' && st.phase === 'judge' && typeof a.ok === 'boolean') {
       next.guesses = st.guesses.map(x => (x.ok === null ? { word: x.word, ok: a.ok } : x));
       next.phase = settle(next.guesses, null) ? 'done' : 'edit';
@@ -157,13 +183,17 @@
       Object.assign(v, { pair: true, topic: st.topic, target: st.target });
       if (!done) v.snapshots = [];
     }
-    if (seat === 'author' || done) v.target = st.target;
-    if (seat === 'author') v.lastGroups = (!st.pair && st.versions[st.versions.length - 1]) || null;
+    if (st.relay) { // 只给这一棒手里的东西：配图的人拿到词，写词的人拿到图标；从哪来、变没变，揭晓才知道
+      Object.assign(v, { relay: st.relay, step: stepOf(st) });
+      if (!done) Object.assign(v, { guesses: [], snapshots: st.phase === 'tell' && seat === 'guesser' ? v.snapshots.slice(-1) : [] });
+    }
+    if (seat === 'author' || done) v.target = st.relay && !done ? heldWord(st) : st.target;
+    if (seat === 'author') v.lastGroups = (!st.pair && !st.relay && st.versions[st.versions.length - 1]) || null;
     if (done) v.result = result(st);
     return copy(v);
   }
 
-  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, party, salvage, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
+  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, party, relay, salvage, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
   root.TY = Object.assign(root.TY || {}, { judge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

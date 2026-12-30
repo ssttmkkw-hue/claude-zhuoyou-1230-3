@@ -309,6 +309,49 @@
         [link('animal', '大灰狼', 'danger big', 'sharp dark fast secret'), link('place', '去外婆家的森林', 'green', 'dark big quiet danger')], 'red animal small'),
       word('person', '美人鱼', 'water love sad quiet', 'slim tail blue wish vanish under music curve old secret',
         [link('animal', '鱼', 'water', 'tail slim fast soft'), link('place', '海底', 'blue under', 'dark water cold quiet big')], 'sad place water')
+    ] },
+    // 以下为第 16 轮新增：给原先只有六个词的物类补词，进阶时候选词才换得开
+    { id: 'meal', name: '三餐', items: [
+      word('food', '鸡蛋', 'round hard small', 'white yellow soft hollow tasty hot many',
+        [link('animal', '下蛋的母鸡', 'small loud', 'yellow slow love red'), link('place', '鸡窝', 'soft small', 'hot many indoor')], 'round animal small'),
+      word('food', '豆腐', 'white soft square', 'cold hot water flat quiet tasty old small',
+        [link('plant', '黄豆', 'small yellow', 'many round'), link('tool', '磨盘', 'round spin', 'hard slow old big')], 'soft plant white'),
+      word('food', '巧克力', 'dark hard small', 'soft love tasty hot vanish square joy secret',
+        [link('feel', '甜蜜', 'love', 'joy soft hot pink'), link('time', '情人节', 'pair', 'love pink wish joy')], 'dark feel small'),
+      word('food', '咖啡', 'hot dark water', 'tasty smell quiet hollow round',
+        [link('time', '犯困的早上', 'slow', 'quiet up glow fast'), link('person', '赶着上班的人', 'fast', 'quiet many read slow')], 'hot time dark'),
+      word('food', '汉堡', 'round soft hot', 'flat fast big tasty many smell red',
+        [link('animal', '做肉饼的牛', 'big bw', 'slow'), link('place', '快餐店', 'fast many', 'loud indoor hot tasty')], 'round place soft'),
+      word('food', '苹果', 'red round hard', 'green small tasty fall smell cold water',
+        [link('plant', '果树', 'up green', 'big many'), link('person', '被它砸到头的人', 'read', 'fall small joy fast')], 'red plant round')
+    ] },
+    { id: 'ride', name: '出行', items: [
+      word('vehicle', '公交车', 'big many loud', 'square slow green electric indoor hard',
+        [link('place', '站牌下', 'many flat', 'slow loud'), link('person', '挤在一起的乘客', 'many', 'fast loud quiet slow')], 'big person loud'),
+      word('vehicle', '摩托车', 'fast loud small', 'pair hot danger hard twinkle spin smell',
+        [link('wear', '头盔', 'hard round', 'colorful hollow'), link('person', '送外卖的人', 'fast', 'hot danger')], 'fast wear loud'),
+      word('vehicle', '直升机', 'up spin loud', 'fly fast danger small hard electric',
+        [link('animal', '像蜻蜓一样', 'fly slim', 'small fast'), link('place', '楼顶的停机坪', 'up flat', 'round square big')], 'loud animal spin'),
+      word('vehicle', '马车', 'old slow pair', 'loud hollow round hard love white',
+        [link('animal', '拉车的马', 'fast big', 'tail loud pair'), link('person', '坐在里面的贵族', 'old', 'quiet twinkle up love')], 'slow animal old'),
+      word('vehicle', '帆船', 'quiet slow old', 'water surface white big wish sharp blue flat',
+        [link('sky', '推着它走的海风', 'fast', 'blue big loud'), link('place', '海面', 'blue water', 'big surface quiet')], 'quiet sky old'),
+      word('vehicle', '缆车', 'up slow quiet', 'hollow small watch electric square danger many',
+        [link('place', '山顶', 'up cold', 'big green watch danger'), link('tool', '吊着它的钢索', 'slim hard', 'up')], 'up tool quiet')
+    ] },
+    { id: 'wood', name: '花木', items: [
+      word('plant', '樱花', 'pink many soft', 'white small fall vanish love smell watch joy up',
+        [link('time', '短短的春天', 'fast', 'green hot love vanish joy soft'), link('person', '树下赏花的人', 'watch many', 'joy love party')], 'soft person pink'),
+      word('plant', '枫树', 'red big many', 'yellow fall flat sharp old colorful sad up watch hard',
+        [link('time', '秋天', 'cold', 'yellow quiet fall sad red'), link('food', '枫糖', 'yellow', 'slow soft tasty water')], 'many time red'),
+      word('plant', '柳树', 'green slim soft', 'curve big many fall tail water slow quiet sad old',
+        [link('place', '河岸', 'water', 'quiet green surface'), link('sky', '春风', 'soft', 'fast hot green')], 'soft place slim'),
+      word('plant', '蘑菇', 'small round soft', 'white red danger tasty spot many quiet dark colorful',
+        [link('sky', '雨后', 'water', 'cold quiet'), link('tool', '像一把伞', 'round', 'small up hollow')], 'small tool soft'),
+      word('plant', '椰子树', 'big up slim', 'hard round hollow curve green water fall tasty',
+        [link('place', '热带海边', 'hot', 'water yellow flat blue'), link('food', '清甜的椰汁', 'white water', 'cold tasty clear')], 'slim food up'),
+      word('plant', '含羞草', 'small green quiet', 'fast sharp soft pink secret danger slim flat',
+        [link('feel', '害羞', 'quiet pink', 'secret love hot'), link('person', '碰它一下的人', 'soft', 'small fast joy')], 'green feel small')
     ] }
   ];
 
@@ -444,7 +487,26 @@
     哪吒: '| wear:red soft slim | place:water blue | animal:water big danger | feel:hot loud joy | person:small loud | tool:round sharp slim | sky:hot fast | time:old',
     灰姑娘: '| vehicle:round yellow | person:love party up | plant:round yellow | place:party big many | feel:wish love sad | animal:small white | tool:twinkle old | sky:dark',
     小红帽: '| food:tasty small store | wear:red soft | person:old love slow | feel:danger joy | tool:store hollow | plant:colorful green | time:old',
-    美人鱼: '| person:love up | sky:water fast loud | feel:love sad wish | tool:sharp | food:water | wear:slim twinkle | time:old | vehicle:surface danger'
+    美人鱼: '| person:love up | sky:water fast loud | feel:love sad wish | tool:sharp | food:water | wear:slim twinkle | time:old | vehicle:surface danger',
+    // 第 16 轮的三组
+    鸡蛋: '| time:quiet glow | person:small hot | food:soft hot white | tool:hot round | sky:round yellow | feel:danger soft',
+    豆腐: '| food:hot red tasty | person:old slow | time:old quiet | place:old indoor water | feel:quiet soft',
+    巧克力: '| person:love small pair | plant:small hard | food:soft tasty white | tool:square small | place:indoor cold | sky:dark',
+    咖啡: '| plant:small dark hard | place:quiet indoor smell | tool:hollow round hot | feel:up joy quiet | food:white soft tasty | animal:up fast',
+    汉堡: '| food:red cold slim | person:fast small joy many | time:fast | plant:green flat small | feel:joy | tool:flat round',
+    苹果: '| tool:sharp square electric | animal:small | food:tasty cold water | time:cold quiet | place:green many | feel:love danger | sky:cold',
+    公交车: '| time:fast slow | feel:hot | tool:small flat | animal:big slow',
+    摩托车: '| feel:fast danger joy | place:slim flat | sky:fast | animal:fast | tool:hard small | food:hot',
+    直升机: '| tool:spin | person:danger fast watch up | sky:up loud fast | feel:danger fast | time:fast danger',
+    马车: '| place:old slim | time:old dark party | feel:love slow | plant:round yellow | tool:round pair hard | food:green',
+    帆船: '| animal:white fly up | person:slow quiet up | time:old | feel:wish quiet joy | tool:slim flat white | wear:white soft',
+    缆车: '| person:watch pair small | feel:danger up love | sky:cold white up | animal:slim | time:slow cold',
+    樱花: '| sky:pink fall soft | place:pink many up | feel:love sad wish | food:pink soft round | wear:pink old',
+    枫树: '| place:red up watch | person:watch old | sky:fast cold | feel:sad old | animal:small tail | tool:flat small read',
+    柳树: '| person:sad slim | time:green hot | feel:sad quiet | tool:slim soft | animal:small loud up | wear:slim soft',
+    蘑菇: '| food:tasty hot soft | place:green dark quiet | person:small slow | feel:danger tasty | animal:small slow | time:water | wear:round',
+    椰子树: '| person:up watch | animal:up fast hard | sky:hot glow fast | feel:slow joy | tool:hard round hollow | time:hot',
+    含羞草: '| animal:small secret | time:fast | tool:slim | place:green small | sky:fast soft | food:small'
   };
   /* 第 10 轮随新图标增补：格式同 MORE，已有的弱关联会并入，不另起一条 */
   const MORE_NEW = {
@@ -496,7 +558,9 @@
   Object.entries({
     孔雀: 'loud party twinkle', 鹦鹉: 'blue watch up music', 猫头鹰: 'white old read', 公鸡: 'many watch hot', 鸽子: 'loud party store', 天鹅: 'round cold tail sad old',
     积木: 'yellow read party', 气球: 'curve store many', 陀螺: 'watch danger curve', 魔方: 'joy secret flat watch', 布娃娃: 'sad watch', 遥控车: 'watch slow danger',
-    孙悟空: 'sharp glow secret small party', 嫦娥: 'big watch slim', 哪吒: 'round wish sad electric', 灰姑娘: 'glow vanish', 小红帽: 'sad secret tasty old', 美人鱼: 'fall soft small'
+    孙悟空: 'sharp glow secret small party', 嫦娥: 'big watch slim', 哪吒: 'round wish sad electric', 灰姑娘: 'glow vanish', 小红帽: 'sad secret tasty old', 美人鱼: 'fall soft small',
+    鸡蛋: 'fall indoor', 豆腐: 'fall smell love', 巧克力: 'yellow wish party', 咖啡: 'joy music read', 汉堡: 'square yellow joy', 苹果: 'love wish yellow danger', 公交车: 'store watch blue yellow', 摩托车: 'red tail joy', 直升机: 'watch big round', 马车: 'twinkle party spin wish', 帆船: 'up joy pair', 缆车: 'glow joy slim cold',
+    樱花: 'party wish old', 枫树: 'hot vanish spin', 柳树: 'love hot watch', 蘑菇: 'secret hollow smell up fast', 椰子树: 'hot old watch', 含羞草: 'love vanish watch'
   }).forEach(([w, ids]) => L(ids).forEach(id => { FAR[id] = FAR[id] ? `${FAR[id]} ${w}` : w; }));
   /* 第 15 轮：同组里原先只靠一个属性分得开的词，各补一个区分点，格式同 MORE。
      香蕉皮会滑倒，礼服配白手套，毛笔蘸墨，象棋两人对下，想家想的是屋里，后悔像被刺了一下，公鸡好斗，春节烟花升空，哪吒是莲花化身 */
@@ -514,7 +578,9 @@
     鲸鱼 need at;海豚 at at;鲨鱼 need -;海龟 at -;螃蟹 inside inside;海星 like at;洗衣机 use at;电视机 use at;吹风机 like use;台灯 use at;沙发 at/use -;镜子 inside/use use
     火山 like inside;沙漠 inside inside;瀑布 at need;山洞 inside need;草原 inside at;小岛 need inside
     孔雀 like at;鹦鹉 like/need at;猫头鹰 at need;公鸡 at need;鸽子 at use;天鹅 at like;积木 like use;气球 at at;陀螺 need at;魔方 use -;布娃娃 need/inside use;遥控车 like need
-    孙悟空 from/like need;嫦娥 at at/need;哪吒 need from;灰姑娘 need at;小红帽 - at;美人鱼 like/from at`
+    孙悟空 from/like need;嫦娥 at at/need;哪吒 need from;灰姑娘 need at;小红帽 - at;美人鱼 like/from at
+    鸡蛋 from at;豆腐 from need;巧克力 like at/use;咖啡 at/use use;汉堡 from at;苹果 from -;公交车 at use/inside;摩托车 need use/need;直升机 like at;马车 need use/inside;帆船 need at;缆车 at need
+    樱花 at -;枫树 at -;柳树 at at;蘑菇 at like;椰子树 at inside;含羞草 like -`
     .split(/[;\n]/).map(x => L(x.trim())).map(([w, ...r]) => [w, r.map(x => (x === '-' ? [] : x.split('/')))]));
   /* 弱关联只认最稳妥的几种：地点、时间、天象是「常在」，动物的食物是「需要」，物品给人是「用于」 */
   const weakRel = (main, cls) => (['place', 'time', 'sky'].includes(cls) ? ['at'] : main === 'animal' && cls === 'food' ? ['need'] : ['tool', 'wear', 'food', 'vehicle'].includes(main) && cls === 'person' ? ['use'] : []);
@@ -534,8 +600,8 @@
   }));
   /* 题包：每包至少六组，一局六题才能取自六个不同题组。bank 是题包出现时的题组数，更早的口令和存档没有题包 */
   const DECKS = [
-    { id: 'nature', name: '自然', groups: L('animal plant sky tiny sea land bird') },
-    { id: 'life', name: '生活', groups: L('food vehicle tool place wear home toy') },
+    { id: 'nature', name: '自然', groups: L('animal plant sky tiny sea land bird wood') },
+    { id: 'life', name: '生活', groups: L('food vehicle tool place wear home toy meal ride') },
     { id: 'people', name: '人文', groups: L('person festival music job craft mood story') }
   ];
   const DECK_BANK = 18;

@@ -1,7 +1,8 @@
 /* 战绩档案：每局结束留一条，只存在本机。纯函数，不碰页面和存储。
-   一条 = { id, mode, level, day, sum, mine, theirs, same, best, mate }
+   一条 = { id, mode, level, day, sum, mine, theirs, same, best, mate, said }
    mine 是真人出的题，theirs 是 AI 出的题（只有一人局有），各为 [题数, 猜中, 第一次就中, 猜中时的图标总数]。
    same 只有默契挑战有，为 [题数, 对上的图标总数]。mate 是两人局搭档的名字，没记名或其他模式为空串。
+   said 只有两人局有，是说通了的线索 [[词, [图标]]]：猜中那一版的图标，默契挑战则是两人选得一样的。供默契词典用。
    best 是本局最精炼的线索 { target, icons, snapshot }，可为 null。
    聚会每次人不同，不记；重玩的题已经知道答案，也不记，由界面把关。 */
 (function (root) {
@@ -12,9 +13,18 @@
   const M = T.match || require('./match.js');
   const MODES = ['solo', 'duo', 'free', 'pair'], KEEP = 60, TOP = 3;
 
+  const uniq = list => [...new Set(list)];
+  /* 默契词典的原料。只收物类和属性，关系说的是两件事怎么连，单列出来看不懂 */
+  const said = (m, list) => list.flatMap((x, r) => {
+    const icons = x.reason === 'pair' ? x.same.a.map(k => k.split(':')[1]) : x.reason === 'hit' ? m.games[r].versions[x.attempt - 1].flat() : [];
+    const ids = uniq(icons.filter(id => id && has(ICONS, id)));
+    return ids.length ? [[m.games[r].target, ids]] : [];
+  });
+
   /* 从打完的一局算出一条 */
   function digest(m, day, mate = '') {
     const out = { id: m.id, mode: m.mode, level: m.level, day, sum: M.total(m), mine: null, theirs: null, same: null, best: null, mate: m.mode === 'solo' ? '' : M.tidyName(mate) }, list = M.results(m);
+    out.said = m.mode === 'solo' ? [] : said(m, list);
     if (m.mode === 'pair') { out.same = [list.length, out.sum]; return out; }
     const row = ai => {
       const t = [0, 0, 0, 0];
@@ -41,9 +51,10 @@
   const has = (o, k, kind) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k) && (!kind || o[k].kind === kind);
   const isClue = c => !!c && int(c.no, E.GROUPS) && c.no > 0 && has(ICONS, c.cls, 'class') && Array.isArray(c.attrs) && c.attrs.length < E.SLOTS && c.attrs.every(a => has(ICONS, a, 'attr')) && (c.rel === undefined || has(RELS, c.rel));
   const isBest = b => !!b && typeof b.target === 'string' && b.target.length > 0 && b.target.length <= 20 && int(b.icons, E.MAX_ICONS) && b.icons > 0 && Array.isArray(b.snapshot) && b.snapshot.length > 0 && b.snapshot.length <= E.GROUPS && b.snapshot.every(isClue);
+  const isSaid = s => Array.isArray(s) && typeof s[0] === 'string' && s[0].length > 0 && s[0].length <= 20 && Array.isArray(s[1]) && s[1].length > 0 && s[1].length <= E.MAX_ICONS && s[1].every(id => has(ICONS, id));
   function clean(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !MODES.includes(x.mode) || !M.isLevel(x.level) || !M.isDay(x.day) || !int(x.sum, M.MAX)) return null;
-    const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate) };
+    const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate), said: mode !== 'solo' && Array.isArray(x.said) ? x.said.filter(isSaid).slice(0, M.SIZE) : [] }; // 第 15 轮及以前的记录没有 said
     if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null } : null;
     if (!isRow(x.mine) || (mode === 'solo' && !isRow(x.theirs))) return null;
     return { ...out, mine: x.mine, theirs: mode === 'solo' ? x.theirs : null };
@@ -74,12 +85,24 @@
     };
   }
 
+  /* 默契词典：每个属性图标说通过哪些词，词多的在前，同数取最近用过的。物类谁都会用，看不出默契，不列 */
+  function lexicon(log) {
+    const book = new Map();
+    log.forEach((x, i) => (x.said || []).forEach(([word, ids]) => ids.filter(id => ICONS[id].kind === 'attr').forEach(id => {
+      const row = book.get(id) || { id, words: [] };
+      row.words = [word, ...row.words.filter(w => w !== word)]; // 最近的在前
+      row.last = i;
+      book.set(id, row);
+    })));
+    return [...book.values()].sort((a, b) => b.words.length - a.words.length || b.last - a.last).map(({ id, words }) => ({ id, words }));
+  }
+
   /* 记过名字的搭档，最近一起玩的在前 */
   const mates = log => [...new Set(log.map(x => x.mate).filter(Boolean).reverse())];
   /* 只看和某人的两人局，空串是没记名的；一人局不受影响 */
   const withMate = (log, mate) => log.filter(x => x.mode === 'solo' || (x.mate || '') === mate);
 
-  const api = { KEEP, digest, tidy, add, summary, mates, withMate };
+  const api = { KEEP, digest, tidy, add, summary, lexicon, mates, withMate };
   root.TY = Object.assign(root.TY || {}, { profile: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

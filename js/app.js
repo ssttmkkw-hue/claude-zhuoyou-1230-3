@@ -237,13 +237,14 @@
     const groups = editing ? st.groups : E.create().groups;
     $('target').textContent = !editing ? '' : veiled ? '已遮住' : v.target;
     $('target').classList.toggle('long', $('target').textContent.length > 4);
-    const own = editing && !!v.free, party = editing && match.mode === 'party', rel = editing && M.hasRel(match);
+    const own = editing && (!!v.free || !!v.relay), party = editing && match.mode === 'party', rel = editing && M.hasRel(match);
     $('words').hidden = own || twin;
     $('free-note').hidden = !own && !twin;
-    $('free-hint').textContent = twin ? `两人看到的是同一个词（${v.topic}）。想想${NAME[M.roles(match)[M.seat(match) === 'author' ? 'guesser' : 'author']]}会选哪三个图标。` : !own ? '' : party ? (v.guesses.length ? `已经给过 ${v.guesses.length} 版，还没人猜中` : `大家会知道：${hintOf(v)}`) : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `对方会知道：${hintOf(v)}`;
-    $('rewrite').hidden = !own || v.snapshots.length > 0;
-    $('left').textContent = twin ? '同一个词' : editing ? `谜底 · 剩 ${v.left} 次` : '';
+    $('free-hint').textContent = twin ? `两人看到的是同一个词（${v.topic}）。想想${NAME[M.roles(match)[M.seat(match) === 'author' ? 'guesser' : 'author']]}会选哪三个图标。` : !own ? '' : v.relay ? relayHint(v) : party ? (v.guesses.length ? `已经给过 ${v.guesses.length} 版，还没人猜中` : `大家会知道：${hintOf(v)}`) : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `对方会知道：${hintOf(v)}`;
+    $('rewrite').hidden = !own || v.snapshots.length > 0 || v.step > 0;
+    $('left').textContent = twin ? '同一个词' : editing && v.relay ? `第 ${v.step + 1} 棒` : editing ? `谜底 · 剩 ${v.left} 次` : '';
     if (twin) $('edit-title').setAttribute('aria-label', `要配图的词，${$('target').textContent}`);
+    else if (editing && v.relay) $('edit-title').setAttribute('aria-label', `第 ${v.step + 1} 棒，要配图的词，${$('target').textContent}`);
     else if (editing) $('edit-title').setAttribute('aria-label', `谜底，${$('target').textContent}，还能猜 ${v.left} 次`);
     else $('edit-title').removeAttribute('aria-label');
     $('veil').textContent = veiled ? '显示' : '遮住';
@@ -283,6 +284,7 @@
     $('check').setAttribute('aria-disabled', editing && J.publishErrors(st.groups, v.lastGroups, st.max, rel).length > 0); // 原因就写在上面那句提示里
     $('check').textContent = `${twin ? '配好' : '发布'} ${E.count(st)}/${st.max}`;
   }
+  const relayHint = v => (v.step ? `这是${NAME[v.relay[v.step - 1]]}看图写下的词。照它配图就好，对不对先别问。` : `下一棒${NAME[v.relay[1]]}只看得到图标，看不到这个词。`);
   /* 猜错后还没动手时，指出哪几组分不开谜底和刚才猜的词。自由出题没有词库可查 */
   function where(v) {
     const wrong = v.guesses[v.guesses.length - 1], list = v.free || !wrong ? [] : A.blur(v.target, wrong.word, v.snapshots[v.snapshots.length - 1], ofAi() ? match.taught : {});
@@ -372,7 +374,7 @@
   // —— 限时出题：每版线索单独计时。切后台、换手、去写谜底时暂停；时间到就用现有图标发布 ——
   let clock = null; // { key: 哪一版, left: 剩余毫秒, since: 本段从何时开始, null 为暂停 }
   let clockTimer = null;
-  const clockKey = () => { const v = M.view(match, M.seat(match)); return `${v.id}/${v.phase}/${v.guesses.length}`; };
+  const clockKey = () => { const v = M.view(match, M.seat(match)); return `${v.id}/${v.phase}/${v.relay ? v.step : v.guesses.length}`; };
   const clockLeft = () => (clock.since === null ? clock.left : clock.left - (performance.now() - clock.since));
   function pauseClock() {
     clearInterval(clockTimer);
@@ -469,7 +471,7 @@
   /* 跨局记录：上次的难度、题包、人数、近期谜底、各模式最好成绩、教过 AI 的联想、聚会的名字、战绩档案。读不到或损坏时从空白开始 */
   /* 名称、玩起来怎样、图标上限 */
   const LEVEL = { mini: ['极简', '适合第一次玩，几分钟一局。', '四题，每版线索最多三个图标。'], normal: ['标准', '自由组合，轻松合作。', '每版线索最多八个图标。'], mid: ['熟练', '线索有限，AI 的首版更含蓄。', '三版线索最多 4、6、8 个图标。'], hard: ['进阶', '六个候选词更像，AI 更含蓄。', '三版线索最多 3、5、8 个图标。'] };
-  const MODE = { solo: '一人局', duo: '两人局', free: '自由出题', pair: '默契挑战', party: '聚会' }, COUNT = { 4: '四', 6: '六' };
+  const MODE = { solo: '一人局', duo: '两人局', free: '自由出题', pair: '默契挑战', party: '聚会', relay: '接力翻译' }, COUNT = { 4: '四', 6: '六' };
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), isDeck = x => x === 'all' || DECKS.some(d => d.id === x), deckName = x => (x === 'all' ? '全部' : DECKS.find(d => d.id === x).name);
   const MATES = 6; // 搭档名单最多记几个
   const words = x => (Array.isArray(x) ? x.filter(w => typeof w === 'string') : []);
@@ -538,7 +540,7 @@
     const r = M.act(match, action);
     if (r.error) return toast(r.error);
     match = r.state;
-    if (action.type === 'publish' && match.mode !== 'pair') { // 默契挑战不记，免得后配的人看到先配的人用了什么
+    if (action.type === 'publish' && !['pair', 'relay'].includes(match.mode)) { // 默契挑战和接力不记，免得后配的人看到前面的人用了什么
       record.used = [...new Set([...action.groups.flat().filter(id => id && ICONS[id]), ...record.used])].slice(0, USED);
       keep();
     }
@@ -546,7 +548,7 @@
     const v = M.view(match, 'guesser');
     if (v.phase === 'edit' && (action.type === 'write' || action.type === 'judge')) show('edit'); // 还是同一个人拿着手机，不用交接
     else enter();
-    if (action.type !== 'write') chime(v.phase === 'done' ? (v.result.points ? 'win' : 'lose') : v.phase === 'judge' || v.phase === 'echo' ? 'pass' : action.type !== 'publish' || solo() ? 'wrong' : 'pass');
+    if (action.type !== 'write') chime(v.phase === 'done' ? (v.result.points ? 'win' : 'lose') : match.mode === 'relay' || v.phase === 'judge' || v.phase === 'echo' ? 'pass' : action.type !== 'publish' || solo() ? 'wrong' : 'pass');
     if (solo() && byAi() && action.type === 'guess' && v.phase === 'guess') toast(`不是「${action.word}」，线索已增补`);
     save();
   }
@@ -568,6 +570,7 @@
     show(v.phase === 'guess' ? 'guess' : v.guesses.length ? 'cover' : 'edit');
   }
 
+  const phaseScreen = phase => ({ echo: 'edit', tell: 'guess' }[phase] || phase); // 各阶段用哪个画面
   const SCREENS = ['home', 'write', 'edit', 'cover', 'guess', 'judge', 'done', 'final', 'stale'];
   function show(name) {
     screen = name;
@@ -586,8 +589,8 @@
     if (name === 'home') drawHome();
     else if (name !== 'stale') {
       const v = M.view(match, 'guesser'); // 公开信息；编辑画面的谜底由 render 另取
-      const what = { write: '写谜底', judge: '判定', edit: match.mode === 'pair' ? '配图' : '出题', cover: solo() ? 'AI 猜错了' : '换人', guess: '猜题', done: '结算' }[name];
-      $('status').textContent = name === 'final' ? '总成绩' : `第 ${M.round(match) + 1}/${M.size(match)} 题 · ${what}` + (match.mode === 'party' ? '' : ` · 共 ${M.total(match)} 分`);
+      const what = { write: '写谜底', judge: '判定', edit: ['pair', 'relay'].includes(match.mode) ? '配图' : '出题', cover: solo() ? 'AI 猜错了' : '换人', guess: v.relay ? '看图写词' : '猜题', done: v.relay ? '揭晓' : '结算' }[name];
+      $('status').textContent = name === 'final' ? (v.relay ? '全部接力' : '总成绩') : v.relay ? `第 ${M.round(match) + 1}/${M.size(match)} 条${name === 'done' ? '' : ` · 第 ${v.step + 1}/${v.relay.length} 棒`} · ${what}` : `第 ${M.round(match) + 1}/${M.size(match)} 题 · ${what}` + (match.mode === 'party' ? '' : ` · 共 ${M.total(match)} 分`);
       if (name === 'cover') drawCover(v);
       if (name === 'write') drawWrite();
       if (name === 'judge') drawJudge(v);
@@ -604,6 +607,7 @@
   const homeText = level => `${COUNT[M.sizeOf(level)]}题合作，满分 ${M.maxOf(level)}，拿到 ${M.passOf(level)} 分过关。`;
   /* 口令用过就从网址里拿掉，之后刷新照常续玩 */
   const dropCode = () => { if (query.has('six')) try { history.replaceState(null, '', location.pathname); } catch (e) { /* 本地文件打开时可能不允许 */ } };
+  const plain = mode => mode === 'pair' || mode === 'relay', unit = () => (match.mode === 'relay' ? '条' : '题'); // plain：不分难度的玩法
   let lobby = null; // 首页第二层：'1' 单人、'2' 双人、'3' 聚会；null 是第一层
   const LOBBY = { 1: '单人游戏', 2: '双人合作', 3: '聚会模式' };
   function enterLobby(who) { lobby = who; drawHome(); $('home').scrollTop = 0; $('home-title').focus(); }
@@ -616,13 +620,13 @@
     $('home-title').textContent = lobby && !invite ? LOBBY[lobby] : '图标翻译社';
     $('learn').hidden = !fresh;
     $('resume').hidden = !match || (!front && !invite);
-    if (match) $('resume').textContent = M.over(match) ? '看上一局成绩' + (match.mode === 'party' ? '' : `（${M.total(match)} 分）`) : `继续${daily ? '每日挑战' : MODE[match.mode]}${match.mode === 'pair' ? '' : `（${LEVEL[match.level][0]}）`}，第 ${M.round(match) + 1} 题`;
+    if (match) $('resume').textContent = M.over(match) ? '看上一局成绩' + (M.isCrowd(match.mode) ? '' : `（${M.total(match)} 分）`) : `继续${daily ? '每日挑战' : MODE[match.mode]}${plain(match.mode) ? '' : `（${LEVEL[match.level][0]}）`}，第 ${M.round(match) + 1} ${unit()}`;
     $('resume').classList.toggle('primary', !idle);
     $('last').hidden = !front || !idle || !record.last;
     if (record.last) {
       const two = isTwo(record.last), deck = deckFor(record.last);
       $('last').firstElementChild.textContent = `再来一局${{ solo: '人机搭档', duo: '两人猜词' }[record.last] || MODE[record.last]}`;
-      $('last').lastElementChild.textContent = [record.last === 'pair' ? '' : LEVEL[record.level][0], deck === 'all' ? '' : deckName(deck), record.limit ? `限${record.limit}秒` : '', two && record.mate ? `和${record.mate}` : ''].filter(Boolean).join(' · ') || '六个新词';
+      $('last').lastElementChild.textContent = [plain(record.last) ? '' : LEVEL[record.level][0], deck === 'all' ? '' : deckName(deck), record.limit ? `限${record.limit}秒` : '', two && record.mate ? `和${record.mate}` : ''].filter(Boolean).join(' · ') || (record.last === 'relay' ? '看一个词怎么变' : '六个新词');
     }
     $('who').hidden = $('front').hidden = !front;
     document.querySelectorAll('.modes').forEach(el => { el.hidden = !invite && el.dataset.who !== lobby; });
@@ -632,7 +636,7 @@
     $('pair-text').textContent = '看想得像不像' + bestOf('pair');
     $('solo').hidden = $('duo').hidden = twin; // 朋友发来的题只能用对应的模式玩
     $('pair').hidden = !!invite && !twin;
-    $('free').hidden = $('party').hidden = $('quiz').hidden = !!invite;
+    $('free').hidden = $('party').hidden = $('relay').hidden = $('quiz').hidden = !!invite;
     $('quiz-text').textContent = Object.keys(record.seen).length ? `只看图选意思 · 认得 ${Q.known(record.seen)}/${Q.TOTAL}` : '热身：十个图标，只看图选意思';
     $('mate').hidden = !invite && lobby !== '2';
     $('mate').textContent = record.mate ? `和${record.mate}` : '和谁玩';
@@ -644,16 +648,16 @@
     $('deck').textContent = `题包：${deckName(record.deck)}`;
     $('limit').textContent = record.limit ? `限${record.limit}秒` : '不限时';
     $('limit').setAttribute('aria-label', `出题限时：${record.limit ? record.limit + ' 秒' : '不限时'}`);
-    $('home-text').textContent = twin ? '朋友发来了默契挑战的六个词。两个人各配三个图标，看能对上几个，再和朋友比分。' : invite ? `朋友发来了${COUNT[M.sizeOf(invite.level)]}题，${LEVEL[invite.level][0]}难度${invite.deck === 'all' ? '' : `，「${deckName(invite.deck)}」题包`}。选一人或两人开始，看你能拿几分。` : front ? '用图标说出一个词，让搭档猜中你的想法。' : lobby === '3' ? '轮流用图标出题，大家看着图标抢答。各算各的分，分高的人赢。' : homeText(record.level);
+    $('home-text').textContent = twin ? '朋友发来了默契挑战的六个词。两个人各配三个图标，看能对上几个，再和朋友比分。' : invite ? `朋友发来了${COUNT[M.sizeOf(invite.level)]}题，${LEVEL[invite.level][0]}难度${invite.deck === 'all' ? '' : `，「${deckName(invite.deck)}」题包`}。选一人或两人开始，看你能拿几分。` : front ? '用图标说出一个词，让搭档猜中你的想法。' : lobby === '3' ? '三到六人，一部手机传着玩。' : homeText(record.level);
     $('setup').hidden = front;
     $('levels').hidden = !!invite;
     $('decline').hidden = !invite;
     $('level-text').hidden = twin;
-    $('level-text').textContent = (lobby === '3' || invite ? '' : LEVEL[levelNow()][1]) + LEVEL[levelNow()][2];
+    $('level-text').textContent = (lobby === '3' ? '难度只管看图抢答。' : invite ? '' : LEVEL[levelNow()][1]) + LEVEL[levelNow()][2];
     $('levels').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === record.level));
   }
   $('back').onclick = () => { const who = lobby; lobby = null; drawHome(); $('who').querySelector(`[data-who="${who}"]`).focus(); };
-  $('last').onclick = () => { if (record.last !== 'party') return ask(record.last)(); enterLobby('3'); $('party').onclick(); };
+  $('last').onclick = () => { if (!M.isCrowd(record.last)) return ask(record.last)(); enterLobby('3'); $(record.last).onclick(); };
   $('levels').querySelectorAll('button').forEach(b => { b.onclick = () => { record.level = b.dataset.level; keep(); drawHome(); }; });
   function begin(mode, seed, { level = record.level, again = false, take = 0, bank, deck = 'all', close, deal, players, names, day = null, partner = record.mate } = {}) {
     match = M.create({ id: Date.now().toString(36), mode, seed, take, level, bank, deck, close, deal, players, names, limit: record.limit, taught: day ? {} : record.taught }); // 每日挑战人人同一个 AI，不带教过的联想
@@ -682,7 +686,7 @@
   $('decline').onclick = () => { invite = null; lobby = null; dropCode(); drawHome(); $('home-title').focus(); };
   const ask = mode => () => {
     if (!match || M.over(match)) return start(mode);
-    openSheet('开始新的一局？', [make('p', { textContent: `上一局停在第 ${M.round(match) + 1} 题，开新局后不能再继续。` })],
+    openSheet('开始新的一局？', [make('p', { textContent: `上一局停在第 ${M.round(match) + 1} ${unit()}，开新局后不能再继续。` })],
       [['取消', null, true], ['开新局', () => start(mode)]]);
   };
   $('solo').onclick = ask('solo');
@@ -700,12 +704,14 @@
     openSheet(`${dayName(day)}的每日挑战`, [
       !known ? '和 AI 搭档玩六题，熟练难度。今天谁打开都是同样的六题，AI 也不带你教过的联想。成绩只记第一次。'
         : got === null ? '今天的题已经开过一局，没有玩完。可以再玩，不计成绩。' : `今天已经玩过，得 ${got} 分。明天换新题。再玩一次不计成绩。`,
-      streakText(day), open ? `上一局停在第 ${M.round(match) + 1} 题，开新局后不能再继续。` : ''].filter(Boolean).map(t => make('p', { textContent: t })),
+      streakText(day), open ? `上一局停在第 ${M.round(match) + 1} ${unit()}，开新局后不能再继续。` : ''].filter(Boolean).map(t => make('p', { textContent: t })),
       [['取消', null], [known ? '再玩一次' : '开始', known ? again : first, true]]);
   };
   /* 聚会模式先问人数，顺便讲清谁是甲、谁是乙 */
-  $('party').onclick = () => {
-    const lose = match && !M.over(match) ? `上一局停在第 ${M.round(match) + 1} 题，开新局后不能再继续。` : '';
+  $('party').onclick = () => gather('party');
+  $('relay').onclick = () => gather('relay');
+  function gather(mode) {
+    const lose = match && !M.over(match) ? `上一局停在第 ${M.round(match) + 1} ${unit()}，开新局后不能再继续。` : '';
     const box = make('div', { className: 'names' });
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', '名字，可以不填');
@@ -716,11 +722,12 @@
       el.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; e.preventDefault(); (el.nextElementSibling || $('sheet-title')).focus(); });
       return el;
     }));
-    openSheet('几个人玩？', [say('按座位填名字，最多四个字，不填就叫甲、乙、丙。'), box, say('轮流写谜底、配图标，其他人看着图标喊答案。最先喊对的人和出题的人都得分。'),
-      say(`「${LEVEL[record.level][0]}」难度，${new Set(M.LEVELS[record.level]).size === 1 ? `每版线索最多 ${M.LEVELS[record.level][0]}` : `三版线索依次最多 ${M.LEVELS[record.level].join('、')}`} 个图标。${lose}`)],
-      [['取消', null], ...M.PLAYERS.map(n => [`${n} 人`, () => start('party', n), true])]);
+    openSheet('几个人玩？', [say('按座位填名字，最多四个字，不填就叫甲、乙、丙。'), box, ...(mode === 'relay' ? [say('起头的人写一个词，配上图标传给下一位。下一位只看图标，写下看到的词，再传下去。一人配图，一人写词，传完揭晓这个词是怎么变的。'),
+      say(`不比分，不分难度，每次最多五个图标。每人起头一条，随时可以收场。${lose}`)] : [say('轮流写谜底、配图标，其他人看着图标喊答案。最先喊对的人和出题的人都得分。'),
+      say(`「${LEVEL[record.level][0]}」难度，${new Set(M.LEVELS[record.level]).size === 1 ? `每版线索最多 ${M.LEVELS[record.level][0]}` : `三版线索依次最多 ${M.LEVELS[record.level].join('、')}`} 个图标。${lose}`)])],
+      [['取消', null], ...M.PLAYERS.map(n => [`${n} 人`, () => start(mode, n), true])]);
     sheet.classList.add('high'); // 靠上放，软键盘弹出时不挡住输入框
-  };
+  }
   $('limit').onclick = () => openSheet('出题限时', [make('p', { textContent: '每一版线索单独计时，从下一局起生效。时间到就按放好的图标发布；还发布不了，本题记 0 分。' })],
     M.LIMITS.map(n => [(n === record.limit ? '✓ ' : '') + (n ? `${n} 秒` : '不限时'), () => { record.limit = n; keep(); drawHome(); }, n === record.limit]));
   $('who').querySelectorAll('button').forEach(b => { b.onclick = () => enterLobby(b.dataset.who); });
@@ -885,6 +892,14 @@
       $('take').textContent = `我是${who}，开始配图`;
       return;
     }
+    if (v.relay) {
+      const { step, relay } = v, prev = NAME[relay[step - 1]], round = relay.length > M.size(match) && step === relay.length - 1; // 人数是单数，最后一棒回到起头的人
+      $('cover-text').textContent = v.phase === 'write' ? `这一条由${who}起头：写一个词，再配图标。请大家先别看屏幕。`
+        : v.phase === 'edit' ? step ? `${prev}写好了，已经收起。${who}接手后会看到一个词，请给它配图标。` : `${who}已经写好词，接着配图标。请大家先别看屏幕。`
+        : `${prev}配好了图标。${who}接手后只看得到图标，写下它说的是什么。${round ? '转了一圈又回到你手里：只看图标，别管你起头的词。' : ''}`;
+      $('take').textContent = `我是${who}，${{ write: '来起头', edit: step ? '看词配图' : '接着配图', tell: '看图写词' }[v.phase]}`;
+      return;
+    }
     if (v.party && v.phase === 'guess') {
       $('cover-title').textContent = '把手机放到大家中间';
       $('cover-text').textContent = `谜底已经收起。看到图标后直接喊答案，${NAME[role.author]}来听谁最先喊对。`;
@@ -906,7 +921,7 @@
       : `这一题由${who}出题。接手后会看到谜底，请${other}先别看屏幕。`;
     $('take').textContent = v.phase === 'guess' ? `我是${who}，看线索` : wrong ? `我是${who}，改线索` : `我是${who}，看谜底`;
   }
-  $('take').onclick = () => { const { phase } = M.view(match, 'guesser'); show(phase === 'echo' ? 'edit' : phase); };
+  $('take').onclick = () => { const { phase } = M.view(match, 'guesser'); show(phaseScreen(phase)); };
 
   // 切到后台时两人局立刻遮屏，回来须重新确认接手。单人局没有要防的人，不打断
   function cover() {
@@ -927,14 +942,19 @@
   const drawTopics = () => $('topics').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === pen.topic));
   function drawWrite() {
     const v = M.view(match, 'author');
-    if (!pen) pen = { word: v.target || '', topic: v.topic };
+    if (!pen) pen = v.relay && !v.target ? idea(I.ANY) : { word: v.target || '', topic: v.topic }; // 接力先给一个词，不想要再换
+    $('write-title').textContent = v.relay ? '给大家起个头，先别让人看到' : '写一个谜底，别让对方看到';
+    $('write-note').textContent = v.relay ? '用这个词，换一个，或者自己写。选了范围，换词就从里面抽。' : '范围和字数会告诉对方。';
+    $('idea').textContent = v.relay ? '换一个词' : '想不出来，给我一个';
+    $('written').textContent = v.relay ? '就传这个词' : '用这个词出题';
     $('pen').value = pen.word;
     drawTopics();
   }
   $('pen').oninput = () => { pen.word = $('pen').value; };
+  const idea = (topic, now = '') => I.pick(topic, [...match.games.map((_, r) => M.view(match, 'author', r).target), now], Math.random);
   $('idea').onclick = () => {
-    const used = [...M.results(match).map((_, r) => M.view(match, 'author', r).target), pen.word];
-    const x = I.pick(pen.topic, used, Math.random);
+    const x = idea(pen.topic, pen.word);
+    if (match.mode === 'relay') x.topic = pen.topic; // 范围只管抽词，抽完不用跟着变
     pen.word = $('pen').value = x.word;
     pen.topic = x.topic;
     drawTopics();
@@ -982,7 +1002,7 @@
     $('clues').style.setProperty('--n', now.length); // 组数与最宽的一组决定卡片大小
     $('clues').classList.toggle('with-rel', now.some(c => c.rel));
     $('clues').style.setProperty('--m', Math.max(2, ...now.map(c => 1 + c.attrs.length)));
-    $('guess-title').textContent = v.party ? `第 ${v.snapshots.length} 版线索，最先喊对的人得 ${v.worth} 分` : `第 ${v.snapshots.length} 版线索，还能猜 ${v.left} 次，这次猜中得 ${v.worth} 分`;
+    $('guess-title').textContent = v.relay ? `第 ${v.step + 1} 棒：这些图标说的是什么？` : v.party ? `第 ${v.snapshots.length} 版线索，最先喊对的人得 ${v.worth} 分` : `第 ${v.snapshots.length} 版线索，还能猜 ${v.left} 次，这次猜中得 ${v.worth} 分`;
     $('clues').replaceChildren(...now.map(c => {
       const row = make('div', { className: 'crow' }, `<b aria-hidden="true">${c.no}<small>${c.no > 1 ? '相关' : '谜底'}</small></b>`);
       row.setAttribute('role', 'group');
@@ -1005,12 +1025,12 @@
       });
       return row;
     }));
-    $('choices').hidden = !!v.free && !v.party;
+    $('choices').hidden = !!v.relay || (!!v.free && !v.party);
     $('choices').setAttribute('aria-label', v.party ? '谁最先喊对' : '六个候选词');
     $('answer').hidden = !!v.party;
-    $('reply').hidden = !v.free;
-    if (v.free) {
-      $('reply-hint').textContent = `提示：${hintOf(v)}。${v.party ? `${NAME[M.roles(match).author]}来点最先喊对的人。` : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : ''}`;
+    $('reply').hidden = !v.free && !v.relay;
+    if (v.free || v.relay) {
+      $('reply-hint').textContent = v.relay ? (v.step < v.relay.length - 1 ? `下一棒${NAME[v.relay[v.step + 1]]}只看得到你写的词。` : '这是最后一棒，写完就揭晓。') : `提示：${hintOf(v)}。${v.party ? `${NAME[M.roles(match).author]}来点最先喊对的人。` : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : ''}`;
       $('answer').value = choice || '';
     }
     if (v.party) {
@@ -1036,11 +1056,11 @@
     }));
     drawChoice();
   }
-  const blankChoice = () => (match.mode === 'party' ? '先点谁喊对了' : match.mode === 'free' ? '先写下答案' : record.quick ? '点一个词就猜' : '先选一个词');
+  const blankChoice = () => (match.mode === 'party' ? '先点谁喊对了' : match.mode === 'relay' ? '先写一个词' : match.mode === 'free' ? '先写下答案' : record.quick ? '点一个词就猜' : '先选一个词');
   $('answer').oninput = () => { choice = $('answer').value.trim() || null; drawChoice(); };
   function drawChoice() {
     $('choices').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.word === choice));
-    $('confirm').textContent = match.mode === 'party' ? (!choice ? blankChoice() : choice !== J.NOBODY ? `${NAME[choice]}猜中了，看谜底` : M.view(match, 'guesser').left > 1 ? '没人猜中，补线索' : '没人猜中，看谜底') : $('app').classList.contains('typing') ? '就猜这个' : choice ? `就猜「${choice}」` : blankChoice();
+    $('confirm').textContent = match.mode === 'party' ? (!choice ? blankChoice() : choice !== J.NOBODY ? `${NAME[choice]}猜中了，看谜底` : M.view(match, 'guesser').left > 1 ? '没人猜中，补线索' : '没人猜中，看谜底') : match.mode === 'relay' ? (choice ? `写好了，${M.view(match, 'guesser').step < M.view(match, 'guesser').relay.length - 1 ? '传下去' : '揭晓'}` : blankChoice()) : $('app').classList.contains('typing') ? '就猜这个' : choice ? `就猜「${choice}」` : blankChoice();
     $('confirm').setAttribute('aria-disabled', !choice);
   }
   $('confirm').onclick = () => {
@@ -1057,6 +1077,7 @@
   /* 某一题的完整依据，结算页和总成绩页共用 */
   function ledger(v, r) {
     if (v.pair) return twinLedger(v, r);
+    if (v.relay) return relayLedger(v);
     const { reason, attempt, by, points } = v.result;
     const lines = v.party && v.guesses.map(g => (g.ok ? `${NAME[g.word]}猜中` : '没人猜中'));
     const why = v.party && reason === 'hit' ? `${NAME[v.guesses[attempt - 1].word]}看到第 ${attempt} 版猜中，和出题的${NAME[M.roles(match, r).author]}各得 ${points} 分。三版依次值 ${J.POINTS.join('、')} 分。`
@@ -1086,9 +1107,31 @@
     return out;
   }
 
+  /* 接力翻译：从头到尾一棒一棒摊开，标出在哪里变了样 */
+  const relayWords = v => [v.target, ...v.guesses.map(g => g.word)];
+  function relayLedger(v) {
+    const { drift, reason, late } = v.result, who = v.relay.map(k => NAME[k]), words = relayWords(v), out = [];
+    if (v.target === null) return [say('还没写词就收场了。')];
+    out.push(make('p', { className: 'leg' }, `<b>${esc(who[0])}</b>起头写下<strong>${esc(v.target)}</strong>`));
+    v.snapshots.forEach((snap, i) => {
+      const box = make('section', {}, `<h3>${esc(who[2 * i])}给「${esc(words[i])}」配图</h3>`), g = v.guesses[i];
+      box.append(...snap.map(c => clueRow(c)));
+      if (g) box.append(make('p', { className: 'leg' + (drift.includes(i) ? ' off' : '') }, `<b>${esc(who[2 * i + 1])}</b>看成<strong>${esc(g.word)}</strong><small>${drift.includes(i) ? '变了' : '✓ 没变'}</small>`));
+      out.push(box);
+    });
+    if (reason === 'giveup') out.push(say(`传到${who[v.step]}这里${late ? '没赶上限时' : '停下了'}。`));
+    if (drift.length) { const i = drift[0]; out.push(make('p', { className: 'talk', textContent: `聊一聊：${who[2 * i]}想说「${words[i]}」，${who[2 * i + 1]}从哪个图标想到了「${words[i + 1]}」？` })); }
+    return out;
+  }
+  const relayEnd = x => (x.reason !== 'relay' ? '没传完' : !x.drift.length ? '原样传到' : x.points ? '绕一圈又回来了' : `变了 ${x.drift.length} 次`);
+  function relayTitle(v) {
+    const words = relayWords(v), last = words[words.length - 1];
+    return v.result.reason !== 'relay' ? '这条没传完' : !v.result.points ? `「${v.target}」传成了「${last}」` : v.result.drift.length ? `绕了一圈，又回到「${v.target}」` : `「${v.target}」原样传到了`;
+  }
+
   function drawDone(v) {
     const { points, reason } = v.result;
-    $('done-title').textContent = reason === 'pair' ? ['一个都没对上，得 0 分', '对上 1 个，得 1 分', '对上 2 个，得 2 分', '三个全对上，得 3 分'][points] : v.party && reason === 'hit' ? `${NAME[v.guesses[v.result.attempt - 1].word]}猜中了，和${NAME[M.roles(match).author]}各得 ${points} 分` : v.party && reason === 'miss' ? '三版都没人猜中，得 0 分' : v.result.late ? '时间到，得 0 分' : reason === 'hit' ? `${ofAi() ? 'AI ' : ''}猜中了，得 ${points} 分` : reason === 'miss' ? '三次都没猜中，得 0 分' : '已放弃，得 0 分';
+    $('done-title').textContent = v.relay ? relayTitle(v) : reason === 'pair' ? ['一个都没对上，得 0 分', '对上 1 个，得 1 分', '对上 2 个，得 2 分', '三个全对上，得 3 分'][points] : v.party && reason === 'hit' ? `${NAME[v.guesses[v.result.attempt - 1].word]}猜中了，和${NAME[M.roles(match).author]}各得 ${points} 分` : v.party && reason === 'miss' ? '三版都没人猜中，得 0 分' : v.result.late ? '时间到，得 0 分' : reason === 'hit' ? `${ofAi() ? 'AI ' : ''}猜中了，得 ${points} 分` : reason === 'miss' ? '三次都没猜中，得 0 分' : '已放弃，得 0 分';
     $('done').classList.toggle('hit', points > 0);
     $('burst').replaceChildren(...(points ? Array.from({ length: 12 }, (_, i) => { const el = make('i'); el.style.setProperty('--a', i * 30 + 'deg'); return el; }) : []));
     $('ledger').replaceChildren(...ledger(v));
@@ -1098,7 +1141,7 @@
   /* 能不能省掉下一题开头的遮屏页：换由按钮上写明谁接手、谁别看 */
   const skipCover = () => record.quick && isTwo(match.mode) && !M.over(match);
   function drawGo() {
-    if (!skipCover()) { $('go').textContent = M.over(match) ? '看总成绩' : '下一题'; return; }
+    if (!skipCover()) { $('go').textContent = match.mode === 'relay' ? (M.over(match) ? '看全部接力' : `下一条，由${NAME[M.roles(match, M.round(match) + 1).author]}起头`) : M.over(match) ? '看总成绩' : '下一题'; return; }
     const role = M.roles(match, M.round(match) + 1);
     $('go').replaceChildren(`我是${NAME[role.author]}，${{ duo: '看下一题谜底', free: '写下一题谜底', pair: '先配下一题' }[match.mode]}`, make('small', { textContent: `${NAME[role.guesser]}请先别看屏幕` }));
   }
@@ -1109,7 +1152,7 @@
     match = r.state;
     pen = null;
     draft();
-    if (skip) show(M.view(match, 'guesser').phase); else enter();
+    if (skip) show(phaseScreen(M.view(match, 'guesser').phase)); else enter();
     save();
   };
 
@@ -1120,6 +1163,7 @@
   const ranking = () => Object.entries(M.scores(match)).sort((x, y) => y[1] - x[1]);
   const winners = () => { const list = ranking(), top = list[0][1], who = list.filter(x => x[1] === top).map(x => NAME[x[0]]); return !top ? '这一局没人得分' : who.length > 1 ? `${who.join('、')}并列第一，${top} 分` : `${who[0]}赢了，${top} 分`; };
   function drawFinal() {
+    if (match.mode === 'relay') return drawRelayFinal();
     const party = match.mode === 'party';
     const sum = M.total(match), line = M.passOf(match.level), pass = sum >= line;
     const twin = match.mode === 'pair';
@@ -1140,6 +1184,20 @@
         openSheet(`第 ${r + 1} 题：得 ${x.points} 分`, [box], [['关闭', null, true]]);
       } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : esc(v.target)}</span><small>${esc((twin ? '' : `${name('author')}出题，`) + end)}</small><i>${x.points} 分</i>`);
     }), ...more, make('p', { className: 'seed', textContent: twin ? (mate ? `和${mate} · ` : '') + `本局种子 ${match.seed}` : `${LEVEL[match.level][0]}难度` + (match.deck === 'all' ? '' : ` · ${deckName(match.deck)}题包`) + (mate ? ` · 和${mate}` : '') + (M.ownWord(match) ? '' : ` · 本局种子 ${match.seed}`) }));
+    $('board').scrollTop = 0;
+  }
+  function drawRelayFinal() {
+    const list = M.results(match).map((x, r) => ({ x, r, v: M.view(match, 'guesser', r) })).filter(o => o.x), intact = M.total(match), turns = list.reduce((n, o) => n + o.x.drift.length, 0);
+    $('final-title').textContent = !turns ? intact ? '一个词都没走样' : '这一局没有传完的' : intact === list.length ? '绕来绕去，都回来了' : '看看这些词变成了什么';
+    $('final-text').textContent = '点一条，看它是在谁手里变的。';
+    $('again').hidden = true;
+    const box = make('div', { id: 'recap' });
+    box.append(facts([[`${intact}/${list.length}`, '条传回原词'], [`${turns} 次`, '中途变样']]));
+    $('board').replaceChildren(box, ...list.map(({ x, r, v }) => make('button', { type: 'button', className: 'chain', onclick: () => {
+      const all = make('div', { className: 'ledger' });
+      all.append(...ledger(v, r));
+      openSheet(`第 ${r + 1} 条：${relayEnd(x)}`, [all], [['关闭', null, true]]);
+    } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : relayWords(v).map(esc).join(' → ')}</span><small>${esc(NAME[v.relay[0]])}起头，${relayEnd(x)}</small>`)));
     $('board').scrollTop = 0;
   }
   /* 几个一眼能看懂的数 */
@@ -1171,10 +1229,16 @@
   }
   /* 战绩只有分数和口令，不含谜底 */
   $('share').onclick = () => {
-    const sum = M.total(match), web = /^https?:$/.test(location.protocol), twin = match.mode === 'pair', party = match.mode === 'party', own = M.ownWord(match), page = location.origin + location.pathname;
-    const box = make('textarea', { readOnly: true, value: [`图标翻译社 · ${daily ? `${dayName(daily)}每日挑战` : MODE[match.mode]}${twin ? '' : ` · ${LEVEL[match.level][0]}`}${match.deck === 'all' ? '' : ` · ${deckName(match.deck)}题包`}`,
-      party ? `${winners()}（${ranking().map(([k, n]) => `${NAME[k]} ${n}`).join('，')}）` : `${sum}/${M.maxOf(match.level)} 分，${twin ? bond(sum) : sum >= M.passOf(match.level) ? '过关' : '没过关'}（${M.results(match).map(x => x.points).join(' ')}）`,
-      ...(web ? own ? ['你也来出题：', page] : [twin ? '同样六个词，你们俩能对上几个：' : `同样${COUNT[M.sizeOf(match.level)]}题，换你来：`, `${page}?six=${M.code(match)}`] : [])].join('\n') });
+    if (match.mode === 'relay') return shareText(['图标翻译社 · 接力翻译', ...M.results(match).map((x, r) => x && relayWords(M.view(match, 'guesser', r))).filter(w => w && w[0] !== null).map(w => w.join(' → '))], '你也来传一条：', location.origin + location.pathname, '这里有你们写过的词，不想发的可以先删掉。');
+    const sum = M.total(match), twin = match.mode === 'pair', party = match.mode === 'party', own = M.ownWord(match), page = location.origin + location.pathname;
+    shareText([`图标翻译社 · ${daily ? `${dayName(daily)}每日挑战` : MODE[match.mode]}${twin ? '' : ` · ${LEVEL[match.level][0]}`}${match.deck === 'all' ? '' : ` · ${deckName(match.deck)}题包`}`,
+      party ? `${winners()}（${ranking().map(([k, n]) => `${NAME[k]} ${n}`).join('，')}）` : `${sum}/${M.maxOf(match.level)} 分，${twin ? bond(sum) : sum >= M.passOf(match.level) ? '过关' : '没过关'}（${M.results(match).map(x => x.points).join(' ')}）`], own ? '你也来出题：' : twin ? '同样六个词，你们俩能对上几个：' : `同样${COUNT[M.sizeOf(match.level)]}题，换你来：`, own ? page : `${page}?six=${M.code(match)}`,
+      twin ? '不含题目里的词。朋友两人打开链接，会给同样的六个词配图。' : own ? '不含谜底。谜底是你们自己写的，朋友打开链接后要另写。' : '不含谜底。朋友打开链接会玩到同样的题。');
+  };
+  /* lines 是战绩，call 和 link 是邀请的话和网址，tip 说明里面有什么 */
+  function shareText(lines, call, link, tip) {
+    const web = /^https?:$/.test(location.protocol);
+    const box = make('textarea', { readOnly: match.mode !== 'relay', value: [...lines, ...(web ? [call, link] : [])].join('\n') });
     box.setAttribute('aria-label', '要发送的文字');
     const copy = async () => {
       let ok = false;
@@ -1184,12 +1248,12 @@
       }
       note.textContent = ok ? '已复制，去粘贴给朋友吧。' : '没能自动复制，请长按上面的文字手动复制。';
     };
-    const note = make('p', { textContent: twin ? '不含题目里的词。朋友两人打开链接，会给同样的六个词配图。' : own ? '不含谜底。谜底是你们自己写的，朋友打开链接后要另写。' : '不含谜底。朋友打开链接会玩到同样的题。' });
+    const note = make('p', { textContent: tip });
     note.setAttribute('role', 'status');
-    if (!web) note.textContent = '现在是从本地文件打开的，没有可以发送的链接。';
+    if (!web) note.textContent += '现在是从本地文件打开的，没有可以发送的链接。';
     openSheet('发给朋友', [box, note], [['关闭', null]]);
     $('sheet-actions').append(make('button', { type: 'button', className: 'primary', id: 'copy', textContent: '复制', onclick: copy })); // 复制后不关闭，好看到结果
-  };
+  }
   $('again').onclick = () => replay(match.mode, match.seed, { level: match.level, bank: match.bank, deck: match.deck, close: match.close, partner: mate });
   /* 同样的六题再玩一次：AI 出题换一条线索路径，不计最好成绩 */
   function replay(mode, seed, more) {
@@ -1205,10 +1269,11 @@
   $('menu').onclick = () => {
     const actions = [['关闭', null, true], ['回首页', goHome]];
     if (['write', 'edit', 'guess'].includes(screen)) {
-      const send = ticket(M.seat(match));
-      actions.splice(1, 0, ['放弃本题', () => openSheet('放弃这一题？', [make('p', { textContent: match.mode === 'pair' ? '本题记 0 分，直接看结果。' : '本题记 0 分，并公布谜底。' })],
-        [['取消', null, true], ['放弃', () => send({ type: 'giveup' })]])]);
+      const send = ticket(M.seat(match)), relay = match.mode === 'relay';
+      actions.splice(1, 0, [relay ? '不传了' : '放弃本题', () => openSheet(relay ? '这条不传了？' : '放弃这一题？', [make('p', { textContent: relay ? '这一条到此为止，直接揭晓前面几棒。' : match.mode === 'pair' ? '本题记 0 分，直接看结果。' : '本题记 0 分，并公布谜底。' })],
+        [['取消', null, true], [relay ? '揭晓' : '放弃', () => send({ type: 'giveup' })]])]);
     }
+    if (screen === 'done' && match.mode === 'relay' && !M.over(match)) actions.splice(1, 0, ['就到这，看全部', () => show('final')]);
     openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), ...(screen === 'edit' && E.count(st) ? [clearButton()] : []), soundButton(), quickButton(), make('p', { className: 'fine', textContent: QUICK })], actions);
   };
 
@@ -1224,8 +1289,9 @@
     '每日挑战：每天一套题，当天谁打开都一样。和 AI 玩，熟练难度，成绩只记第一次。',
     '默契挑战：两人先后给同一个词各配最多三个图标，中途不商量。配完一起揭晓，一样的图标每个 1 分，六题满分 18。',
     '聚会：可以按座位填名字。三到六人轮流写谜底、配图标，其他人看着图标喊答案。第 1、2、3 版猜中，猜中的人和出题的人各得 3、2、1 分，各算各的。',
+    '接力翻译：三到六人。起头的人写一个词并配图标，下一位只看图标写词，再下一位只看那个词配图标，一路传下去，最后揭晓词是怎么变的。每次最多五个图标，不比分。',
     '题包：在单人或双人页选自然、生活或人文，六题都出自这个题包。发给朋友的链接会带上题包。',
-    '个人档案：在首页查看猜中率、一次就中的比例、平均用几个图标和最精炼的线索，只保存在当前浏览器里。两人局先在「双人合作」里点「和谁玩」选好搭档，就能按人分开看。',
+    '个人档案：在首页查看猜中率、一次就中的比例、平均用几个图标和最精炼的线索，只保存在当前浏览器里。两人局先在「双人合作」里点「和谁玩」选好搭档，就能按人分开看。里面的「默契词典」列出你们用同一个图标说通过哪些词。',
     '认图标：在「单人游戏」里，十个图标只看图选意思，适合开局前热身。认错的下一轮会再出现。',
     '出题限时：选好人数后可以打开，每版线索限 60 或 30 秒。时间到按放好的图标发布，发布不了就记 0 分。',
     '发布后线索锁定。猜错的词会排除，再发布前至少改动一组内容，只换顺序不算。',

@@ -1,8 +1,8 @@
 /* 一局六题：选题、轮换、累计、存取，纯状态函数。
    整局 = { id, mode, level, seed, take, bank, deck, close, deal, taught, limit, players, names, games }，games 是逐题的裁判局面，最后一个是当前题。
    bank 是开局时的题组数，taught 是开局时玩家教过 AI 的联想，两者整局不变。
-   limit 是每版线索的出题限时（秒），0 为不限，计时由界面做。players 是聚会模式的人数，其余模式为 0。
-   deck 是题包，all 为不限，只有一人局和两人局能选。names 是聚会模式各座位的名字，其余模式为空。
+   limit 是每版线索的出题限时（秒），0 为不限，计时由界面做。players 是聚会抢答和接力翻译的人数，其余模式为 0。
+   deck 是题包，all 为不限，只有一人局和两人局能选。names 是这两种玩法各座位的名字，其余模式为空。
    close 为真时候选词换成更像的（进阶难度，第 15 轮起）；旧存档和旧口令没有这一项，仍用原来的六个词。
    deal 是默契挑战用的词表版本（每种范围取前几个词），其余模式为 0。
    take 是原题重玩的次数，AI 出题据此换一条线索路径；第一次玩为 0，所以同一条口令人人遇到同样的线索。
@@ -24,13 +24,18 @@
   const sizeOf = level => (level === 'mini' ? 4 : SIZE), maxOf = level => sizeOf(level) * J.POINTS[0], passOf = level => maxOf(level) * 2 / 3;
   /* solo 一人一 AI；duo 两人猜候选词；free 两人自由出题，不经过 AI 和题库；pair 默契挑战，两人给同一个词配图，不分难度 */
   /* party 聚会模式：三到六人轮流写谜底，其余人口头抢答，各人单独计分 */
-  const MODES = ['solo', 'duo', 'free', 'pair', 'party'];
+  /* relay 接力翻译：三到六人，看词配图、看图写词轮流传下去，揭晓时看词怎么变。不分难度，不比分 */
+  const MODES = ['solo', 'duo', 'free', 'pair', 'party', 'relay'];
+  const isCrowd = mode => mode === 'party' || mode === 'relay'; // 三人以上，按座位记名字
+  const noLevel = mode => mode === 'pair' || mode === 'relay';
   const LIMITS = [0, 60, 30], PLAYERS = [3, 4, 5, 6], SEATS = ['a', 'b', 'c', 'd', 'e', 'f'];
-  const ownWord = m => m.mode === 'free' || m.mode === 'party'; // 谜底由玩家自己写
+  const ownWord = m => m.mode === 'free' || isCrowd(m.mode); // 谜底由玩家自己写
   const hasRel = m => m.mode !== 'pair'; // 默契挑战只有三个图标，不写关系
   /* 一局几题。聚会模式三人每人出两题，四人以上每人一题 */
-  const size = m => (m.mode === 'party' ? (m.players === 3 ? 6 : m.players) : sizeOf(m.level));
-  const legalPlayers = (mode, n) => (mode === 'party' ? PLAYERS.includes(n) : n === 0);
+  const size = m => (m.mode === 'relay' ? m.players : m.mode === 'party' ? (m.players === 3 ? 6 : m.players) : sizeOf(m.level)); // 接力每人起头一条
+  /* 第 r 条接力的各棒座位，每条换一个人起头。写词要收尾，所以总是双数棒：人数是单数时，最后一棒回到起头的人 */
+  const relayOrder = (n, r) => Array.from({ length: n + n % 2 }, (_, i) => SEATS[(r + i) % n]);
+  const legalPlayers = (mode, n) => (isCrowd(mode) ? PLAYERS.includes(n) : n === 0);
 
   /* 题包：只有从题库选词的模式能选，且题库要新到有题包 */
   const isDeck = (x, mode, bank) => x === 'all' || (DECKS.some(d => d.id === x) && (mode === 'solo' || mode === 'duo') && bank >= DECK_BANK);
@@ -71,6 +76,7 @@
   const open = (m, round) => {
     const { id, seed, level, bank, mode, deck, deal, close } = m;
     if (mode === 'party') return J.party(`${id}/${round + 1}`, SEATS.slice(0, m.players).filter(x => x !== roles(m, round).author), seed + round, LEVELS[level]);
+    if (mode === 'relay') return J.relay(`${id}/${round + 1}`, relayOrder(m.players, round), seed + round);
     if (mode === 'free') return J.compose(`${id}/${round + 1}`, seed + round, LEVELS[level]);
     if (mode === 'pair') { const q = pairPlan(seed, deal)[round]; return J.twin(`${id}/${round + 1}`, q.target, q.topic, seed + round); }
     const q = plan(seed, bank, deck, close)[round];
@@ -81,7 +87,7 @@
   const isTake = n => Number.isInteger(n) && n >= 0 && n < 1000;
   function create({ id, mode, seed, take = 0, level = 'normal', bank = GROUPS.length, deck = 'all', close = canClose(mode, level), deal = mode === 'pair' ? I.DEAL : 0, taught = {}, limit = 0, players = 0, names = [] }) {
     if (!MODES.includes(mode) || !isLevel(level) || !LIMITS.includes(limit) || !legalPlayers(mode, players) || !isDeck(deck, mode, bank) || !legalDeal(mode, deal) || !isTake(take) || (close && !canClose(mode, level))) throw new Error('没有这种模式');
-    if (mode === 'pair') level = 'normal';
+    if (noLevel(mode)) level = 'normal';
     const m = { id, mode, level, seed: seed >>> 0, take, bank, deck, close: !!close, deal, taught: A.tidy(taught), limit, players, names: callNames(names, players) };
     return drive({ ...m, games: [open(m, 0)] });
   }
@@ -91,10 +97,14 @@
   /* 奇数题（下标偶数）由甲出题，偶数题对调；单人局的乙是 AI */
   function roles(m, r = round(m)) {
     if (m.mode === 'party') return { author: SEATS[r % m.players], guesser: 'all' };
+    if (m.mode === 'relay') { // 按当前这一棒算：谁拿着手机，下一棒是谁
+      const list = relayOrder(m.players, r), g = m.games[r], at = Math.min(g ? g.versions.length + g.guesses.length : 0, list.length - 1), next = list[Math.min(at + 1, list.length - 1)];
+      return at % 2 ? { author: next, guesser: list[at] } : { author: list[at], guesser: next };
+    }
     const second = m.mode === 'solo' ? 'ai' : 'b';
     return r % 2 ? { author: second, guesser: 'a' } : { author: 'a', guesser: second };
   }
-  const SEAT = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author', echo: 'guesser' };
+  const SEAT = { write: 'author', edit: 'author', guess: 'guesser', judge: 'author', echo: 'guesser', tell: 'guesser' };
   const seat = m => SEAT[current(m).phase] || null;
   /* 此刻该谁行动；结算后为 null */
   const actor = m => (current(m).phase === 'done' ? null : roles(m)[SEAT[current(m).phase]]);
@@ -139,6 +149,7 @@
   function recap(m) {
     const list = results(m), points = {};
     let best = null;
+    if (m.mode === 'relay') return { points, best };
     if (m.mode === 'pair') { // 最合拍的一题，同分取先出现的；一个都没对上时为 null
       list.forEach((x, r) => { if (x && x.points > (best ? best.points : 0)) best = { round: r, target: m.games[r].target, points: x.points, icons: x.same.a.map(k => k.split(':')[1]) }; });
       return { points, best };
@@ -170,7 +181,7 @@
   function story(m) {
     const list = results(m), oops = [];
     m.games.forEach((g, r) => {
-      if (m.mode === 'pair' || g.target === null) return;
+      if (noLevel(m.mode) || g.target === null) return;
       const taught = roles(m, r).guesser === 'ai' ? m.taught : {}, known = !g.free;
       g.guesses.forEach((x, i) => {
         if (x.ok || m.mode === 'party') return;
@@ -201,7 +212,7 @@
   // —— 存取：只存真实发生的动作，读取时由裁判重放，对不上就作废 ——
   const pack = (m, draft) => ({
     v: VERSION, id: m.id, mode: m.mode, level: m.level, seed: m.seed, take: m.take, bank: m.bank, deck: m.deck, close: m.close, deal: m.deal, taught: m.taught, limit: m.limit, players: m.players, names: m.names, draft: draft || null,
-    games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp, ...(g.late ? { late: true } : {}), ...(g.free ? { topic: g.topic, verdicts: g.guesses.map(x => x.ok) } : {}) }))
+    games: m.games.map(g => ({ target: g.target, versions: g.versions, guesses: g.guesses.map(x => x.word), gaveUp: g.gaveUp, ...(g.late ? { late: true } : {}), ...(g.free ? { topic: g.topic, verdicts: g.guesses.map(x => x.ok) } : {}), ...(g.relay ? { topic: g.topic } : {}) }))
   });
 
   function replay(m, r, saved) {
@@ -211,7 +222,7 @@
       if (x.error) throw new Error(x.error);
       g = x.state;
     };
-    if (g.free && saved.target !== null) step('author', { type: 'write', word: saved.target, topic: saved.topic });
+    if ((g.free || g.relay) && saved.target !== null) step('author', { type: 'write', word: saved.target, topic: saved.topic });
     if (g.target !== saved.target) throw new Error('题库已变');
     if (saved.guesses.length > saved.versions.length) throw new Error('记录不全');
     saved.versions.forEach((groups, i) => {
@@ -234,7 +245,7 @@
       const { v, id, mode, seed, games, draft, take = 0, level = 'normal', bank = OLD_BANK, deck = 'all', close = false, deal = mode === 'pair' ? OLD_DEAL : 0, limit = 0, players = 0 } = data; // 没有难度的旧存档按标准读
       if (v !== VERSION || typeof id !== 'string' || !MODES.includes(mode) || !isLevel(level) || seed !== seed >>> 0) return null;
       if (!LIMITS.includes(limit) || !legalPlayers(mode, players) || !isTake(take)) return null;
-      if (mode === 'pair' && level !== 'normal') return null;
+      if (noLevel(mode) && level !== 'normal') return null;
       if (typeof close !== 'boolean' || (close && !canClose(mode, level))) return null;
       if (!Number.isInteger(bank) || bank < SIZE || bank > GROUPS.length || !isDeck(deck, mode, bank) || !legalDeal(mode, deal)) return null;
       const m = { id, mode, level, seed, take, bank, deck, close, deal, taught: A.tidy(data.taught), limit, players, names: callNames(Array.isArray(data.names) ? data.names : [], players) };
@@ -259,7 +270,7 @@
 
   // —— 每日挑战：同一天、同一版题库下人人同题，固定为一人局的熟练难度 ——
   /* 每天用哪一版题库：[从哪天起, 题组数]，按日期从早到晚排。加了题组后在末尾添一行，日期至少写到发布的第二天，当天的题就不会变 */
-  const DAILY_BANKS = [['2026-12-30', 18], ['2027-01-01', 21]];
+  const DAILY_BANKS = [['2026-12-30', 18], ['2027-01-01', 21], ['2027-01-02', 24]];
   const dailyBank = (day, table = DAILY_BANKS) => (table.filter(([from]) => from <= day).pop() || table[0])[1];
   const DAILY = 'mid', isDay = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
   const dayOf = d => [String(d.getFullYear()).padStart(4, '0'), ...[d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0'))].join('-'); // 按玩家手机上的日期
@@ -272,7 +283,7 @@
     return n;
   }
 
-  const api = { callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
+  const api = { callNames, tidyName, MAX_NAME, DAILY, isDay, dayOf, dailySeed, dailyBank, DAILY_BANKS, streak, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, story, code, decode, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, seat, create, act, next, round, roles, actor, view, over, results, total, pack, unpack };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
