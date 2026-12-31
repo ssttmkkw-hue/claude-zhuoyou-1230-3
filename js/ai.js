@@ -8,7 +8,7 @@
   const { ICONS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
   const P = { cls: 4, link: 2, noLink: -2, hit: 2, miss: -1, weak: 1, weakHit: 1, rel: 1, not: -2 };
-  const VERSIONS = 3;
+  const VERSIONS = 3, ALSO = 6; // ALSO：不列在 attrs 里的属性，典型程度排在最后
 
   // —— 玩家教过的联想：{ 词: { attrs: [属性], links: { 物类: [属性] } } }，公开资料，只影响机器猜词 ——
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -172,11 +172,22 @@
 
   const remaining = v => v.words.filter(w => !v.guesses.some(g => g.word === w));
 
+  /* 同分时先看这些属性在谁身上更典型：词库的 attrs 越靠前越典型，also 排在最后。只比第 1 组，各词命中的个数不同时没法比，照旧抽签 */
+  function keen(tied, snapshot, taught) {
+    const main = snapshot.find(c => c.no === 1), rank = w => { const o = known(w, taught), hit = main.attrs.filter(id => owns(o, id)); return { n: hit.length, at: hit.reduce((t, id) => t + (o.attrs.includes(id) ? o.attrs.indexOf(id) : ALSO), 0) }; };
+    const list = tied.map(w => ({ w, ...rank(w) }));
+    if (!main.attrs.length || list.some(x => x.n !== list[0].n || BOOK[x.w].cls !== BOOK[list[0].w].cls)) return tied;
+    const best = Math.min(...list.map(x => x.at));
+    return list.filter(x => x.at === best).map(x => x.w);
+  }
+
+  /* tied 是并列最高的词，keen 是其中说得更典型的；keen 还有几个就按种子抽签 */
   function guess(v, taught) {
     const now = v.snapshots[v.snapshots.length - 1];
     const ranking = remaining(v).map(w => score(w, now, taught)).sort((a, b) => b.total - a.total); // 稳定排序，平分保持候选顺序
     const tied = ranking.filter(r => r.total === ranking[0].total).map(r => r.word);
-    return { word: tied[draw(v.seed, v.guesses.length, tied.length)], tied, ranking };
+    const top = keen(tied, now, taught);
+    return { word: top[draw(v.seed, v.guesses.length, top.length)], tied, keen: top, ranking };
   }
 
   // —— 出题 ——

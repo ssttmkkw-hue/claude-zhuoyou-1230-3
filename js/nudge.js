@@ -64,7 +64,16 @@
     return out.slice(0, MOST);
   }
 
-  const api = { near, tips };
+  /* 说这一类东西时常用的特点，按题库里用到的次数排，常用的在前。只看物类，不看谜底 */
+  const FIT = {};
+  function fit(cls) {
+    if (FIT[cls]) return FIT[cls];
+    const n = {}, add = (ids, k) => ids.forEach(id => { n[id] = (n[id] || 0) + k; });
+    Object.values(BOOK).forEach(w => [w, ...w.links].filter(x => x.cls === cls).forEach(x => { add(x.attrs, 2); add(x.also, 1); }));
+    return (FIT[cls] = ORDER.filter(id => n[id]).sort((a, b) => n[b] - n[a]));
+  }
+
+  const api = { near, tips, fit };
   root.TY = Object.assign(root.TY || {}, { nudge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

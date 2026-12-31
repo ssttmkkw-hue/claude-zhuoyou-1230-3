@@ -111,6 +111,7 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--soft)
 #edit-title { outline: none; }
 #slots { display: grid; gap: 4px; }
 .row { display: grid; grid-template-columns: 30px repeat(4, 1fr); gap: 4px; align-items: stretch; }
+#more-row { min-height: 44px; font-size: 13px; border-style: dashed; color: var(--teal); }
 .row > b { display: grid; place-items: center; align-content: center; font-size: 15px; line-height: 1.1; color: var(--teal); }
 .row > b small { font-size: 10px; font-weight: 400; color: var(--soft); }
 .slot { height: 50px; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.2; border-style: dashed; color: var(--soft); }
@@ -215,6 +216,7 @@ nav button { padding: 0; font-size: 14px; }
 .leg strong { font-size: 19px; margin: 0 8px; }
 .leg small { color: var(--soft); white-space: nowrap; }
 .leg.off { background: var(--mark-bg); border-radius: 8px; padding: 4px 8px; }
+#flip-all { width: 100%; margin: 8px 0; }
 .leg.off small { color: var(--mark); font-weight: 600; }
 
 /* —— 总成绩：六题、亮点、话头 —— */
@@ -435,6 +437,8 @@ figure.rel { color: var(--mark); }
   #burst i { animation: burst .8s ease-out; }
   .hit h2 { animation: pop .45s ease-out; }
   #cover h2 { animation: nudge .35s ease-out; }
+  .leg.now { animation: pop .4s ease-out; }
+  .leg.now.off { animation: nudge .45s ease-out; }
   .crow i { animation: pop .45s ease-out; }
 }
 @keyframes drop { 0% { transform: translateY(-14px) scale(1.25) rotate(-6deg); opacity: 0; } 100% { transform: none; opacity: 1; } }

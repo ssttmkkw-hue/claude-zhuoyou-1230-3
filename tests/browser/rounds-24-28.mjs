@@ -1,6 +1,6 @@
 // 第 24 轮以后：想得不一样的词、再配一次、怎么改线索
 import assert from 'node:assert/strict';
-import { M, SEED, PANDAS, sleep, cdp, ev, J, at, tapAt, tap, icon, mash, settle, grid, isOpen, title, toastText, clueIcons, shot, open, load, saved, text, screen, go, publish, giveUp, check, audit, background, type, clue1, lay, done3, A23 } from './kit.mjs';
+import { flipAll, M, SEED, PANDAS, sleep, cdp, ev, J, at, tapAt, tap, icon, mash, settle, slot, grid, isOpen, title, toastText, clueIcons, shot, open, load, saved, text, screen, go, publish, giveUp, check, audit, background, type, clue1, lay, done3, A23 } from './kit.mjs';
 
 // —— 第 24 轮：默契挑战里想得最不一样的一题 ——
 for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
@@ -42,7 +42,7 @@ for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
   });
   await check(`${V} 接力翻译：指出传得最离谱的一条，回看里标成意思一样后跟着换`, async () => {
     await load(SEED, null); await tap('#relay'); await go('#sheet-actions button:nth-child(2)');
-    const leg = async (word, a, b) => { await go('#take'); await type('#pen', word); await go('#written'); for (const x of [a, b]) { await lay('tool', 'red'); await publish(); await go('#take'); await type('#answer', x); await tap('#confirm'); if (await screen() === 'cover') await go('#take'); } };
+    const leg = async (word, a, b) => { await go('#take'); await type('#pen', word); await go('#written'); for (const x of [a, b]) { await lay('tool', 'red'); await publish(); await go('#take'); await type('#answer', x); await tap('#confirm'); if (await screen() === 'cover') await go('#take'); } await flipAll(); };
     await leg('脚踏车', '自行车', '自行车'); await go('#go'); await leg('卖火柴的小女孩', '生日蛋糕', '热带雨林里的瀑布'); await go('#go'); await leg('月亮', '灯泡', '月亮'); await go('#go');
     assert.equal(await text('#oops'), '传得最离谱的一条：第 2 条，「卖火柴的小女孩」变了 2 次，成了「热带雨林里的瀑布」。头一次变样时，乙想说「卖火柴的小女孩」，丙看成「生日蛋糕」，问问是哪个图标惹的。'); await ev(`document.getElementById('oops').scrollIntoView({block:'end'})`); await settle(); await audit('最离谱的一条'); await shot(`${w}-wild`);
     await tap('#board .chain:nth-of-type(2)'); await go('#sheet .same-btn[data-leg="0"]'); await go('#sheet .same-btn[data-leg="1"]'); await tap('#sheet-actions button'); assert.match(await text('#oops'), /第 1 条，「脚踏车」变了 1 次，成了「自行车」。变样时，甲/);
@@ -105,5 +105,17 @@ for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
   await check(`${V} 自由出题没猜中后，点提示就去掉惹误会的图标、换上沾边的，换过就能再发布`, async () => {
     await load(SEED, null); await tap('#free'); await go('#take'); await type('#pen', '火锅'); await go('#written'); await lay('food', 'cold'); await publish(); await go('#take'); await type('#answer', '冰淇淋球'); await tap('#confirm'); await go('#take'); await go('#judge-no'); await go('#nudge'); await settle(); await audit('照着改'); await shot(`${w}-tips-free`);
     await tapAt(await fix('寒冷')); assert.equal(await grid(), 'food,,,|,,,|,,,'); await go('#nudge'); assert.ok(!(await fixes()).some(x => x.includes('去掉'))); await tapAt(await fix('火热')); assert.equal(await grid(), 'food,hot,,|,,,|,,,'); await settle(); await publish(); await go('#take'); assert.equal(await clueIcons(), 'food,hot');
+  });
+  await check(`${V} 极简先只有第 1 组，点开才有下一组，放满就收起入口，撤销后跟着收回；别的难度三组都在`, async () => {
+    const rows = () => ev(`[...document.querySelectorAll('#slots .row')].filter(e=>e.offsetParent).length`), more = () => ev(`!!document.getElementById('more-row').offsetParent`);
+    await load(SEED, null); await tap('#levels [data-level=mini]'); await tap('#solo'); await settle(); assert.deepEqual([await rows(), await more()], [1, true]); await audit('极简收起'); await shot(`${w}-mini`);
+    await tap(icon('animal')); await settle(); await tap('#tabs button:nth-child(1)'); await settle(); await tap(icon('plant')); assert.deepEqual([await rows(), await more()], [2, true], '直接点物类也会出现第 2 组'); await tap('#undo'); assert.equal(await rows(), 1);
+    await go('#more-row'); assert.equal(await rows(), 2); assert.equal(await ev(`document.activeElement.className.includes('cls')`), true); await settle(); await tap(icon('plant')); await settle(); await tap(slot(0, 1)); await tap(icon('bw')); assert.deepEqual([await rows(), await more()], [2, false], '放满三个'); await audit('极简放满'); assert.equal(await grid(), 'animal,bw,,|plant,,,|,,,'); await open(); assert.equal(await rows(), 2, '刷新后有图标的组还在');
+    await load(SEED); assert.deepEqual([await rows(), await more()], [3, false]);
+  });
+  await check(`${V} 找图标：没写字时按物类列出常用特点，点一下放进这一组`, async () => {
+    const fits = () => ev(`[...document.querySelectorAll('[data-fit]')].filter(e=>e.offsetParent).map(b=>b.dataset.fit)`);
+    await tap('#find'); assert.deepEqual(await fits(), [], '还没有物类'); await tap('#sheet-actions button'); await tap(icon('animal')); await settle(); await tap('#find'); const list = await fits(); assert.equal(list.length, 10); assert.match(await text('#fits'), /说「动物」常用的特点，放进第 1 组/); await settle(); await audit('常用特点'); await shot(`${w}-fits`);
+    await tap(`[data-fit=${list[1]}]`); assert.equal(await grid(), `animal,${list[1]},,|,,,|,,,`); await tap('#find'); assert.ok(!(await fits()).includes(list[1])); await ev(`(()=>{const e=document.getElementById('find-pen');e.value='冰';e.dispatchEvent(new Event('input'))})()`); assert.deepEqual(await fits(), []);
   });
 }

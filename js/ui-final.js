@@ -116,8 +116,8 @@
   /* 放在六题下面，小屏先看全六题 */
   function oopsBox({ oops }) {
     if (!oops) return [];
-    const { round, target, word, why } = oops;
-    return [make('div', { id: 'oops', textContent: `最有趣的误会：第 ${round + 1} 题，「${target}」被猜成「${word}」${why ? `，多半是第 ${why.no} 组「${anyName(why.id)}」惹的` : M.ownWord(app.match) ? '' : '。当时线索两边都说得通，也不奇怪'}。` })];
+    const { round, target, word, why, clear } = oops;
+    return [make('div', { id: 'oops', textContent: `最有趣的误会：第 ${round + 1} 题，「${target}」被猜成「${word}」${why ? `，多半是第 ${why.no} 组「${anyName(why.id)}」惹的` : M.ownWord(app.match) ? '' : clear ? `。其实第 ${clear.no} 组「${anyName(clear.id)}」更像在说「${target}」，当时看漏了` : '。当时线索两边都说得通，也不奇怪'}。` })];
   }
   /* 战绩只有分数和口令，不含谜底 */
   $('share').onclick = () => {

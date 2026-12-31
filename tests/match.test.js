@@ -1015,3 +1015,9 @@ test('提示附的做法都能照做，不超过上限；一路照做下去总�
   assert.deepEqual(N.tips({ ...card, target: '熊猫' }, E.create().groups)[0].acts, [{ op: 'fill', g: 0, cls: 'animal' }]);
   const cold = { target: '火锅', guesses: [{ word: '冰淇淋球', ok: false }], snapshots: [s([1, 'food', 'cold'])], cap: 8 }; assert.deepEqual(N.tips(cold)[0].acts, [{ op: 'drop', g: 0, s: 1 }]); assert.ok(!N.tips(cold, [['food', null, null, null], [null, null, null, null], [null, null, null, null]]).some(x => x.kind === 'from'), '草稿里已经拿掉的不再怪它');
 });
+test('猜错的复盘：整版更像谜底就说看漏了哪个图标，一样像才说两边都通；常用特点只看物类', () => {
+  const N = require('../js/nudge.js'), A = require('../js/ai.js'), { BOOK, GROUPS } = require('../js/words.js'), { ICONS: IC } = require('../js/icons.js'), m = (word, target, words, groups) => ({ mode: 'duo', taught: {}, players: 2, names: [], games: [{ target, words, free: false, guesses: [{ word, ok: false }], versions: [groups] }] }), none = [null, null, null, null];
+  const words = GROUPS.find(g => g.words.includes('帆船')) ? GROUPS.find(g => g.words.includes('帆船')).words : null; assert.ok(words, '题库里有帆船');
+  let clear = 0, both = 0; GROUPS.forEach(g => g.words.forEach(t => BOOK[t].attrs.forEach(id => g.words.filter(w => w !== t).forEach(w => { const groups = [[BOOK[t].cls, id, null, null], none, none], x = M.mistakes(m(w, t, g.words, groups))[0], s = require('../js/editor.js').snapshot(groups), d = A.score(t, s).total - A.score(w, s).total; if (x.why) return assert.equal(x.clear, null); assert.equal(!!x.clear, d > 0, `${t} ${w} ${id}`); if (x.clear) clear++; else both++; })))); assert.ok(clear > 100 && both > 100);
+  Object.keys(IC).filter(id => IC[id].kind === 'class').forEach(c => { const f = N.fit(c); assert.ok(f.length >= 5, c); assert.ok(f.every(id => IC[id].kind === 'attr')); assert.equal(new Set(f).size, f.length); });
+});

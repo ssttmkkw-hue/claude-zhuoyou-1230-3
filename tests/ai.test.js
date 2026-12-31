@@ -58,16 +58,18 @@ test('猜者决策不随谜底变化，同种子可重现，且不猜已排除�
   }
 });
 
-test('平分抽签只在并列者中选，且各词都有机会', () => {
+test('平分先挑说得更典型的，还分不出就抽签，且各词都有机会', () => {
   const seen = {};
   for (let seed = 0; seed < 600; seed++) {
     const g = A.guess(J.view(pub(J.create(1, W, '蜗牛', seed), [['animal', 'cold', 'bw', n], none, none]), 'guesser'));
     assert.equal(g.word, '企鹅', '唯一领先时不抽签');
     const t = A.guess(J.view(pub(J.create(1, W, '蜗牛', seed), [['animal', 'stripe', n, n], none, none]), 'guesser'));
-    assert.deepEqual(t.tied, ['斑马', '老虎']);
-    seen[t.word] = (seen[t.word] || 0) + 1;
+    assert.deepEqual(t.tied, ['斑马', '老虎']); assert.deepEqual(t.keen, ['老虎'], '条纹在老虎身上排第一'); assert.equal(t.word, '老虎');
+    const p = A.guess(J.view(pub(J.create(1, W, '蜗牛', seed), [['animal', 'bw', n, n], none, none]), 'guesser')); assert.equal(p.keen.length, 3); assert.deepEqual(p.keen, p.tied);
+    seen[p.word] = (seen[p.word] || 0) + 1;
   }
-  assert.ok(Object.values(seen).length === 2 && Math.min(...Object.values(seen)) > 200, JSON.stringify(seen));
+  const food = GROUPS.find(g => g.words.includes('面条')).words, noodle = A.guess({ seed: 7, words: food, guesses: [], snapshots: [snap(['food', 'slim', 'many', n])] }); assert.equal(noodle.word, '面条'); assert.ok(noodle.tied.includes('香蕉'), '仍如实说并列');
+  assert.ok(Object.values(seen).length === 3 && Math.min(...Object.values(seen)) > 130, JSON.stringify(seen));
 });
 
 test('题库资料：六词一组、图标存在、分支不超过两组、常用属性不独占', () => {

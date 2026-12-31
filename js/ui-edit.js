@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const T = root.TY, { icons: { CATS, ICONS, RELS, ORDER, TAGS, svg }, words: { BOOK }, editor: E, judge: J, ai: A, match: M, profile: P, quiz: Q, nudge: N } = T;
-  const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350;
+  const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350, FITS = 10;
   T.ui = Object.assign(T.ui || {}, { edit: app => {
   const { $, make, clueRow, sheet, openSheet, toast, speak, record, isCard, NAME, solo, ofAi, anyName, changeText, hintOf, tip, canHover, ticket, save } = app;
   let st = E.create(), tab = 'class', infoMode = false, veiled = false;
@@ -166,6 +166,8 @@
     }
     $('slots').append(row);
   }
+  const more = make('button', { type: 'button', id: 'more-row', textContent: '＋ 加一样相关事物，例如它在哪里、吃什么' });
+  $('slots').append(more);
   const tabButtons = CATS.map(c => {
     const b = make('button', { type: 'button', textContent: c.name, onclick: () => { tab = c.id; drawGrid(); render(); } });
     $('tabs').append(b);
@@ -194,6 +196,14 @@
     return { used, wrong: last === J.NOBODY ? null : last, near: last === J.NOBODY ? tied.filter(w => w !== v.target) : [] };
   }
 
+  /* 极简每版只有三个图标，空着的第 2、3 组先收起，点「＋相关事物」或放进物类才出现 */
+  let opened = 0;
+  function foldRows(slim) {
+    const seen = g => !g || !slim || g <= opened || st.groups[g].some(Boolean) || (!!st.active && st.active.g === g), next = [1, 2].find(g => !seen(g));
+    [...$('slots').querySelectorAll('.row')].forEach((row, g) => { row.hidden = !seen(g); });
+    more.hidden = !next || E.count(st) >= st.max;
+    more.onclick = () => { opened = next; act(E.select(st, next, 0)); cells[next][0].focus(); };
+  }
   function render() {
     // 非编辑画面不渲染谜底与草稿
     const editing = app.screen === 'edit', twin = editing && app.match.mode === 'pair', v = editing ? M.view(app.match, 'author') : null;
@@ -235,6 +245,7 @@
       b.setAttribute('aria-pressed', on);
       b.setAttribute('aria-label', `第 ${g + 1} 组${kind}${s || ''}，${id ? ICONS[id].name + '，点按移除' : '空'}`);
     }));
+    foldRows(editing && app.match.level === 'mini' && !M.noLevel(app.match.mode));
     $('slots').classList.toggle('with-rel', rel);
     relButtons.forEach((b, g) => {
       const id = groups[g][E.SLOTS];
@@ -301,7 +312,11 @@
   }
   $('find').onclick = () => {
     setInfo(false);
-    const pen = make('input', { type: 'text', id: 'find-pen', placeholder: '想表达什么？例如 冰、开心', maxLength: 8, autocomplete: 'off', spellcheck: false }), note = make('p', { className: 'fine' }), box = make('div', { className: 'found' });
+    const pen = make('input', { type: 'text', id: 'find-pen', placeholder: '想表达什么？例如 冰、开心', maxLength: 8, autocomplete: 'off', spellcheck: false }), note = make('p', { className: 'fine' }), box = make('div', { className: 'found' }), g = st.active ? st.active.g : st.last, cls = st.groups[g][0], fits = cls ? N.fit(cls).filter(id => !st.groups[g].includes(id)).slice(0, FITS) : [];
+    const chip = (id, key) => { const b = make('button', { type: 'button', onclick: () => put(id) }, `${svg(id)}<span>${ICONS[id].name}</span>`); b.dataset[key] = id; b.dataset.cat = ICONS[id].cat; b.setAttribute('aria-disabled', !!E.whyNot(st, id)); return b; };
+    const more = make('div', { id: 'fits' }, `<p class="fine">说「${cls ? ICONS[cls].name : ''}」常用的特点，放进第 ${g + 1} 组</p>`), row = make('div', { className: 'found' });
+    row.append(...fits.map(id => chip(id, 'fit')));
+    more.append(row);
     pen.setAttribute('aria-label', '按意思找图标');
     pen.setAttribute('enterkeyhint', 'search');
     note.setAttribute('role', 'status');
@@ -311,18 +326,13 @@
       const q = pen.value.trim();
       list = q ? search(q) : record.used;
       note.textContent = q ? (list.length ? `找到 ${list.length} 个，点一下就放进去` : '没找到，换个近一点的说法') : list.length ? '最近用过的' : '发布过的图标会记在这里，下次好找。';
-      box.replaceChildren(...list.map(id => {
-        const b = make('button', { type: 'button', onclick: () => put(id) }, `${svg(id)}<span>${ICONS[id].name}</span>`);
-        b.dataset.found = id;
-        b.dataset.cat = ICONS[id].cat;
-        b.setAttribute('aria-disabled', !!E.whyNot(st, id));
-        return b;
-      }));
+      more.hidden = !!q || !fits.length;
+      box.replaceChildren(...list.map(id => chip(id, 'found')));
     };
     pen.oninput = draw;
     pen.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (pen.value.trim() && list.length) put(list[0]); } });
     draw();
-    openSheet('找图标', [pen, note, box], [['关闭', null]]);
+    openSheet('找图标', [pen, more, note, box], [['关闭', null]]);
     sheet.classList.add('high');
     if (canHover || !record.used.length) pen.focus();
   };
@@ -351,6 +361,7 @@
   const lines = n => Array.from({ length: n }, () => Array(E.SLOTS).fill(null));
   /* 从最近发布的一版或给定草稿开始，并选中主组空格 */
   function draft(groups) {
+    opened = 0;
     const { lastGroups, cap, few, target } = M.view(app.match, 'author');
     const from = groups || (few && target ? [[BOOK[target].cls, null, null, null], ...lines(2)] : lastGroups); // 最少图标每版从物类重新配，省得先删
     st = from ? E.from(from, cap) : E.create(cap);

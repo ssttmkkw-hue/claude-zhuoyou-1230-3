@@ -223,7 +223,10 @@
       g.guesses.forEach((x, i) => {
         if (x.ok || x.word === J.NOBODY || m.mode === 'party') return;
         const why = known ? A.trip(g.target, x.word, E.snapshot(g.versions[i]), taught) : null;
-        oops.push({ round: r, target: g.target, word: x.word, why, clue: why && E.snapshot(g.versions[i]).find(c => c.no === why.no), size: why ? why.wrong - why.target : 0 });
+        /* 没有哪个图标偏向猜错的词时，看整版线索：谜底分数更高就是猜的人漏看了，clear 是最能分开两者的图标；一样高才是真的说不清 */
+        const [mine, other] = known && !why ? [g.target, x.word].map(w => A.score(w, E.snapshot(g.versions[i]), taught).parts.map(p => ({ ...p, delta: p.delta || 0 }))) : [[], []];
+        const clear = mine.map((p, k) => ({ no: p.no, id: p.id, lead: p.delta - other[k].delta })).reduce((a, b) => (b.lead > (a ? a.lead : 0) ? b : a), null);
+        oops.push({ round: r, target: g.target, word: x.word, why, clear, clue: why && E.snapshot(g.versions[i]).find(c => c.no === why.no), size: why ? why.wrong - why.target : 0 });
       });
     });
     return oops;

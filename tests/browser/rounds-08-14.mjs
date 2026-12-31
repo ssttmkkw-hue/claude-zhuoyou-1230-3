@@ -215,7 +215,7 @@ for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
   });
   await check(`${V} 战绩档案：空档说明、打完记一条、重看重玩不重复、可清空`, async () => {
     await load(SEED, null); await tap('#profile-go'); assert.match(await text('#sheet-content'), /打完一局/); await tap('#sheet-actions button'); await settle();
-    await tap('#levels [data-level=mini]'); await tap('#solo'); await settle(); await tap(icon('animal')); await settle(); await tap(icon('bw')); await tap(slot(1, 0)); await settle(); await tap(icon('plant')); await publish(); assert.equal(await screen(), 'done'); await go('#go');
+    await tap('#levels [data-level=mini]'); await tap('#solo'); await settle(); await tap(icon('animal')); await settle(); await tap(icon('bw')); await tap('#more-row'); await settle(); await tap(icon('plant')); await publish(); assert.equal(await screen(), 'done'); await go('#go');
     for (let i = 1; i < 4; i++) { await settle(); await giveUp(); await go('#go'); }
     await open(SEED); assert.equal(await screen(), 'final'); await go('#home-go'); await go('#profile-go'); await settle();
     const rows = () => ev(`[...document.querySelectorAll('.stats tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join(' ')).join('|')`);

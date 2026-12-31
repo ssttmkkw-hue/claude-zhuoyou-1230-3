@@ -10,14 +10,14 @@
   const partText = (target, wrong, words) => { const { attr, cls, both } = A.part(target, wrong, words), list = [attr && `用「${ICONS[attr].name}」`, cls && `加一组「${ICONS[cls].name}」`].filter(Boolean); return list.length ? `要和「${wrong}」分开，可以${list.join('，或')}。${both && words ? `想和另外五个词都分开，把${both.map(id => `「${ICONS[id].name}」`).join('')}一起用。` : ''}` : ''; };
   function explain(v, i, target, r) {
     const { word, ok } = v.guesses[i];
-    const { ranking } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) }, ofAi(r) ? app.match.taught : {});
+    const { ranking, keen } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) }, ofAi(r) ? app.match.taught : {});
     const unsure = word === J.NOBODY, mine = unsure ? ranking.find(x => x.word !== target) : ranking.find(x => x.word === word);
     const other = ok ? ranking.find(x => x.word !== word) : ranking.find(x => x.word === target);
     const level = ranking.filter(x => x.total === mine.total).map(x => x.word);
     let say;
     if (unsure) say = `${ranking.filter(x => x.total === ranking[0].total).map(x => `「${x.word}」`).join('')}同为 ${ranking[0].total} 分，AI 没把握，就没猜。`;
     else if (ofAi(r) && mine.total < level0(ranking)) say = `词库更新过，按现在的资料重算，和当时的结果不同。`;
-    else if (mine.total === other.total) say = `${level.map(w => `「${w}」`).join('')}同为 ${mine.total} 分，${ofAi(r) ? `AI 抽签选了「${word}」` : '这版线索确实分不清'}。`;
+    else if (mine.total === other.total) say = `${level.map(w => `「${w}」`).join('')}同为 ${mine.total} 分，${!ofAi(r) ? '这版线索确实分不清' : keen.length === 1 && keen[0] === word ? `AI 犹豫了一下，觉得这样说更像「${word}」` : `AI 抽签选了「${word}」`}。`;
     else if (ofAi(r)) say = `在 AI 看来，「${word}」${mine.total} 分领先，「${other.word}」只有 ${other.total} 分。`;
     else say = `按词库资料，「${other.word}」有 ${other.total} 分，「${word}」是 ${mine.total} 分。`;
     const wrong = !ok && !unsure && A.trip(target, word, v.snapshots[i], ofAi(r) ? app.match.taught : {});
@@ -131,15 +131,38 @@
 
   /* 接力翻译：从头到尾一棒一棒摊开，标出在哪里变了样 */
   const relayWords = v => [v.target, ...v.guesses.map(g => g.word)];
-  function relayLedger(v, r) {
-    const { drift, reason, late } = v.result, same = v.same || [], who = v.relay.map(k => NAME[k]), words = relayWords(v), out = [];
+  /* 刚传完时一棒一棒翻开：held 记着翻到这一条的第几棒。刷新或回看时直接看全部 */
+  let held = null;
+  const hold = id => { held = { id, step: 0 }; };
+  const holding = v => !!held && held.id === v.id && !!v.relay && v.result.reason === 'relay' && held.step < v.guesses.length;
+  /* 点「翻开」时走一棒，返回 true；已经翻完就不管 */
+  function flip(all) {
+    const v = M.view(app.match, 'guesser');
+    if (!holding(v)) return false;
+    held.step = all ? v.guesses.length : held.step + 1;
+    const i = held.step - 1, off = v.result.drift.includes(i), end = !holding(v);
+    drawDone(v);
+    app.holdTaps();
+    if (end) $('done-title').focus(); // 翻完了念结论
+    else {
+      const last = $('ledger').querySelector('.leg.now');
+      if (last) last.scrollIntoView({ block: 'start' });
+      speak(`${NAME[v.relay[2 * i + 1]]}看成${v.guesses[i].word}，${off ? '变了' : '没变'}`);
+    }
+    app.chime(end ? (v.result.points ? 'win' : 'lose') : off ? 'wrong' : 'pass');
+    return true;
+  }
+  /* upto：只摊开前几棒，后面的先盖着；不给就是全部 */
+  function relayLedger(v, r, upto = Infinity) {
+    const { drift, reason, late } = v.result, same = v.same || [], who = v.relay.map(k => NAME[k]), words = relayWords(v), out = [], whole = upto === Infinity;
     if (v.target === null) return [say('还没写词就收场了。')];
     out.push(make('p', { className: 'leg' }, `<b>${esc(who[0])}</b>起头写下<strong>${esc(v.target)}</strong>`));
     v.snapshots.forEach((snap, i) => {
-      const box = make('section', {}, `<h3>${esc(who[2 * i])}给「${esc(words[i])}」配图</h3>`), g = v.guesses[i];
+      if (i > upto) return;
+      const box = make('section', {}, `<h3>${esc(who[2 * i])}给「${esc(words[i])}」配图</h3>`), g = i < upto && v.guesses[i];
       box.append(...snap.map(c => clueRow(c)));
-      if (g) box.append(make('p', { className: 'leg' + (drift.includes(i) ? ' off' : '') }, `<b>${esc(who[2 * i + 1])}</b>看成<strong>${esc(g.word)}</strong><small>${drift.includes(i) ? '变了' : J.letters(g.word) === J.letters(words[i]) ? '✓ 没变' : '✓ 意思一样'}</small>`));
-      if (g && (drift.includes(i) || same.includes(i))) { // 字面不同的，由大家定算不算变
+      if (g) box.append(make('p', { className: 'leg' + (drift.includes(i) ? ' off' : '') + (i === upto - 1 ? ' now' : '') }, `<b>${esc(who[2 * i + 1])}</b>看成<strong>${esc(g.word)}</strong><small>${drift.includes(i) ? '变了' : J.letters(g.word) === J.letters(words[i]) ? '✓ 没变' : '✓ 意思一样'}</small>`));
+      if (g && whole && (drift.includes(i) || same.includes(i))) { // 字面不同的，由大家定算不算变
         const b = make('button', { type: 'button', className: 'same-btn', textContent: same.includes(i) ? '改回「变了」' : '意思一样，算没变', onclick: () => remark(r, i) });
         b.dataset.leg = i;
         b.setAttribute('aria-label', `「${words[i]}」和「${g.word}」：${b.textContent}`);
@@ -147,6 +170,7 @@
       }
       out.push(box);
     });
+    if (!whole) return out;
     if (reason === 'giveup') out.push(say(`传到${who[v.step]}这里${late ? '没赶上限时' : '停下了'}。`));
     if (drift.length) { const i = drift[0]; out.push(make('p', { className: 'talk', textContent: `聊一聊：${who[2 * i]}想说「${words[i]}」，${who[2 * i + 1]}从哪个图标想到了「${words[i + 1]}」？` })); }
     return out;
@@ -173,6 +197,16 @@
   }
 
   function drawDone(v) {
+    if (holding(v)) {
+      const i = held.step;
+      $('done-title').textContent = i ? '接着翻，看看传成了什么' : '传完了，一棒一棒翻开';
+      $('done').classList.remove('hit');
+      $('burst').replaceChildren();
+      $('ledger').replaceChildren(...relayLedger(v, M.round(app.match), i), make('button', { type: 'button', id: 'flip-all', textContent: '直接看全部', onclick: () => flip(true) }));
+      if (!i) $('ledger').scrollTop = 0;
+      $('go').textContent = `翻开：${NAME[v.relay[2 * i + 1]]}看成了什么？`;
+      return;
+    }
     const { points, reason } = v.result;
     $('done-title').textContent = v.card ? '谜题做好了' : v.relay ? relayTitle(v) : reason === 'pair' ? ['一个都没对上，得 0 分', '对上 1 个，得 1 分', '对上 2 个，得 2 分', '三个全对上，得 3 分'][points] : v.party && reason === 'hit' ? `${NAME[v.guesses[v.result.attempt - 1].word]}猜中了，和${NAME[M.roles(app.match).author]}各得 ${points} 分` : v.party && reason === 'miss' ? '三版都没人猜中，得 0 分' : v.result.late ? '时间到，得 0 分' : reason === 'hit' ? `${ofAi() ? 'AI ' : ''}猜中了，得 ${points} 分` : reason === 'miss' ? '三次都没猜中，得 0 分' : '已放弃，得 0 分';
     $('done').classList.toggle('hit', points > 0 || !!v.card);
@@ -190,6 +224,6 @@
     $('go').replaceChildren(`我是${NAME[role.author]}，${{ duo: '看下一题谜底', free: '写下一题谜底', pair: '先配下一题' }[app.match.mode]}`, make('small', { textContent: `${NAME[role.guesser]}请先别看屏幕` }));
   }
 
-  return { draw: drawDone, drawGo, skipCover, explain, partText, teachText, ledger, notebook, relayWords, relayName, relayEnd };
+  return { draw: drawDone, hold, flip, drawGo, skipCover, explain, partText, teachText, ledger, notebook, relayWords, relayName, relayEnd };
   } });
 })(globalThis);

@@ -171,6 +171,7 @@ const clue1 = async () => { await settle(); await tap(icon('food')); await settl
 const lay = async (...ids) => { for (const id of ids) { const kind = await ev(`document.querySelector('#grid button').dataset.icon==='animal'`); const cls = ['person', 'feel', 'tool', 'food'].includes(id); if (kind !== cls) { await settle(); } if (!(await ev(`!!document.querySelector('${icon(id)}')`))) await ev(`[...document.querySelectorAll('#tabs button')].some(b=>{b.click();return document.querySelector('${icon(id)}')})`); await settle(); await tap(icon(id)); } };
 const done3 = async () => { await tap('#check'); assert.equal(await title(), '就配这几个？'); await tap('#sheet-actions button:last-child'); };
 const limit = async n => { await load(SEED, null); await tap('#limit'); await go(`#sheet-actions button:nth-child(${n})`); await settle(); };
+const flipAll = async () => { await go('#flip-all'); await settle(); }; // 接力传完后直接看全部
 const seconds = async () => parseInt(await text('#clock'), 10);
 const pick = id => tap(`#lesson [data-pick=${id}]`), lesson = () => text('#lesson-say');
 const ICON17 = use('icons').ICONS, W17 = use('words').BOOK, A17 = use('ai'), few = M.fewPlan(SEED);
@@ -194,4 +195,4 @@ async function finish(err) {
   process.exit(failed ? 1 : 0);
 }
 
-export { finish, SHOTS, port, M, C, S, target, range, SEED, PANDAS, missSeed, aiClue, BANK, FILES, sleep, BASE, problems, requests, cdp, ev, J, at, down, move, up, tapAt, tap, slot, icon, skipTime, mash, settle, grid, isOpen, title, toastText, shot, open, load, saved, text, screen, go, publish, clueIcons, guess, giveUp, skipToSecond, check, audit, background, visit, type, clue1, lay, done3, limit, seconds, pick, lesson, ICON17, W17, A17, few, R18, box, actions, picReady, linkIn, D23, A23, ICON23, BOOK23, use, stopServer, failNext, pendingFail };
+export { finish, SHOTS, port, M, C, S, target, range, SEED, PANDAS, missSeed, aiClue, BANK, FILES, sleep, BASE, problems, requests, cdp, ev, J, at, down, move, up, tapAt, tap, slot, icon, skipTime, mash, settle, grid, isOpen, title, toastText, shot, open, load, saved, text, screen, go, publish, clueIcons, guess, giveUp, skipToSecond, check, audit, background, visit, type, clue1, lay, done3, limit, seconds, flipAll, pick, lesson, ICON17, W17, A17, few, R18, box, actions, picReady, linkIn, D23, A23, ICON23, BOOK23, use, stopServer, failNext, pendingFail };

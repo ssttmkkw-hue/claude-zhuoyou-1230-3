@@ -186,10 +186,11 @@
       keep();
     }
     draft();
-    const v = M.view(match, 'guesser');
+    const v = M.view(match, 'guesser'), reveal = !!v.relay && v.phase === 'done' && v.result.reason === 'relay';
+    if (reveal) result.hold(v.id);
     if (v.phase === 'edit' && (action.type === 'write' || action.type === 'judge')) show('edit'); // 还是同一个人拿着手机，不用交接
     else enter();
-    if (action.type !== 'write') chime(v.phase === 'done' ? (v.result.points || v.card ? 'win' : 'lose') : match.mode === 'relay' || v.phase === 'judge' || v.phase === 'echo' ? 'pass' : action.type !== 'publish' || solo() ? 'wrong' : 'pass');
+    if (action.type !== 'write') chime(reveal ? 'pass' : v.phase === 'done' ? (v.result.points || v.card ? 'win' : 'lose') : match.mode === 'relay' || v.phase === 'judge' || v.phase === 'echo' ? 'pass' : action.type !== 'publish' || solo() ? 'wrong' : 'pass');
     if (solo() && byAi() && action.type === 'guess' && v.phase === 'guess') toast(`不是「${action.word}」，线索已增补`);
     save();
   }
@@ -325,6 +326,7 @@
     return true;
   }
   $('go').onclick = () => {
+    if (result.flip()) return;
     if (isCard()) return start('card');
     if (M.over(match)) return show('final');
     const skip = result.skipCover(), r = M.next(match, M.round(match));
