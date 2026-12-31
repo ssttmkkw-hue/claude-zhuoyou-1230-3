@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f4e5f">
 <title>图标翻译社</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=31">
+<link rel="stylesheet" href="css/style.css?v=32">
 </head>
 <body>
 <main id="app">
@@ -46,7 +46,7 @@
       <button id="veil" type="button" aria-pressed="false">遮住</button>
     </div>
     <ul id="words" aria-label="六个候选词"></ul>
-    <div id="free-note"><p id="free-hint"></p><button id="rewrite" type="button">换谜底</button><button id="nudge" type="button" hidden>怎么改？</button></div>
+    <div id="free-note"><p id="free-hint"></p><div class="doors"><button id="rewrite" type="button">换谜底</button><button id="nudge" type="button" hidden>怎么改？</button></div></div>
   </section>
 
   <section id="slots" class="v-edit" aria-label="线索编辑区"></section>
@@ -134,42 +134,42 @@
 
 <div id="broken" role="alert" hidden><p>网络不稳，游戏没有加载完整。<br>进度没有丢，再加载一次就好。</p><button type="button" class="primary" onclick="location.reload()">重新加载</button></div>
 <noscript>请开启 JavaScript 后再玩。</noscript>
-<script src="js/icons.js?v=31"></script>
-<script src="js/words.js?v=31"></script>
-<script src="js/editor.js?v=31"></script>
-<script src="js/ideas.js?v=31"></script>
-<script src="js/judge.js?v=31"></script>
-<script src="js/ai.js?v=31"></script>
-<script src="js/nudge.js?v=31"></script>
-<script src="js/match.js?v=31"></script>
-<script src="js/calendar.js?v=31"></script>
-<script src="js/saves.js?v=31"></script>
-<script src="js/link.js?v=31"></script>
-<script src="js/qr.js?v=31"></script>
-<script src="js/packs.js?v=31"></script>
-<script src="js/riddle.js?v=31"></script>
-<script src="js/lesson.js?v=31"></script>
-<script src="js/apart.js?v=31"></script>
-<script src="js/profile.js?v=31"></script>
-<script src="js/quiz.js?v=31"></script>
-<script src="js/drill.js?v=31"></script>
-<script src="js/store.js?v=31"></script>
-<script src="js/ui-clock.js?v=31"></script>
-<script src="js/ui-edit.js?v=31"></script>
-<script src="js/ui-guess.js?v=31"></script>
-<script src="js/ui-home.js?v=31"></script>
-<script src="js/ui-result.js?v=31"></script>
-<script src="js/ui-cover.js?v=31"></script>
-<script src="js/ui-write.js?v=31"></script>
-<script src="js/ui-drill.js?v=31"></script>
-<script src="js/ui-final.js?v=31"></script>
-<script src="js/ui-help.js?v=31"></script>
-<script src="js/ui-profile.js?v=31"></script>
-<script src="js/ui-lesson.js?v=31"></script>
-<script src="js/ui-quiz.js?v=31"></script>
-<script src="js/ui-riddle.js?v=31"></script>
-<script src="js/ui-packs.js?v=31"></script>
-<script src="js/app.js?v=31"></script>
+<script src="js/icons.js?v=32"></script>
+<script src="js/words.js?v=32"></script>
+<script src="js/editor.js?v=32"></script>
+<script src="js/ideas.js?v=32"></script>
+<script src="js/judge.js?v=32"></script>
+<script src="js/ai.js?v=32"></script>
+<script src="js/nudge.js?v=32"></script>
+<script src="js/match.js?v=32"></script>
+<script src="js/calendar.js?v=32"></script>
+<script src="js/saves.js?v=32"></script>
+<script src="js/link.js?v=32"></script>
+<script src="js/qr.js?v=32"></script>
+<script src="js/packs.js?v=32"></script>
+<script src="js/riddle.js?v=32"></script>
+<script src="js/lesson.js?v=32"></script>
+<script src="js/apart.js?v=32"></script>
+<script src="js/profile.js?v=32"></script>
+<script src="js/quiz.js?v=32"></script>
+<script src="js/drill.js?v=32"></script>
+<script src="js/store.js?v=32"></script>
+<script src="js/ui-clock.js?v=32"></script>
+<script src="js/ui-edit.js?v=32"></script>
+<script src="js/ui-guess.js?v=32"></script>
+<script src="js/ui-home.js?v=32"></script>
+<script src="js/ui-result.js?v=32"></script>
+<script src="js/ui-cover.js?v=32"></script>
+<script src="js/ui-write.js?v=32"></script>
+<script src="js/ui-drill.js?v=32"></script>
+<script src="js/ui-final.js?v=32"></script>
+<script src="js/ui-help.js?v=32"></script>
+<script src="js/ui-profile.js?v=32"></script>
+<script src="js/ui-lesson.js?v=32"></script>
+<script src="js/ui-quiz.js?v=32"></script>
+<script src="js/ui-riddle.js?v=32"></script>
+<script src="js/ui-packs.js?v=32"></script>
+<script src="js/app.js?v=32"></script>
 <script>
 // 少了哪个文件都启动不了。浏览器偶尔会自己取消头一个文件，所以先悄悄重新加载一次，还不行才提示，别让人对着点不动的页面
 (function () {

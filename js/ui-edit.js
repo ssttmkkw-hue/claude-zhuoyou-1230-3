@@ -206,7 +206,8 @@
     $('free-hint').textContent = twin ? `两人看到的是同一个词（${v.topic}）。想想${NAME[M.roles(app.match)[M.seat(app.match) === 'author' ? 'guesser' : 'author']]}会选哪三个图标。` : !own ? '' : v.relay ? relayHint(v) : party ? (v.guesses.length ? `已经给过 ${v.guesses.length} 版，还没人猜中` : `大家会知道：${hintOf(v)}`) : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `${v.card ? '朋友' : '对方'}会知道：${hintOf(v)}`;
     $('rewrite').textContent = editing && v.relay ? '换个词' : '换谜底';
     $('rewrite').hidden = !own || v.snapshots.length > 0 || v.step > 0;
-    $('nudge').hidden = !editing || !v.free || !v.snapshots.length;
+    $('nudge').hidden = !editing || !(v.card || (v.free && v.snapshots.length));
+    $('nudge').textContent = editing && v.card ? '给点提示' : '怎么改？';
     $('left').textContent = twin ? '同一个词' : editing && v.relay ? `第 ${v.step + 1} 棒` : editing && v.card ? '谜底' : editing ? `谜底 · 剩 ${v.left} 次` : '';
     if (twin) $('edit-title').setAttribute('aria-label', `要配图的词，${$('target').textContent}`);
     else if (editing && v.relay) $('edit-title').setAttribute('aria-label', `第 ${v.step + 1} 棒，要配图的词，${$('target').textContent}`);
@@ -265,11 +266,26 @@
     return `还能放 ${rest} 个：再加属性，或点第 2 组加相关事物`;
   }
 
-  /* 自由出题和看图抢答没人猜中后，点开看怎么改 */
+  /* 自由出题和看图抢答没人猜中后、谜题卡片做好之前，点开看怎么改。按正在改的草稿提，能照做的点一下就放进去 */
+  function follow(a) {
+    if (a.op === 'fill') { const ids = [a.rel, a.cls, ...(a.attrs || [])].filter(Boolean); return [ids, `放进第 ${a.g + 1} 组`, () => act(E.fill(st, a.g, a), `${ids.map(id => (ICONS[id] || RELS[id]).name).join('、')}放进第 ${a.g + 1} 组`)]; }
+    if (a.op === 'drop') { const id = st.groups[a.g][a.s]; return [[id], `从第 ${a.g + 1} 组去掉`, () => act(E.remove(st, a.g, a.s), `已从第 ${a.g + 1} 组移除${ICONS[id].name}`)]; }
+    if (a.op === 'rel') return [[], `选第 ${a.g + 1} 组的关系`, () => pickRel(a.g)];
+    return [[], `去第 ${a.g + 1} 组选${a.s ? '特点' : '物类'}`, () => act(E.select(st, a.g, a.s))];
+  }
   $('nudge').onclick = () => {
+    setInfo(false);
     const list = make('ul', { id: 'nudges' });
-    list.append(...N.tips(M.view(app.match, 'author')).map(x => make('li', { textContent: x.text })));
-    openSheet('线索可以怎么改', [list, make('p', { className: 'fine', textContent: '程序不懂你写的谜底，只按字面和图标搭配来提，不合适就不用理。' })], [['知道了', null, true]]);
+    list.append(...N.tips(M.view(app.match, 'author'), st.groups).map(x => {
+      const li = make('li', { textContent: x.text }), row = make('div', { className: 'fixes' });
+      row.append(...x.acts.map(a => {
+        const [ids, label, run] = follow(a), names = ids.map(id => (ICONS[id] || RELS[id]).name).join('＋');
+        return make('button', { type: 'button', onclick: () => { sheet.close(); app.holdTaps(); run(); if (ids.length) toast(`「${names}」已${label}，可撤销`); } }, `${ids.map(id => svg(id)).join('')}<span>${names ? `<b>${names}</b>` : ''}${label}</span>`);
+      }));
+      if (x.acts.length) li.append(row);
+      return li;
+    }));
+    openSheet(isCard() ? '线索可以怎么配' : '线索可以怎么改', [list, make('p', { className: 'fine', textContent: '程序不懂你写的谜底，只按字面和图标搭配来提，不合适就不用理。' })], [['知道了', null, true]]);
   };
 
   // —— 按钮 ——

@@ -106,6 +106,8 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--soft)
 #words li.out { color: #6f7a7f; border-style: dashed; text-decoration: line-through; }
 #free-note { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 #free-note p, #reply p { margin: 0; overflow-wrap: anywhere; }
+.doors { display: flex; gap: 6px; }
+.doors button { flex: 1; padding: 0 4px; }
 #edit-title { outline: none; }
 #slots { display: grid; gap: 4px; }
 .row { display: grid; grid-template-columns: 30px repeat(4, 1fr); gap: 4px; align-items: stretch; }
@@ -268,7 +270,11 @@ figure.rel { color: var(--mark); }
 .found button[aria-disabled="true"] { background: transparent; }
 #clear { width: 100%; margin-bottom: 8px; }
 .mixed { border-left: 3px solid var(--mark); padding-left: 8px; }
-#nudges li + li { margin-top: 8px; }
+#nudges li + li { margin-top: 12px; }
+.fixes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.fixes button { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 14px; text-align: left; background: var(--tint); }
+.fixes svg { flex: none; width: 30px; height: 30px; }
+.fixes b { display: block; }
 #sound, #quick { width: 100%; margin-bottom: 8px; }
 #mate-name + #quick { margin-top: 8px; }
 

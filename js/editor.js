@@ -85,6 +85,25 @@
     return { state: commit(st, st.groups.map((r, i) => (i === g ? [...r.slice(0, SLOTS), ...(id ? [id] : [])] : r)), st.active) };
   }
 
+  /* 往指定的一组一次放好几样，算一步，撤销一次就全部拿掉。cls、attrs、rel 都可省；有一样放不下就都不放 */
+  function fill(st, g, { cls = null, attrs = [], rel = null }) {
+    if (!inRange(g, 0)) return fail(st, '没有这一组');
+    const row = st.groups[g].slice(), free = row.flatMap((v, i) => (i > 0 && i < SLOTS && !v ? [i] : [])), known = (id, kind) => Object.prototype.hasOwnProperty.call(ICONS, id) && ICONS[id].kind === kind;
+    if ((cls && !known(cls, 'class')) || !attrs.every(id => known(id, 'attr'))) return fail(st, '没有这个图标');
+    if (cls && row[0]) return fail(st, `第 ${g + 1} 组已有物类`);
+    if (rel && (!g || !isRel(rel) || relOf(row))) return fail(st, `第 ${g + 1} 组写不了这个关系`);
+    if (attrs.length > free.length) return fail(st, `第 ${g + 1} 组的属性放不下了`);
+    if (new Set([...attrs, ...attrsOf(row)]).size < attrs.length + attrsOf(row).length) return fail(st, `第 ${g + 1} 组已有同样的属性`);
+    const add = (cls ? 1 : 0) + attrs.length + (rel ? 1 : 0);
+    if (!add) return fail(st, '没有要放的图标');
+    if (count(st) + add > st.max) return fail(st, `${st.max < MAX_ICONS ? '这一版' : ''}最多放 ${st.max} 个图标`);
+    if (cls) row[0] = cls;
+    attrs.forEach((id, i) => { row[free[i]] = id; });
+    if (rel) row[SLOTS] = rel;
+    const next = row.findIndex((v, i) => i < SLOTS && !v);
+    return { state: commit(st, st.groups.map((r, i) => (i === g ? row : r)), next < 0 ? null : { g, s: next }, g) };
+  }
+
   function clear(st) {
     if (!count(st)) return fail(st, '还没有放图标');
     return { state: commit(st, blank(), { g: 0, s: 0 }) };
@@ -158,7 +177,7 @@
     return size(cross) < size(same) ? cross : same;
   }
 
-  const api = { diff, MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, resolve, whyNot, place, move, remove, relate, isRel, clear, undo, redo, advice, validate, snapshot, changed };
+  const api = { diff, MAX_ICONS, GROUPS, SLOTS, create, from, count, slotKind, select, resolve, whyNot, place, move, remove, relate, fill, isRel, clear, undo, redo, advice, validate, snapshot, changed };
   root.TY = Object.assign(root.TY || {}, { editor: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

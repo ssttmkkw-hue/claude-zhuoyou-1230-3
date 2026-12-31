@@ -989,3 +989,29 @@ test('怎么改线索：长的说法优先，按缺什么提，不写出谜底�
   assert.ok(!N.tips(v('火锅', 'b', s([1, 'food']), { party: ['b', 'c'] })).some(t => t.text.includes('「b」')), '抢答记的是人'); assert.ok(N.tips(v('火锅', J.NOBODY, s([1, 'food']), { party: ['b'] })).length);
   const all = I.TOPICS.flatMap(t => t.words); all.forEach((t, i) => { const list = N.tips(v(t, all[(i + 7) % all.length], s([1, 'tool', 'red'], [2, 'place']))); assert.ok(list.length > 0 && list.length <= 3, t); assert.ok(list.every(x => !x.text.includes(`「${t}」`) || ORDER.some(id => ICONS27[id].name === t)), t); });
 });
+
+// —— 第 28 轮：提示能照着做、谜题卡片做好之前也能看 ——
+test('一次放好几样算一步：放不下、重复、第 1 组写关系都整个不放，撤销一次全拿掉', () => {
+  const E = require('../js/editor.js'), st = E.place(E.create(5), 'animal').state, r = E.fill(st, 1, { cls: 'plant', attrs: ['green'], rel: 'need' });
+  assert.deepEqual(r.state.groups[1], ['plant', 'green', null, null, 'need']); assert.deepEqual(r.state.active, { g: 1, s: 2 }); assert.deepEqual(E.undo(r.state).state.groups, st.groups);
+  for (const [s, g, x] of [[r.state, 2, { cls: 'food', attrs: ['hot'] }], [r.state, 1, { attrs: ['green'] }], [r.state, 1, { cls: 'food' }], [r.state, 1, { rel: 'at' }], [st, 0, { rel: 'at' }], [st, 1, {}], [st, 3, { cls: 'food' }], [st, 1, { cls: 'hot' }], [st, 1, { attrs: ['toString'] }], [st, 0, { attrs: ['red', 'hot', 'big', 'fast'] }]]) { const bad = E.fill(s, g, x); assert.ok(bad.error); assert.equal(bad.state, s); }
+});
+test('提示附的做法都能照做，不超过上限；一路照做下去总会做完；谜题卡片还空着也有提示', () => {
+  const N = require('../js/nudge.js'), E = require('../js/editor.js'), I = require('../js/ideas.js'), { BOOK } = require('../js/words.js'), J = require('../js/judge.js'), s = (...g) => g.map(([no, cls, ...attrs]) => ({ no, cls, attrs }));
+  const all = [...I.TOPICS.flatMap(t => t.words), ...Object.keys(BOOK), '守株待兔'], follow = (st, a) => (a.op === 'fill' ? E.fill(st, a.g, a) : a.op === 'drop' ? E.remove(st, a.g, a.s) : a.op === 'at' ? E.select(st, a.g, a.s) : { state: st });
+  const kinds = new Set();
+  all.forEach((target, i) => [[], s([1, 'tool', 'red'], [2, 'place']), s([1, 'food', 'red', 'hot', 'round'])].forEach((snap, k) => [3, 5, 8].forEach(cap => {
+    const v = k ? { target, guesses: [{ word: all[(i + 7) % all.length], ok: false }], snapshots: [snap], cap } : { target, card: true, guesses: [], snapshots: [], cap };
+    let st = k ? E.from([0, 1, 2].map(g => { const c = snap[g], r = [null, null, null, null]; if (c) [c.cls, ...c.attrs].forEach((id, x) => { r[x] = id; }); return r; }), cap) : E.create(cap);
+    if (E.count(st) > cap) return;
+    for (let n = 0; ; n++) {
+      assert.ok(n < 20, `${target} 做不完`); const list = N.tips(v, st.groups); assert.ok(list.length > 0 && list.length <= 3);
+      for (const a of list.flatMap(x => x.acts)) { const r = follow(st, a); assert.ok(!r.error, `${target} ${JSON.stringify(a)} ${r.error}`); assert.ok(E.count(r.state) <= cap); if (a.op === 'at') assert.equal(st.groups[a.g][a.s], null); if (a.op === 'rel') assert.ok(st.groups[a.g][0] && !st.groups[a.g][4]); kinds.add(a.op); }
+      const a = list.flatMap(x => x.acts).find(x => x.op === 'fill' || x.op === 'drop'); if (!a) break; st = follow(st, a).state; if (st.groups[0][0]) assert.deepEqual(E.validate(st.groups).filter(x => !/缺物类/.test(x)), []);
+    }
+  })));
+  assert.deepEqual([...kinds].sort(), ['at', 'drop', 'fill', 'rel']);
+  const card = { target: '守株待兔', card: true, guesses: [], snapshots: [], cap: 8 }; assert.deepEqual(N.tips(card, E.create().groups).map(x => [x.kind, x.acts]), [['start', [{ op: 'at', g: 0, s: 0 }]]]); assert.deepEqual(N.tips({ ...card, card: false }, E.create().groups), [], '别的玩法第一版不提示');
+  assert.deepEqual(N.tips({ ...card, target: '熊猫' }, E.create().groups)[0].acts, [{ op: 'fill', g: 0, cls: 'animal' }]);
+  const cold = { target: '火锅', guesses: [{ word: '冰淇淋球', ok: false }], snapshots: [s([1, 'food', 'cold'])], cap: 8 }; assert.deepEqual(N.tips(cold)[0].acts, [{ op: 'drop', g: 0, s: 1 }]); assert.ok(!N.tips(cold, [['food', null, null, null], [null, null, null, null], [null, null, null, null]]).some(x => x.kind === 'from'), '草稿里已经拿掉的不再怪它');
+});
