@@ -1358,11 +1358,11 @@ try {
   });
   await check('头一个文件偶尔没到时自动重新加载一次，不打扰玩家，进度还在', async () => {
     await load(); await tap(icon('animal')); const was = problems.length;
-    await cdp('Network.setBypassServiceWorker', { bypass: true }); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*.js?*' }] });
+    await cdp('Network.setBypassServiceWorker', { bypass: true }); await cdp('Network.setCacheDisabled', { cacheDisabled: true }); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*.js?*' }] });
     try {
       failOnce = 'icons.js'; await open(); assert.equal(failOnce, '', '确实弄坏过一次');
       assert.equal(await ev(`document.getElementById('broken').hidden`), true); assert.equal((await grid()).split(',')[0], 'animal'); assert.equal(await ev(`sessionStorage.getItem('tubiao-fanyishe:retry')`), null, '下次还能再自动重来');
-    } finally { failOnce = ''; await cdp('Fetch.disable'); await cdp('Network.setBypassServiceWorker', { bypass: false }); problems.length = was; }
+    } finally { failOnce = ''; await cdp('Fetch.disable'); await cdp('Network.setCacheDisabled', { cacheDisabled: false }); await cdp('Network.setBypassServiceWorker', { bypass: false }); problems.length = was; }
   });
   await check('控制台无错误，全部请求在本站子路径内', async () => {
     assert.deepEqual(problems, []);
