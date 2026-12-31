@@ -800,10 +800,12 @@ test('调换谜题次序：只往前挪一位，第一道和越界的不动；�
 });
 
 test('每周主题逢节：节日落在那一周里，指定的主题都在，前后两周不重样，没写到的周照旧', () => {
-  const real = { '2026-12-28': '2027-01-01', '2027-02-01': '2027-02-06', '2027-04-26': '2027-05-01', '2027-05-31': '2027-06-01', '2027-06-07': '2027-06-09', '2027-09-13': '2027-09-15', '2027-09-27': '2027-10-01', '2028-01-24': '2028-01-26' }; // 春节、端午、中秋按农历查的
+  const real = { '2026-12-28': '2027-01-01', '2027-02-01': '2027-02-06', '2027-04-26': '2027-05-01', '2027-05-31': '2027-06-01', '2027-06-07': '2027-06-09', '2027-09-13': '2027-09-15', '2027-09-27': '2027-10-01', '2027-12-27': '2028-01-01', '2028-01-24': '2028-01-26',
+    '2028-05-01': '2028-05-01', '2028-05-22': '2028-05-28', '2028-05-29': '2028-06-01', '2028-09-25': '2028-10-01', '2028-10-02': '2028-10-03', '2029-01-01': '2029-01-01', '2029-02-12': '2029-02-13', '2029-04-30': '2029-05-01', '2029-05-28': '2029-06-01',
+    '2029-06-11': '2029-06-16', '2029-09-17': '2029-09-22', '2029-10-01': '2029-10-01', '2029-12-31': '2030-01-01', '2030-01-28': '2030-02-03' }; // 春节、端午、中秋按香港天文台的历表
   const at = day => C.weekOf(new Date(...day.split('-').map((n, i) => n - (i === 1))));
   Object.entries(C.FEASTS).forEach(([w, [feast, id]]) => { assert.ok(C.isWeek(w), w); if (feast) assert.equal(at(real[w]), w, feast); if (id) assert.ok(THEMES.some(t => t.id === id), id); assert.ok(feast || id); });
-  const weeks = Array.from({ length: 110 }, (_, i) => C.shift('2026-12-28', 7 * i)), ids = weeks.map(w => C.weekly(w).deck);
+  const weeks = Array.from({ length: 170 }, (_, i) => C.shift('2026-12-28', 7 * i)), ids = weeks.map(w => C.weekly(w).deck);
   ids.forEach((id, i) => assert.ok(id !== ids[i + 1] && id !== ids[i + 2], `${weeks[i]} 附近重样`));
   weeks.filter(w => !(C.FEASTS[w] || [])[1]).forEach(w => assert.deepEqual({ ...C.weekly(w), feast: '' }, C.weekly(w, undefined, {})));
   const w = C.weekly('2027-02-01'); assert.deepEqual([w.theme.name, w.feast, w.seed], ['过年过节', '春节', C.weekly('2027-02-01', undefined, {}).seed]);
@@ -893,11 +895,11 @@ test('想得最不一样：先挑正好相反的，再看对上几个；放弃�
   m = play([same, far, same, null, far, same]); const x = X.farthest(m); assert.deepEqual([x.round, x.clash, x.odd], [1, null, [['tool', 'red', 'big'], ['person', 'love']]]);
   assert.equal(X.farthest(play([same, same, same, same, same, [line('person', 'love', 'red'), line('person', 'love', 'secret')]])), null, '对上两个又不相反，说不上不一样'); assert.equal(X.farthest(play([null, null, null, null, null, null])), null);
   // 进档案、读回来、坏的丢掉、同一个词只列最近一次
-  const one = P.digest(m, '2026-12-31', '小林'); assert.deepEqual(one.apart, [words[1], ['tool', 'red', 'big'], ['person', 'love']]); assert.deepEqual(P.tidy(clone([one])), [one]);
-  const bare = clone(one); delete bare.apart; assert.equal(P.tidy([bare])[0].apart, null, '旧记录没有这一项');
-  for (const bad of [3, [], ['x', [], []], ['x', ['nope'], ['red']], ['x', ['red'], ['constructor']], [1, ['red'], ['big']], ['x', ['red', 'red', 'red', 'red'], []]]) assert.equal(P.tidy([{ ...clone(one), apart: bad }])[0].apart, null, JSON.stringify(bad));
+  const one = P.digest(m, '2026-12-31', '小林'); assert.deepEqual(one.apart, [[words[1], ['tool', 'red', 'big'], ['person', 'love']], [words[4], ['person', 'love'], ['tool', 'red', 'big']]]); assert.deepEqual(P.tidy(clone([one])), [one]);
+  const bare = clone(one); delete bare.apart; assert.deepEqual(P.tidy([bare])[0].apart, [], '旧记录没有这一项');
+  for (const bad of [3, [], ['x', [], []], ['x', ['nope'], ['red']], ['x', ['red'], ['constructor']], [1, ['red'], ['big']], ['x', ['red', 'red', 'red', 'red'], []]]) { assert.deepEqual(P.tidy([{ ...clone(one), apart: bad }])[0].apart, [], JSON.stringify(bad)); assert.deepEqual(P.tidy([{ ...clone(one), apart: [bad, one.apart[0]] }])[0].apart, [one.apart[0]], JSON.stringify(bad)); }
   const log = P.tidy([one, { ...one, id: '2', apart: ['冬天', ['hot', 'food'], ['cold']] }, { ...one, id: '3', apart: [words[1], ['red'], []] }]);
-  assert.deepEqual(P.apart(log), [{ word: words[1], a: ['red'], b: [], clash: false, before: 0, later: null }, { word: '冬天', a: ['hot', 'food'], b: ['cold'], clash: true, before: 0, later: null }]); assert.deepEqual(P.apart([{ mode: 'solo' }]), []);
+  assert.deepEqual(P.apart(log), [{ word: words[1], a: ['red'], b: [], clash: false, before: 0, later: null }, { word: '冬天', a: ['hot', 'food'], b: ['cold'], clash: true, before: 0, later: null }, { word: words[4], a: ['person', 'love'], b: ['tool', 'red', 'big'], clash: false, before: 0, later: null }]); assert.deepEqual(P.apart([{ mode: 'solo' }]), []);
 });
 test('误会练习：示范说法先用词库里典型的，要绕着说时改考相关事物', () => {
   const D = require('../js/drill.js'), rng = s => { const r = () => { s = (s * 48271) % 2147483647; return s / 2147483647; }; r(); r(); return r; }; let n = 0, loose = 0, attrs = 0, fit = 0;
@@ -959,9 +961,31 @@ test('档案里再配：记得当时对上几个，再配的结果只记到这�
   // 谜底组和相关事物用了同一个物类，也按两个算
   const twice = [lay25(['person', 'hot'], ['person']), lay25(['person', 'cold'], ['person'])]; assert.equal(row([P.digest(twins(M.create({ id: 'x', mode: 'pair', seed: 5 }), [twice]), '2026-12-31')]).before, 2);
   const log = [{ ...one, id: '1' }, { ...one, id: '2' }, { ...one, id: '3', mate: '阿明' }], set = (n, mate = '小林', from = log) => P.settle(from, [{ word, before: 2, now: n }], mate);
-  assert.deepEqual(set(3).map(x => x.later), [undefined, 3, undefined]); assert.equal(log[1].later, undefined, '不改原来的'); assert.deepEqual(P.tidy(clone(set(3))), set(3));
+  assert.deepEqual(set(3).map(x => x.apart[0][3]), [undefined, 3, undefined]); assert.equal(log[1].apart[0].length, 3, '不改原来的'); assert.deepEqual(P.tidy(clone(set(3))), set(3));
   assert.equal(set(null), log, '放弃的不记'); assert.equal(set(3, '别人'), log); const done = set(3); assert.equal(set(3, '小林', done), done, '重复打开总成绩不再改');
   assert.deepEqual(P.again(P.apart(P.withMate(done, '小林'))), []); assert.deepEqual(P.again(P.apart(P.withMate(set(1), '小林'))), [{ word, before: 1 }], '更远了的还能再配，按最近一次算'); assert.deepEqual(P.again(P.apart(P.withMate(set(2), '小林'))), [{ word, before: 2 }]);
-  for (const later of [-1, 4, 1.5, '2', null]) assert.equal('later' in P.tidy([{ ...one, later }])[0], false); assert.equal('later' in P.tidy([{ ...one, apart: null, later: 2 }])[0], false);
+  for (const later of [-1, 4, 1.5, '2', null]) { assert.deepEqual(P.tidy([{ ...one, apart: one.apart[0], later }])[0].apart, one.apart); assert.deepEqual(P.tidy([{ ...one, apart: [[...one.apart[0], later]] }])[0].apart, []); } assert.deepEqual(P.tidy([{ ...one, apart: null, later: 2 }])[0].apart, []);
   assert.deepEqual(P.again([{ word: '词表里没有的词', before: 0, later: null }]), []); const many = M.pairPlan(5).map(q => ({ word: q.target, before: 0, later: null })); assert.equal(P.again(many).length, M.REDO); assert.ok(M.create({ id: 'y', mode: 'pair', seed: 1, redo: P.again(many) }));
+});
+
+// —— 第 27 轮：一局多留几个想得不一样的词、自由出题怎么改线索 ——
+test('档案一局最多留三个想得不一样的词，和总成绩页能再配的一样；旧格式读进来换成新的，再配的结果不丢', () => {
+  const P = require('../js/profile.js'), g = (...a) => lay25(a), far = [g('person', 'love'), g('tool', 'red')], foe = [g('feel', 'love', 'hot'), g('feel', 'love', 'cold')];
+  const m = twins(M.create({ id: 'x', mode: 'pair', seed: 5 }), [far, foe, far, far, foe, far]), one = P.digest(m, '2026-12-31', '小林'), again = X25.again(m);
+  assert.equal(one.apart.length, M.REDO); assert.deepEqual(one.apart.map(x => x[0]), again.map(x => x.word)); assert.deepEqual(P.tidy(clone([one])), [one]);
+  assert.deepEqual(P.apart([one]).map(x => [x.word, x.before]), again.map(x => [x.word, x.before])); assert.deepEqual(P.again(P.apart([one])), again);
+  const log = P.settle([one], again.map((x, i) => ({ ...x, now: i ? null : 3 })), '小林'); assert.deepEqual(log[0].apart.map(x => x[3]), [3, undefined, undefined]); assert.deepEqual(P.again(P.apart(log)), again.slice(1)); assert.deepEqual(P.tidy(clone(log)), log);
+  const [w, a, b] = one.apart[0]; assert.deepEqual(P.tidy([{ ...one, apart: [w, a, b], later: 2 }])[0], { ...one, apart: [[w, a, b, 2]] }); assert.deepEqual(P.tidy([{ ...one, apart: [w, a, b] }])[0].apart, [[w, a, b]]);
+  assert.equal(P.tidy([{ ...one, apart: [...one.apart, one.apart[0]] }])[0].apart.length, M.REDO);
+});
+test('怎么改线索：长的说法优先，按缺什么提，不写出谜底，最多三条、至少一条', () => {
+  const N = require('../js/nudge.js'), { ORDER, ICONS: ICONS27 } = require('../js/icons.js'), I = require('../js/ideas.js'), s = (...g) => g.map(([no, cls, ...attrs]) => ({ no, cls, attrs })), v = (target, wrong, snap, more) => ({ target, guesses: [{ word: wrong, ok: false }], snapshots: [snap], cap: 8, ...more }), kinds = x => N.tips(x).map(t => t.kind);
+  assert.ok(N.near('电影票').includes('watch') && !N.near('电影票').includes('electric')); assert.ok(N.near('充电宝').includes('electric')); assert.deepEqual(N.near('守株待兔'), []);
+  assert.deepEqual(kinds(v('火锅', '烤肉', s([1, 'food', 'red']))), ['idea', 'sub']); assert.match(N.tips(v('火锅', '烤肉', s([1, 'food', 'red'])))[0].text, /「火热」/);
+  assert.match(N.tips(v('火锅', '冰淇淋球', s([1, 'food', 'cold'])))[0].text, /「冰淇淋球」多半是第 1 组的「寒冷」/);
+  assert.equal(N.tips(v('熊猫', '斑马', s([1, 'animal', 'bw'])))[0].kind, 'part', '两个词都收录了，按词库说');
+  assert.deepEqual(kinds(v('守株待兔', '龟兔', s([1, 'person'], [2, 'plant']))).slice(0, 3), ['main', 'bare', 'rel']); assert.equal(kinds(v('守株待兔', '龟兔', s([1, 'person', 'quiet'], [2, 'plant', 'big']), { cap: 4 }))[0], 'full');
+  assert.deepEqual(kinds({ ...v('守株待兔', '龟兔', [...s([1, 'person', 'quiet']), { no: 2, cls: 'plant', attrs: ['big'], rel: 'at' }]) }), ['turn']); assert.deepEqual(N.tips({ target: '火锅', guesses: [], snapshots: [], cap: 8 }), []);
+  assert.ok(!N.tips(v('火锅', 'b', s([1, 'food']), { party: ['b', 'c'] })).some(t => t.text.includes('「b」')), '抢答记的是人'); assert.ok(N.tips(v('火锅', J.NOBODY, s([1, 'food']), { party: ['b'] })).length);
+  const all = I.TOPICS.flatMap(t => t.words); all.forEach((t, i) => { const list = N.tips(v(t, all[(i + 7) % all.length], s([1, 'tool', 'red'], [2, 'place']))); assert.ok(list.length > 0 && list.length <= 3, t); assert.ok(list.every(x => !x.text.includes(`「${t}」`) || ORDER.some(id => ICONS27[id].name === t)), t); });
 });

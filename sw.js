@@ -37,6 +37,6 @@ self.addEventListener('fetch', e => {
   if (e.request.mode === 'navigate') {
     if (url.pathname === new URL(HOME).pathname || url.pathname.endsWith('/index.html')) e.respondWith(page(e));
   } else if (url.searchParams.has('v')) {
-    e.respondWith(caches.open(CACHE).then(c => c.match(e.request)).then(hit => hit || fetch(e.request)));
+    e.respondWith(caches.open(CACHE).then(c => c.match(e.request)).catch(() => null).then(hit => hit || fetch(e.request)));
   }
 });

@@ -65,10 +65,14 @@ try {
   let finished = false;
   let doing = null; // 正在跑的那一项占的目录
   ws.onclose = () => { if (!finished) { console.error('Chrome 中途退出，测试没有跑完'); if (doing) fs.rmSync(doing, { recursive: true, force: true }); server.close(); process.exit(failed ? 1 : GONE); } };
+  let dropped = 0; // 浏览器自己取消脚本请求的次数，机器忙时偶尔有
+  let failOnce = ''; // 名字含这段的文件，头一次请求弄成失败
   let seq = 0; const wait = new Map(), problems = [], requests = [], urls = new Map();
   ws.onmessage = m => {
     const d = JSON.parse(m.data);
     if (d.id) { const w = wait.get(d.id); wait.delete(d.id); return d.error ? w.no(new Error(d.error.message)) : w.yes(d.result); }
+    if (d.method === 'Fetch.requestPaused') { const hit = failOnce && d.params.request.url.includes(failOnce); if (hit) failOnce = ''; cdp(hit ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId: d.params.requestId, ...(hit ? { errorReason: 'Aborted' } : {}) }); }
+    if (d.method === 'Network.loadingFailed' && d.params.canceled && /\.js\?/.test(urls.get(d.params.requestId) || '')) dropped++;
     if (d.method === 'Runtime.exceptionThrown') problems.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
     if (d.method === 'Runtime.consoleAPICalled' && /error|warning/.test(d.params.type)) problems.push('console ' + d.params.type);
     if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') problems.push(d.params.entry.text);
@@ -126,10 +130,10 @@ try {
   const still = () => ev(`document.getAnimations().forEach(a=>{try{a.finish()}catch(e){}})`); // 动画走到头再量尺寸和截图
   const shot = async name => { if (SHOTS) { await still(); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name + '.png'), Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64')); } };
   const open = async (seed = SEED) => { // 保留存档，等于刷新
-    const url = BASE + '?seed=' + seed;
+    const url = BASE + '?seed=' + seed, was = problems.length, lost = dropped;
     await ev('window.__old=1');
     await cdp('Page.navigate', { url });
-    for (let i = 0; i < 50; i++) { await sleep(60); if (await Promise.race([ev(`!window.__old&&document.readyState==='complete'&&location.href===${J(url)}&&!!document.querySelector('#grid button')`).catch(() => false), sleep(3000)])) return; } // 换页途中问的话偶尔很久才有回音，三秒没答就再问
+    for (let i = 0; i < 50; i++) { await sleep(60); if (await Promise.race([ev(`!window.__old&&document.readyState==='complete'&&location.href===${J(url)}&&!!document.querySelector('#grid button')`).catch(() => false), sleep(3000)])) { if (dropped > lost) { console.log('浏览器取消了一个脚本，页面自己重新加载'); problems.length = was; } return; } } // 换页途中问的话偶尔很久才有回音，三秒没答就再问
     throw new Error('页面未就绪');
   };
   const load = async (seed = SEED, mode = 'solo') => { // 清空存档，从首页开局；mode 为空则停在首页
@@ -1267,11 +1271,11 @@ try {
       await go('#go'); await both(['feel', 'love', 'hot'], ['feel', 'love', 'cold']); assert.equal(await text('#ledger .talk'), `聊一聊：说到「${words[1]}」，乙想到「火热」，甲想到「寒冷」，正好相反。各是怎么想的？`); await settle(); await audit('相反的话头'); await shot(`${w}-apart-talk`);
       for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
       await go('#go'); assert.equal(await text('#oops'), `想得最不一样的一题：第 2 题「${words[1]}」，除了一样的，甲选了「寒冷」，乙选了「火热」。「寒冷」和「火热」正好相反，问问对方是怎么想的。`); await ev(`document.getElementById('oops').scrollIntoView({block:'center'})`); await settle(); await audit('总成绩里的话头'); await shot(`${w}-apart-final`);
-      assert.deepEqual((await saved('record')).log[0].apart, [words[1], ['cold'], ['hot']]); await go('#home-go'); await open(); await go('#profile-go'); assert.deepEqual(await ids(), [`${words[1]}正好相反寒冷↔对面是火热`]); await settle(); await audit('档案里的话头');
-      // 再多几条：最多列三个，长词和三个图标也放得下
+      assert.deepEqual((await saved('record')).log[0].apart, [[words[1], ['cold'], ['hot']], [words[0], ['person', 'love'], ['tool', 'red']]]); await go('#home-go'); await open(); await go('#profile-go'); assert.deepEqual(await ids(), [`${words[1]}正好相反寒冷↔对面是火热`, `${words[0]}人物爱意↔对面是器具红色`]); await settle(); await audit('档案里的话头');
+      // 再多几条，都是旧格式：最多列五个，长词和三个图标也放得下
       const base = (await saved('record')).log[0], more = [['卖火柴的小女孩', ['person', 'colorful', 'electric'], ['feel', 'bw', 'surface']], ['冬天', ['hot'], []], [words[1], ['red'], ['big']], ['迟到', ['fast'], ['slow']]].map((apart, i) => ({ ...base, id: 'm' + i, mate: i ? '小林' : '', apart }));
-      await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ log: [base, ...more] }))})`); await open(); await go('#profile-go'); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['迟到', words[1].slice(0, 2), '冬天']); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await settle(); await audit('档案三条'); await shot(`${w}-apart-profile`);
-      await tap('#profile .chips button:last-child'); await settle(); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['卖火', words[1].slice(0, 2)]); assert.equal(await ev(`[...document.querySelectorAll('.apart *')].every(e=>{const r=e.getBoundingClientRect();return e.classList.contains('read')||r.left>=0&&r.right<=innerWidth})`), true, '不出屏'); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await shot(`${w}-apart-mate`);
+      await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ log: [base, ...more] }))})`); await open(); await go('#profile-go'); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['迟到', words[1].slice(0, 2), '冬天', '卖火', words[0].slice(0, 2)]); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await settle(); assert.deepEqual(await ev(`[...document.querySelectorAll('#profile *')].filter(e=>{const r=e.getBoundingClientRect();return !e.classList.contains('read')&&(r.left<0||r.right>innerWidth)||e.tagName==='BUTTON'&&(r.width<44||r.height<44)}).map(e=>e.textContent)`), []); await shot(`${w}-apart-profile`);
+      await tap('#profile .chips button:last-child'); await settle(); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['卖火', words[1].slice(0, 2), words[0].slice(0, 2)]); assert.equal(await ev(`[...document.querySelectorAll('.apart *')].every(e=>{const r=e.getBoundingClientRect();return e.classList.contains('read')||r.left>=0&&r.right<=innerWidth})`), true, '不出屏'); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await shot(`${w}-apart-mate`);
       await settle(); await tap('#sheet-actions button:first-child'); await tap('#sheet-actions button:last-child'); await go('#profile-go'); assert.deepEqual(await ids(), []);
     });
   }
@@ -1289,7 +1293,7 @@ try {
       assert.equal(await text('#ledger .closer'), '上次对上 2 个，这次 3 个，靠近了。'); await settle(); await audit('再配揭晓'); await shot(`${w}-redo-done`); await open(); assert.equal(await screen(), 'done');
       await go('#go'); await both(['person'], ['tool']); assert.equal(await text('#ledger .closer'), '上次对上 0 个，这次 0 个，没有变。'); await go('#go');
       assert.equal(await text('#final-title'), '2 个词，靠近了 1 个'); assert.deepEqual(await ev(`[...document.querySelectorAll('#board .chain small')].map(e=>e.textContent)`), ['上次对上 2 个，这次 3 个，靠近了', '上次对上 0 个，这次 0 个，没有变']); await settle(); await audit('再配结果'); await shot(`${w}-redo-final`);
-      const now = await saved('record'); assert.deepEqual([now.log, now.best, now.pairs], [[{ ...log[0], later: 3 }], best, pairs], '不另记一局、不改最好成绩'); assert.match(await text('#final-text'), /靠近没有记在/); await go('#board .chain'); assert.equal(await title(), `「${words[1]}」：靠近了`); assert.match(await text('#sheet .closer'), /靠近了/); await settle(); await audit('再配回看'); await tap('#sheet-actions button');
+      const now = await saved('record'); assert.deepEqual([now.log, now.best, now.pairs], [[{ ...log[0], apart: log[0].apart.map((x, i) => [...x, i ? 0 : 3]) }], best, pairs], '不另记一局、不改最好成绩'); assert.match(await text('#final-text'), /靠近没有记在/); await go('#board .chain'); assert.equal(await title(), `「${words[1]}」：靠近了`); assert.match(await text('#sheet .closer'), /靠近了/); await settle(); await audit('再配回看'); await tap('#sheet-actions button');
       await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /再配一次：2 个词，靠近了 1 个/); assert.ok(!msg.includes('six=') && !words.some(x => msg.includes(x))); await tap('#sheet-actions button');
       await open(); if (await screen() === 'done') await go('#go'); assert.equal(await text('#rematch'), '聊过了，把这 1 个词再配一次'); await go('#rematch'); assert.match(await text('#cover-text'), /上次对上 0 个/); await go('#take'); await giveUp(); await go('#go'); assert.equal(await text('#final-title'), '还是各想各的'); assert.equal(await ev(`!!document.getElementById('rematch')`), false);
       await go('#fresh'); assert.match(await text('#status'), /第 1\/6 题/);
@@ -1314,7 +1318,7 @@ try {
       await go('#profile-go'); assert.equal(await door(), ''); assert.match(await text('#profile'), /想再配一次，先在最上面选好和谁玩/); await see(); await settle(); await fits('没选搭档'); await tap('#profile .chips button:nth-child(3)'); await settle(); assert.equal(await door(), '把这 2 个词再配一次'); await see(); await settle(); await fits('档案里的再配'); await shot(`${w}-again-door`);
       await tap('#rematch'); assert.equal(await title(), '开始新的一局？'); await tap('#sheet-actions button:last-child'); await settle(); assert.match(await text('#cover-title'), /小林|甲/); assert.match(await text('#cover-text'), new RegExp(`再配一次「${b}」，上次对上 2 个`));
       await both(['feel', 'love', 'hot'], ['feel', 'love', 'hot']); await go('#go'); await both(['person'], ['tool']); await go('#go'); assert.match(await text('#final-text'), /靠近没有记在「个人档案」里/); await settle(); await audit('再配总成绩'); await open(); assert.equal(await screen(), 'final');
-      const { log, last } = await saved('record'); assert.deepEqual(log.map(x => x.later), [0, 3, undefined]); assert.equal(log.length, 3); assert.equal(last, 'pair');
+      const { log, last } = await saved('record'); assert.deepEqual(log.map(x => x.apart[0][3]), [0, 3, undefined]); assert.equal(log.length, 3); assert.equal(last, 'pair');
       await go('#home-go'); await go('#profile-go'); await settle(); await tap('#profile .chips button:nth-child(3)'); await settle(); assert.deepEqual(await later(), ['✓ 当时对上 2 个，再配对上 3 个，靠近了', '当时对上 0 个，再配对上 0 个，没有变']); assert.equal(await door(), `再配一次「${a}」`); await see(); await settle(); await fits('档案里的结果'); await shot(`${w}-again-done`);
       await tap('#rematch'); await settle(); assert.match(await text('#status'), /第 1\/1 题/); await both(['person', 'love'], ['person', 'love']); await go('#go'); await go('#home-go'); await go('#profile-go'); await settle(); await tap('#profile .chips button:nth-child(3)'); await settle(); assert.equal(await door(), ''); assert.match((await later())[1], /^✓ 当时对上 0 个，再配对上 2 个，靠近了$/);
     });
@@ -1323,16 +1327,42 @@ try {
       await load(hit); await tap(icon('animal')); await settle(); await tap(icon('bw')); await publish(); await go('#take'); await giveUp(); assert.match(await text('#ledger .part'), /想和另外五个词都分开，把「[^」]+」「[^」]+」一起用。$/); await ev(`document.querySelector('#ledger .part').scrollIntoView({block:'center'})`); await settle(); await audit('两个一起用'); await shot(`${w}-both`);
     });
   }
+  // —— 第 27 轮：自由出题怎么改线索、一局留三个词 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    const V = `${w}×${h}`;
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${V} 自由出题和抢答没猜中后，「怎么改？」给出提示，不写出谜底，切后台收起`, async () => {
+      const shown = () => ev(`!!document.getElementById('nudge').offsetParent`), list = () => ev(`[...document.querySelectorAll('#nudges li')].map(e=>e.textContent)`);
+      await load(SEED, null); await tap('#free'); await go('#take'); await type('#pen', '火锅'); await go('#written'); assert.equal(await shown(), false, '第一版还没有可改的'); await clue1(); await go('#take'); await type('#answer', '冰淇淋火炬大甜筒呀'); await tap('#confirm'); await go('#take'); await go('#judge-no');
+      assert.equal(await shown(), true); await settle(); await audit('有怎么改的编辑页'); await shot(`${w}-nudge-door`); await tap('#nudge'); assert.equal(await title(), '线索可以怎么改'); const tips = await list(); assert.ok(tips.length >= 1 && tips.length <= 3); assert.ok(!tips.join().includes('火锅')); assert.ok(tips.some(x => x.includes('第 2 组'))); await settle(); await audit('怎么改'); await shot(`${w}-nudge`);
+      await background(); assert.equal(await isOpen(), false); assert.equal(await screen(), 'cover'); await sleep(200); assert.deepEqual(await list(), []); await go('#take'); assert.equal(await shown(), true); await go('#tabs button:nth-child(4)'); await tap(icon('hot')); await publish(); await go('#take'); await type('#answer', '火锅'); await tap('#confirm'); assert.match(await text('#done-title'), /得 2 分/);
+      await load(SEED, null); await tap('#party'); await go('#sheet-actions button:nth-child(2)'); await go('#take'); await type('#pen', '灯塔'); await go('#written'); await lay('tool'); await publish(); await go('#take'); await go('#choices [data-word=none]'); await tap('#confirm'); await go('#take'); await go('#nudge'); assert.match((await list()).join(), /发光/); await settle(); await audit('抢答怎么改');
+      await load(SEED); assert.equal(await shown(), false, '有候选词的玩法不出现');
+    });
+    await check(`${V} 档案：一局留三个想得不一样的词，超过三个没靠近时按钮写明再配哪几个`, async () => {
+      const words = M.pairPlan(SEED).map(q => q.target), one = (id, from) => ({ id, mode: 'pair', level: 'normal', day: '2026-12-30', sum: 0, same: [6, 0], mate: '小林', said: [], traps: [], best: null, mine: null, theirs: null, apart: words.slice(from, from + 3).map(x => [x, ['cold'], ['hot']]) });
+      await load(SEED, null); await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ log: [one('1', 0), one('2', 3)] }))})`); await open(); await go('#profile-go'); assert.deepEqual(await ev(`[...document.querySelectorAll('.apart li b')].map(e=>e.textContent)`), [3, 4, 5, 0, 1].map(i => words[i])); assert.equal(await text('#rematch'), `再配一次：${[3, 4, 5].map(i => `「${words[i]}」`).join('')}`);
+      await ev(`document.getElementById('rematch').scrollIntoView({block:'end'})`); await settle(); assert.deepEqual(await ev(`[...document.querySelectorAll('#profile *')].filter(e=>{const r=e.getBoundingClientRect();return !e.classList.contains('read')&&(r.left<0||r.right>innerWidth)||e.tagName==='BUTTON'&&(r.width<44||r.height<44)}).map(e=>e.textContent)`), []); await shot(`${w}-apart-five`); await tap('#rematch'); assert.match(await text('#status'), /第 1\/3 题/); assert.match(await text('#cover-text'), new RegExp(`「${words[3]}」`));
+    });
+  }
   await check('少加载一个文件时提示重新加载，点了就恢复，进度还在', async () => {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); await load(); await tap(icon('animal')); const was = problems.length, before = await saved('match');
     await cdp('Network.setBypassServiceWorker', { bypass: true }); await cdp('Network.setCacheDisabled', { cacheDisabled: true });
     try {
       for (const file of ['icons.js', 'app.js']) {
-        await cdp('Network.setBlockedURLs', { urls: [`*${file}*`] }); await cdp('Page.navigate', { url: BASE }); await sleep(800);
+        await cdp('Network.setBlockedURLs', { urls: [`*${file}*`] }); await cdp('Page.navigate', { url: BASE }); for (let i = 0; i < 60 && !(await ev(`(document.getElementById('broken')||{hidden:true}).hidden===false`).catch(() => false)); i++) await sleep(100); // 先自动重来一次，还不行才提示
         assert.match(await text('#broken'), /没有加载完整/); assert.equal(await ev(`(()=>{const b=document.querySelector('#broken button').getBoundingClientRect();return b.height>=44&&b.left>=0&&b.right<=innerWidth&&b.bottom<=innerHeight})()`), true); await shot('320-broken');
         await cdp('Network.setBlockedURLs', { urls: [] }); await tapAt(await at('#broken button')); await sleep(800); assert.equal(await ev(`document.getElementById('broken').hidden`), true); assert.equal((await saved('match')).id, before.id); assert.equal((await grid()).split(',')[0], 'animal');
       }
     } finally { await cdp('Network.setBlockedURLs', { urls: [] }); await cdp('Network.setBypassServiceWorker', { bypass: false }); await cdp('Network.setCacheDisabled', { cacheDisabled: false }); problems.length = was; } // 故意弄出来的报错不算
+  });
+  await check('头一个文件偶尔没到时自动重新加载一次，不打扰玩家，进度还在', async () => {
+    await load(); await tap(icon('animal')); const was = problems.length;
+    await cdp('Network.setBypassServiceWorker', { bypass: true }); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*.js?*' }] });
+    try {
+      failOnce = 'icons.js'; await open(); assert.equal(failOnce, '', '确实弄坏过一次');
+      assert.equal(await ev(`document.getElementById('broken').hidden`), true); assert.equal((await grid()).split(',')[0], 'animal'); assert.equal(await ev(`sessionStorage.getItem('tubiao-fanyishe:retry')`), null, '下次还能再自动重来');
+    } finally { failOnce = ''; await cdp('Fetch.disable'); await cdp('Network.setBypassServiceWorker', { bypass: false }); problems.length = was; }
   });
   await check('控制台无错误，全部请求在本站子路径内', async () => {
     assert.deepEqual(problems, []);

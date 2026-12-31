@@ -1,7 +1,7 @@
 /* 出题的编辑区：图标格、图标库、找图标、拖动和长按看词义、发布前确认。草稿 st 只在这里改；存档和换屏在 app.js。app 是 app.js 交来的公用工具 */
 (function (root) {
   'use strict';
-  const T = root.TY, { icons: { CATS, ICONS, RELS, ORDER, TAGS, svg }, words: { BOOK }, editor: E, judge: J, ai: A, match: M, profile: P, quiz: Q } = T;
+  const T = root.TY, { icons: { CATS, ICONS, RELS, ORDER, TAGS, svg }, words: { BOOK }, editor: E, judge: J, ai: A, match: M, profile: P, quiz: Q, nudge: N } = T;
   const LONG_PRESS = 450, MOVE_LIMIT = 10, SWITCH_GUARD = 350;
   T.ui = Object.assign(T.ui || {}, { edit: app => {
   const { $, make, clueRow, sheet, openSheet, toast, speak, record, isCard, NAME, solo, ofAi, anyName, changeText, hintOf, tip, canHover, ticket, save } = app;
@@ -206,6 +206,7 @@
     $('free-hint').textContent = twin ? `两人看到的是同一个词（${v.topic}）。想想${NAME[M.roles(app.match)[M.seat(app.match) === 'author' ? 'guesser' : 'author']]}会选哪三个图标。` : !own ? '' : v.relay ? relayHint(v) : party ? (v.guesses.length ? `已经给过 ${v.guesses.length} 版，还没人猜中` : `大家会知道：${hintOf(v)}`) : v.guesses.length ? `不是：${v.guesses.map(x => x.word).join('、')}` : `${v.card ? '朋友' : '对方'}会知道：${hintOf(v)}`;
     $('rewrite').textContent = editing && v.relay ? '换个词' : '换谜底';
     $('rewrite').hidden = !own || v.snapshots.length > 0 || v.step > 0;
+    $('nudge').hidden = !editing || !v.free || !v.snapshots.length;
     $('left').textContent = twin ? '同一个词' : editing && v.relay ? `第 ${v.step + 1} 棒` : editing && v.card ? '谜底' : editing ? `谜底 · 剩 ${v.left} 次` : '';
     if (twin) $('edit-title').setAttribute('aria-label', `要配图的词，${$('target').textContent}`);
     else if (editing && v.relay) $('edit-title').setAttribute('aria-label', `第 ${v.step + 1} 棒，要配图的词，${$('target').textContent}`);
@@ -263,6 +264,13 @@
     if (E.validate(st.groups).length || !rest) return rest ? E.advice(st) : E.validate(st.groups).length ? '还有一组缺物类，点掉一个图标再补' : '三个都放好了，可以交卷';
     return `还能放 ${rest} 个：再加属性，或点第 2 组加相关事物`;
   }
+
+  /* 自由出题和看图抢答没人猜中后，点开看怎么改 */
+  $('nudge').onclick = () => {
+    const list = make('ul', { id: 'nudges' });
+    list.append(...N.tips(M.view(app.match, 'author')).map(x => make('li', { textContent: x.text })));
+    openSheet('线索可以怎么改', [list, make('p', { className: 'fine', textContent: '程序不懂你写的谜底，只按字面和图标搭配来提，不合适就不用理。' })], [['知道了', null, true]]);
+  };
 
   // —— 按钮 ——
   $('undo').onclick = () => act(E.undo(st), '已撤销');

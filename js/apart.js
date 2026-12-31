@@ -55,13 +55,14 @@
     }).sort((x, y) => y.n - x.n || x.near - y.near || x.round - y.round)[0] || null;
   }
 
-  // —— 档案里留的一条：[词, 甲的图标, 乙的图标]，相反的一对放在各自最前面 ——
+  // —— 档案里留的：一局最多三个词，就是能再配的那几个，最不一样的在前。每个是 [词, 甲的图标, 乙的图标]，相反的一对放在各自最前面；再配过的在末尾多一项，是最近一次对上几个 ——
   const first = (list, id) => [id, ...list.filter(x => x !== id)];
-  const brief = x => x && [x.target, ...x.odd.map((l, i) => [...new Set(x.clash ? first(l, x.clash[i]) : l)])];
+  const brief = x => [x.target, ...x.odd.map((l, i) => [...new Set(x.clash ? first(l, x.clash[i]) : l)])];
+  const briefs = m => ranked(m).slice(0, M.REDO).map(brief);
   const isIcons = l => Array.isArray(l) && l.length <= J.TWIN_CAP && l.every(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(ICONS, id));
-  const isBrief = x => Array.isArray(x) && x.length === 3 && typeof x[0] === 'string' && x[0].length > 0 && x[0].length <= 20 && isIcons(x[1]) && isIcons(x[2]) && x[1].length + x[2].length > 0;
+  const isBrief = x => Array.isArray(x) && (x.length === 3 || (x.length === 4 && Number.isInteger(x[3]) && x[3] >= 0 && x[3] <= J.TWIN_CAP)) && typeof x[0] === 'string' && x[0].length > 0 && x[0].length <= 20 && isIcons(x[1]) && isIcons(x[2]) && x[1].length + x[2].length > 0;
 
-  const api = { MOST: J.TWIN_CAP, FOES, isFoe, clash, odd, farthest, again, closer, wildest, brief, isBrief };
+  const api = { FOES, isFoe, clash, odd, farthest, again, closer, wildest, briefs, isBrief };
   root.TY = Object.assign(root.TY || {}, { apart: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

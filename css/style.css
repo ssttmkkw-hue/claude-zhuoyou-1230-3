@@ -1,3 +1,7 @@
+/* 目录：基础 → 整页骨架 → 各画面（首页、出题、猜题、写谜底、交接、结算、总成绩）→ 弹层 → 质感和动画 → 按屏幕大小调整 → 软键盘 → 没加载齐。
+   新样式放进它所在的画面，不按轮次往后堆。按屏幕大小的调整要压过前面的写法，所以都在后面。 */
+
+/* —— 基础：颜色、按钮、输入框、标题、图标淡色 —— */
 :root {
   --ink: #1d2b33; --soft: #5a6a72; --paper: #f4f1e8; --card: #fffdf7; --line: #cfc9b8;
   --teal: #1f4e5f; --mark: #b8430f; --mark-bg: #ffe9d6;
@@ -7,6 +11,7 @@ html, body { margin: 0; height: 100%; }
 body {
   background: var(--paper); color: var(--ink);
   font: 15px/1.4 system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparent 1.4px); background-size: 7px 7px;
 }
 button {
   font: inherit; color: inherit; background: var(--card); border: 1.5px solid var(--line); border-radius: 10px;
@@ -22,7 +27,23 @@ button[aria-disabled="true"] { color: #6f7a7f; background: transparent; border-s
 .primary:active { background: #143845; }
 [hidden] { display: none !important; }
 svg { display: block; width: 28px; height: 28px; flex: none; }
+h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
+input { font: inherit; font-size: 18px; color: inherit; width: 100%; min-height: 52px; padding: 0 12px; background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; }
+input:focus-visible { outline: 3px solid var(--mark); outline-offset: 1px; }
+.fine { font-size: 13px; color: var(--soft); }
+/* 只念给读屏软件听 */
+.read { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 只给读屏软件的播报 */
+#speech { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 图标按类别的底色 */
+[data-cat=class] { --tint: #e4eef0; }
+[data-cat=color] { --tint: #fbeee2; }
+[data-cat=shape] { --tint: #eceaf6; }
+[data-cat=sense] { --tint: #fdf2cf; }
+[data-cat=move] { --tint: #e5f1e1; }
+[data-cat=scene] { --tint: #f9e6ea; }
 
+/* —— 整页骨架：外框、顶栏、提示条、各画面共用 —— */
 #app {
   max-width: 480px; height: 100vh; height: 100dvh; min-height: 520px; margin: 0 auto;
   display: flex; flex-direction: column; gap: 6px;
@@ -34,110 +55,15 @@ h1 { font-size: 18px; margin: 0; flex: 1; color: var(--teal); line-height: 1.25;
 #clock { flex: none; min-width: 52px; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; color: var(--teal); }
 #clock.low { color: #fff; background: var(--mark); border-radius: 8px; padding: 4px 6px; }
 h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--soft); }
-
-.brief { display: flex; gap: 8px; align-items: stretch; }
-.target { flex: none; width: 88px; display: flex; flex-direction: column; align-items: center; background: var(--mark-bg); border-radius: 10px; padding: 2px 4px 4px; }
-.target span { font-size: 11px; color: var(--soft); }
-.target strong { font-size: 17px; line-height: 1.3; }
-.target strong.long { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
-.target button { width: 100%; font-size: 13px; margin-top: 2px; }
-#words { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-#words li { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
-#words li.near { border: 1.5px dashed var(--mark); color: var(--mark); font-weight: 600; }
-#words li.out { color: #6f7a7f; border-style: dashed; text-decoration: line-through; }
-
-#free-note { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
-#free-note p, #reply p { margin: 0; overflow-wrap: anywhere; }
-input { font: inherit; font-size: 18px; color: inherit; width: 100%; min-height: 52px; padding: 0 12px; background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; }
-input:focus-visible { outline: 3px solid var(--mark); outline-offset: 1px; }
-#reply { display: grid; gap: 6px; }
-#topics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-#topics button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
-
-#slots { display: grid; gap: 4px; }
-.row { display: grid; grid-template-columns: 30px repeat(4, 1fr); gap: 4px; align-items: stretch; }
-.row > b { display: grid; place-items: center; align-content: center; font-size: 15px; line-height: 1.1; color: var(--teal); }
-.row > b small { font-size: 10px; font-weight: 400; color: var(--soft); }
-.slot { height: 50px; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.2; border-style: dashed; color: var(--soft); }
-.slot.cls { border-width: 2px; border-radius: 6px; }
-.slot.full { border-style: solid; color: var(--ink); }
-.slot[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); color: var(--mark); font-weight: 600; }
-
-/* 自由出题：组号换成可点的关系格 */
-#slots.with-rel .row { grid-template-columns: 46px repeat(4, 1fr); }
-.with-rel .row > b:has(+ .rel) { display: none; }
-.rel { padding: 0; min-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.25; color: var(--teal); border-style: dashed; }
-.rel.full, .crow .rel { border-style: solid; border-color: var(--mark); border-radius: 22px; }
-#clues.with-rel .crow { grid-template-columns: 46px repeat(var(--m, 4), minmax(0, 1fr)); }
-.crow .rel svg { height: auto; width: 30px; }
-figure.rel { color: var(--mark); }
-.rels { display: grid; gap: 6px; }
-.rels button { padding: 6px 10px; text-align: left; }
-.rels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); }
-.rel-line { display: flex; align-items: center; gap: 10px; }
-.rel-line strong { margin-right: 8px; }
-.rel-line small { display: block; color: var(--soft); font-size: 13px; }
-
-#app > .palette { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
-#hint { margin: 0; font-size: 13px; line-height: 1.3; color: var(--mark); font-weight: 600; text-align: center; }
-#tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-#tabs button { font-size: 13px; padding: 0 2px; }
-#tabs button[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
-#grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; align-content: start; padding: 2px 0; }
-#grid button { height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; line-height: 1.2; padding: 0; }
-#app.info #grid button, #app.info .slot.full { border-color: var(--teal); border-style: double; border-width: 4px; }
-
-nav { display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr; gap: 6px; }
-nav button { padding: 0; font-size: 14px; }
-#info[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
-
 #app > #home, #app > #stale, #app > #cover, #app > #write, #app > #judge, #app > #guess, #app > #done, #app > #final { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-#write p { margin: 0; }
-#write h2, #judge h2 { font-size: 22px; margin: 4px 0 0; overflow-wrap: anywhere; }
-#judge { justify-content: center; }
-#judge p { margin: 0 0 8px; }
-#judge-target { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
-#judge button { min-height: 56px; }
-#written { min-height: 52px; }
-#cover, #stale { justify-content: center; align-items: center; text-align: center; padding: 0 16px; }
-#cover h2, #stale h2 { font-size: 24px; }
-#cover p, #stale p { margin: 0 0 16px; }
-#take, #takeover { width: 100%; min-height: 56px; }
-#cover-why { width: 100%; min-height: 0; overflow-y: auto; }
-#cover-why:empty { display: none; }
-#cover-why p { margin: 0 0 6px; }
-.why { width: 100%; border-collapse: collapse; font-size: 14px; }
-.why th, .why td { padding: 2px 4px; text-align: center; font-weight: 400; font-variant-numeric: tabular-nums; }
-.why thead th, .why tfoot * { font-weight: 600; }
-.why tfoot, .why .head { border-top: 1px solid var(--line); }
-.why th:first-child { text-align: left; }
-.why tbody th { display: flex; align-items: center; gap: 6px; }
-.why tbody b { width: 12px; color: var(--teal); }
-.why svg, .ledger .why svg { width: 22px; height: 22px; }
-.why .diff td { background: var(--mark-bg); font-weight: 600; }
-#board .seed { color: var(--soft); font-size: 13px; }
-#guess h2 { font-size: 15px; margin: 0; }
-#clues { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 6px; align-content: center; }
-.crow { display: grid; grid-template-columns: 30px repeat(var(--m, 4), minmax(0, 1fr)); gap: 4px; }
-.crow > b { display: grid; place-items: center; align-content: center; line-height: 1.1; color: var(--teal); }
-.crow > b small { font-size: 10px; font-weight: 400; color: var(--soft); }
-.crow button { position: relative; height: clamp(68px, calc((100vh - 344px) / var(--n, 1)), 150px); padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; line-height: 1.2; }
-.crow button.cls { border-width: 2.5px; border-color: var(--teal); border-radius: 6px; }
-.crow svg { width: auto; max-width: 88%; height: 62%; }
-.crow i { position: absolute; top: 1px; right: 2px; font-size: 11px; font-weight: 600; font-style: normal; color: #fff; background: var(--mark); border-radius: 5px; padding: 0 3px; }
-#choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-#choices button { min-height: 52px; font-size: 16px; padding: 0 2px; }
-#choices button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
-#choices button[aria-disabled="true"] { text-decoration: line-through; }
+#toast { position: fixed; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 32px); width: max-content; background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 14px; pointer-events: none; opacity: 0; }
+#toast.on { opacity: 1; }
 #confirm, #go, #fresh { min-height: 48px; }
-#done h2 { font-size: 22px; margin: 4px 0 0; }
-#ledger { flex: 1; min-height: 0; overflow-y: auto; }
-.ledger p { margin: 4px 0; }
-.ledger section { border-top: 1px solid var(--line); padding: 8px 0; }
-.ledger h3 { font-size: 15px; margin: 0; }
-.ledger .clue { border: 0; padding: 4px 0 0; }
-.ledger .clue svg { width: 32px; height: 32px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair button { padding: 0 2px; }
+.trio { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 
+/* —— 首页：第一层三个大入口，第二层选玩法和设置 —— */
 #home { justify-content: center; padding: 0 6px; }
 #home h2 { font-size: 30px; color: var(--teal); margin: 0; }
 #home p { margin: 0 0 8px; }
@@ -154,6 +80,142 @@ nav button { padding: 0; font-size: 14px; }
 #home #levels button, #home #decline { min-height: 44px; }
 #levels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
 #home .primary small { color: #fff; font-weight: 400; }
+#who, #setup { display: grid; gap: 8px; }
+#home #who button { min-height: 76px; text-align: left; padding: 6px 16px; border-width: 2px; border-color: var(--teal); box-shadow: 0 2px 4px rgba(60, 48, 20, .16); }
+#who strong { display: block; font-size: 20px; color: var(--teal); }
+#front { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+#front button { grid-column: span 2; }
+#front #daily, #front #weekly { grid-column: span 3; padding: 2px 6px; line-height: 1.3; }
+#front small { display: block; }
+#home #back { align-self: flex-start; min-height: 44px; padding: 0 14px; border-color: transparent; background: none; color: var(--teal); font-weight: 600; margin-left: -8px; }
+#learn small, #last small { display: block; }
+#learn strong, #last strong { font-size: 18px; }
+#home #levels button, #setup .trio button { min-height: 44px; }
+#home[data-lobby="2"] .trio { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+
+/* —— 出题：谜底与候选词、格子、关系、图标库、拖动 —— */
+.brief { display: flex; gap: 8px; align-items: stretch; }
+.target { flex: none; width: 88px; display: flex; flex-direction: column; align-items: center; background: var(--mark-bg); border-radius: 10px; padding: 2px 4px 4px; }
+.target span { font-size: 11px; color: var(--soft); }
+.target strong { font-size: 17px; line-height: 1.3; }
+.target strong.long { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+.target button { width: 100%; font-size: 13px; margin-top: 2px; }
+#words { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#words li { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+#words li.near { border: 1.5px dashed var(--mark); color: var(--mark); font-weight: 600; }
+#words li.out { color: #6f7a7f; border-style: dashed; text-decoration: line-through; }
+#free-note { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+#free-note p, #reply p { margin: 0; overflow-wrap: anywhere; }
+#edit-title { outline: none; }
+#slots { display: grid; gap: 4px; }
+.row { display: grid; grid-template-columns: 30px repeat(4, 1fr); gap: 4px; align-items: stretch; }
+.row > b { display: grid; place-items: center; align-content: center; font-size: 15px; line-height: 1.1; color: var(--teal); }
+.row > b small { font-size: 10px; font-weight: 400; color: var(--soft); }
+.slot { height: 50px; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.2; border-style: dashed; color: var(--soft); }
+.slot.cls { border-width: 2px; border-radius: 6px; }
+.slot.full { border-style: solid; color: var(--ink); touch-action: none; }
+.slot[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); color: var(--mark); font-weight: 600; }
+.slot.over { border: 2.5px dashed var(--teal); background: #dcebee; }
+.ghost { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; }
+.ghost svg { width: 48px; height: 48px; margin: -40px 0 0 -24px; padding: 4px; background: var(--card); border: 2px solid var(--teal); border-radius: 10px; box-shadow: 0 4px 10px rgba(0, 0, 0, .25); }
+/* 能写关系的玩法：组号换成可点的关系格 */
+#slots.with-rel .row { grid-template-columns: 46px repeat(4, 1fr); }
+.with-rel .row > b:has(+ .rel) { display: none; }
+.rel { padding: 0; min-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.25; color: var(--teal); border-style: dashed; }
+.rel.full, .crow .rel { border-style: solid; border-color: var(--mark); border-radius: 22px; }
+#app > .palette { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+#hint { margin: 0; font-size: 13px; line-height: 1.3; color: var(--mark); font-weight: 600; text-align: center; }
+#tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+#tabs button { font-size: 13px; padding: 0 2px; }
+#tabs button[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
+#grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; align-content: start; padding: 2px 0; }
+#grid button { height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; line-height: 1.2; padding: 0; position: relative; }
+#app.info #grid button, #app.info .slot.full { border-color: var(--teal); border-style: double; border-width: 4px; }
+#grid button > i { position: absolute; top: 1px; right: 1px; min-width: 16px; font-size: 12px; line-height: 16px; font-style: normal; font-weight: 700; text-align: center; color: var(--mark); }
+nav { display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr; gap: 6px; }
+nav button { padding: 0; font-size: 14px; }
+#info[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
+
+/* —— 猜题：线索、候选词、写答案 —— */
+#guess h2 { font-size: 15px; margin: 0; }
+#clues { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 6px; align-content: center; }
+.crow { display: grid; grid-template-columns: 30px repeat(var(--m, 4), minmax(0, 1fr)); gap: 4px; }
+.crow > b { display: grid; place-items: center; align-content: center; line-height: 1.1; color: var(--teal); }
+.crow > b small { font-size: 10px; font-weight: 400; color: var(--soft); }
+.crow button { position: relative; height: clamp(68px, calc((100vh - 344px) / var(--n, 1)), 150px); padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; line-height: 1.2; }
+.crow button.cls { border-width: 2.5px; border-color: var(--teal); border-radius: 6px; }
+.crow svg { width: auto; max-width: 88%; height: 62%; }
+.crow i { position: absolute; top: 1px; right: 2px; font-size: 11px; font-weight: 600; font-style: normal; color: #fff; background: var(--mark); border-radius: 5px; padding: 0 3px; }
+#choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#choices button { min-height: 52px; font-size: 16px; padding: 0 2px; }
+#choices button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
+#choices button[aria-disabled="true"] { text-decoration: line-through; }
+#clues.with-rel .crow { grid-template-columns: 46px repeat(var(--m, 4), minmax(0, 1fr)); }
+.crow .rel svg { height: auto; width: 30px; }
+#gone { margin: 0; font-size: 13px; color: var(--mark); }
+#reply { display: grid; gap: 6px; }
+
+/* —— 写谜底和判定 —— */
+#write p { margin: 0; }
+#write h2, #judge h2 { font-size: 22px; margin: 4px 0 0; overflow-wrap: anywhere; }
+#judge { justify-content: center; }
+#judge p { margin: 0 0 8px; }
+#judge-target { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+#judge button { min-height: 56px; }
+#written { min-height: 52px; }
+#topics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#topics button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
+#topics .mine { padding: 0 2px; font-size: 14px; color: var(--teal); border-color: var(--teal); overflow: hidden; white-space: nowrap; }
+#topics .mine[aria-pressed="true"] { border-color: var(--mark); }
+
+/* —— 交接页、多标签页提示 —— */
+#cover, #stale { justify-content: center; align-items: center; text-align: center; padding: 0 16px; }
+#cover h2, #stale h2 { font-size: 24px; }
+#cover p, #stale p { margin: 0 0 16px; }
+#take, #takeover { width: 100%; min-height: 56px; }
+#cover-why { width: 100%; min-height: 0; overflow-y: auto; }
+#cover-why:empty { display: none; }
+#cover-why p { margin: 0 0 6px; }
+
+/* —— 单题结算：依据、算分表、教 AI、话头 —— */
+#done h2 { font-size: 22px; margin: 4px 0 0; }
+#ledger { flex: 1; min-height: 0; overflow-y: auto; }
+.ledger p { margin: 4px 0; }
+.ledger section { border-top: 1px solid var(--line); padding: 8px 0; }
+.ledger h3 { font-size: 15px; margin: 0; }
+.ledger .clue { border: 0; padding: 4px 0 0; }
+.ledger .clue svg { width: 32px; height: 32px; }
+.why { width: 100%; border-collapse: collapse; font-size: 14px; }
+.why th, .why td { padding: 2px 4px; text-align: center; font-weight: 400; font-variant-numeric: tabular-nums; }
+.why thead th, .why tfoot * { font-weight: 600; }
+.why tfoot, .why .head { border-top: 1px solid var(--line); }
+.why th:first-child { text-align: left; }
+.why tbody th { display: flex; align-items: center; gap: 6px; }
+.why tbody b { width: 12px; color: var(--teal); }
+.why svg, .ledger .why svg { width: 22px; height: 22px; }
+.why .diff td { background: var(--mark-bg); font-weight: 600; }
+.trip { border-left: 3px solid var(--mark); padding-left: 8px; }
+.teach button { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 4px 10px; text-align: left; }
+.teach button span { flex: 1; }
+.teach svg, .ledger .teach svg { width: 24px; height: 24px; }
+.teach button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); }
+.talk { border-top: 1px solid var(--line); padding-top: 8px; }
+.same-btn { display: block; min-height: 44px; margin: 4px 0 0; padding: 4px 14px; font-size: 15px; }
+.duet-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.duet-row figure { margin: 0; width: 64px; text-align: center; font-size: 13px; }
+.duet-row svg { width: 44px; height: 44px; }
+.closer { font-weight: 600; color: var(--teal); }
+#go small { display: block; font-size: 12px; font-weight: 400; line-height: 1.3; }
+
+/* —— 接力翻译的揭晓 —— */
+.leg { font-size: 16px; overflow-wrap: anywhere; }
+.leg b { color: var(--teal); }
+.leg strong { font-size: 19px; margin: 0 8px; }
+.leg small { color: var(--soft); white-space: nowrap; }
+.leg.off { background: var(--mark-bg); border-radius: 8px; padding: 4px 8px; }
+.leg.off small { color: var(--mark); font-weight: 600; }
+
+/* —— 总成绩：六题、亮点、话头 —— */
 #final h2 { font-size: 22px; margin: 4px 0 0; }
 #final p { margin: 0; }
 #recap { background: var(--mark-bg); border-radius: 10px; padding: 6px 10px; font-size: 14px; }
@@ -161,83 +223,78 @@ nav button { padding: 0; font-size: 14px; }
 #recap .icons b { color: var(--teal); }
 #recap .icons b:not(:first-child) { margin-left: 8px; }
 #recap svg { width: 26px; height: 26px; }
-#sheet-content textarea { width: 100%; height: 10em; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: none; }
 #board { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 6px; align-content: start; padding: 2px; }
 #board button { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 0 8px; align-items: center; align-content: center; text-align: left; min-height: 48px; padding: 2px 10px; }
-/* 矮屏每行两题，免得要滚动才看到后几题 */
-@media (max-height: 699px) {
-  #board { grid-template-columns: 1fr 1fr; }
-  #board > :not(button) { grid-column: 1 / -1; }
-  #board button { padding: 2px 6px; grid-template-columns: 1.1em 1fr auto; gap: 0 4px; }
-  #board button small { grid-column: 2 / -1; }
-  #board button i { grid-row: 1; font-size: 15px; }
-}
 #board b { color: var(--teal); grid-row: span 2; }
 #board i { font-style: normal; font-weight: 600; grid-row: 1 / span 2; grid-column: 3; font-size: 17px; }
 #board small { font-size: 12px; color: var(--soft); grid-column: 2; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.pair button { padding: 0 2px; }
-.trio { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.teach button { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 4px 10px; text-align: left; }
-.teach button span { flex: 1; }
-.teach svg, .ledger .teach svg { width: 24px; height: 24px; }
-.teach button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); }
-/* 只给读屏软件的播报 */
-#speech { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#edit-title { outline: none; }
+#board .seed { color: var(--soft); font-size: 13px; }
+#board .chain { grid-column: 1 / -1; grid-template-columns: 1.6em 1fr; padding: 6px 10px; }
+#board .chain span { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.facts { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 2px 0 6px !important; padding: 0 !important; text-align: center; font-size: 12px; line-height: 1.3; }
+.facts b { display: block; font-size: 19px; color: var(--teal); }
+#recap p { margin: 0; }
+#oops { border-left: 3px solid var(--mark); padding-left: 8px; font-size: 14px; }
 
-#toast { position: fixed; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 32px); width: max-content; background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 14px; pointer-events: none; opacity: 0; }
-#toast.on { opacity: 1; }
-
+/* —— 弹层：外框、放大的图标、线索行 —— */
 dialog { border: 0; padding: 0; width: 100%; max-width: 480px; max-height: 88vh; margin: auto auto 0; border-radius: 16px 16px 0 0; background: var(--card); color: var(--ink); }
 dialog::backdrop { background: rgba(20, 30, 36, .55); }
 .sheet-body { display: flex; flex-direction: column; max-height: 88vh; max-height: 88dvh; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
-h2 { margin: 0 0 8px; font-size: 19px; outline: none; }
 #sheet-content { min-height: 0; overflow-y: auto; }
 #sheet-content ul, #sheet-content ol { margin: 8px 0; padding-left: 1.3em; }
 #sheet-content p { margin: 8px 0; }
+#sheet-content textarea { width: 100%; height: 10em; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: none; }
+#sheet-actions { display: flex; gap: 8px; margin-top: 12px; }
+#sheet-actions button { flex: 1; }
+dialog.high { margin: 0 auto auto; border-radius: 0 0 16px 16px; }
+dialog.high .sheet-body { padding-top: max(16px, env(safe-area-inset-top)); }
 .zoom svg { width: 112px; height: 112px; margin: 4px auto; }
 .clue { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 0; }
 .clue figure { margin: 0; text-align: center; font-size: 12px; }
 .clue svg { width: 40px; height: 40px; margin: 0 auto; }
 /* 两人选得一样的图标：底色之外还有勾号 */
 .clue .same { background: var(--mark-bg); border-radius: 8px; padding: 2px 6px; font-weight: 600; color: var(--mark); }
-.talk { border-top: 1px solid var(--line); padding-top: 8px; }
-#sheet-actions { display: flex; gap: 8px; margin-top: 12px; }
-#sheet-actions button { flex: 1; }
-@media (min-height: 700px) {
-  #app { gap: 10px; }
-  #grid { grid-template-columns: repeat(4, 1fr); }
-  .slot { height: 62px; } #grid button { height: 66px; }
-  #choices button { min-height: 60px; }
-  .slot svg, #grid svg { width: 34px; height: 34px; }
-}
+figure.rel { color: var(--mark); }
 
-/* 选题包、聚会名字、战绩档案 */
+/* —— 弹层：选关系、找图标、怎么改线索、菜单 —— */
+.rels { display: grid; gap: 6px; }
+.rels button { padding: 6px 10px; text-align: left; }
+.rels button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); }
+.rel-line { display: flex; align-items: center; gap: 10px; }
+.rel-line strong { margin-right: 8px; }
+.rel-line small { display: block; color: var(--soft); font-size: 13px; }
+.found { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; max-height: 44vh; overflow-y: auto; }
+.found button { min-height: 60px; padding: 2px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; background: var(--tint); }
+.found button[aria-disabled="true"] { background: transparent; }
+#clear { width: 100%; margin-bottom: 8px; }
+.mixed { border-left: 3px solid var(--mark); padding-left: 8px; }
+#nudges li + li { margin-top: 8px; }
+#sound, #quick { width: 100%; margin-bottom: 8px; }
+#mate-name + #quick { margin-top: 8px; }
+
+/* —— 弹层：选题包、聚会名字、搭档 —— */
 .decks { display: grid; gap: 6px; }
 .decks button { min-height: 52px; padding: 4px 12px; text-align: left; }
 .decks small { display: block; color: var(--soft); font-size: 13px; }
 .decks button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); }
 .names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 3px; }
 .names input { min-height: 44px; font-size: 16px; padding: 0 8px; text-align: center; }
-dialog.high { margin: 0 auto auto; border-radius: 0 0 16px 16px; }
-dialog.high .sheet-body { padding-top: max(16px, env(safe-area-inset-top)); }
-.stats { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-.stats th, .stats td { padding: 5px 2px; text-align: center; font-weight: 400; border-bottom: 1px solid var(--line); }
-.stats thead th { font-size: 12px; color: var(--soft); }
-.stats th:first-child { text-align: left; }
-#profile h3 { margin: 14px 0 4px; }
-#profile h3:first-child { margin-top: 0; }
-#profile section { padding: 4px 0; }
-#profile section p { margin: 0; }
-#profile section small { float: right; color: var(--soft); }
-.fine { font-size: 13px; color: var(--soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.chips button { padding: 0 12px; }
+.chips button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
 
-#sound, #quick { width: 100%; margin-bottom: 8px; }
+/* —— 弹层：玩法说明 —— */
+.folds h3 { margin: 12px 0 2px; font-size: 13px; color: var(--soft); }
+.folds h3:first-child { margin-top: 0; }
+.folds details { border-bottom: 1px solid var(--line); }
+.folds summary { display: flex; align-items: center; gap: 8px; min-height: 46px; font-weight: 600; cursor: pointer; list-style: none; }
+.folds summary::-webkit-details-marker { display: none; }
+.folds summary::before { content: '＋'; width: 1em; color: var(--mark); }
+.folds details[open] > summary::before { content: '－'; }
+#sheet-content .folds ul { margin: 0 0 10px; padding-left: 1.6em; }
+.folds li + li { margin-top: 4px; }
 
-#gone { margin: 0; font-size: 13px; color: var(--mark); }
-
-/* 练习出题 */
+/* —— 弹层：教学、认图标、误会练习 —— */
 #lesson-say { min-height: 5.6em; margin: 0 0 6px !important; }
 .lwords { list-style: none; display: grid; grid-template-columns: repeat(6, auto); gap: 4px; margin: 0 0 8px !important; padding: 0 !important; font-size: 13px; text-align: center; }
 .lwords li { border: 1px solid var(--line); border-radius: 6px; padding: 2px 0; }
@@ -251,88 +308,6 @@ dialog.high .sheet-body { padding-top: max(16px, env(safe-area-inset-top)); }
 .lrow.live figure { border-color: var(--mark); }
 .lkeys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
 .lkeys button { min-height: 56px; padding: 2px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; }
-
-/* 卡牌质感：纸面底纹、浅投影，图标按类别上淡色。类别另有分页名称，不靠颜色辨认 */
-body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparent 1.4px); background-size: 7px 7px; }
-[data-cat=class] { --tint: #e4eef0; } [data-cat=color] { --tint: #fbeee2; } [data-cat=shape] { --tint: #eceaf6; }
-[data-cat=sense] { --tint: #fdf2cf; } [data-cat=move] { --tint: #e5f1e1; } [data-cat=scene] { --tint: #f9e6ea; }
-#grid button, .slot.full, .crow button[data-icon] { background: var(--tint); }
-#grid button:active, .slot.full:active, .crow button[data-icon]:active { filter: brightness(.93); }
-#grid button[aria-disabled="true"] { background: transparent; box-shadow: none; }
-#grid button, .slot.full, .crow button, .modes button, #choices button, #board button { box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 2px 3px rgba(60, 48, 20, .14); }
-#choices button[aria-disabled="true"], .modes .primary { box-shadow: none; }
-
-/* 轻量动画：只提示放下图标、换人、猜中和猜错 */
-#burst { position: fixed; left: 50%; top: 90px; width: 0; height: 0; pointer-events: none; }
-#burst i { position: absolute; width: 9px; height: 9px; margin: -4px; border-radius: 2px; opacity: 0; background: var(--mark); }
-#burst i:nth-child(3n) { background: #e0a526; border-radius: 50%; }
-#burst i:nth-child(3n + 1) { background: var(--teal); }
-@media (prefers-reduced-motion: no-preference) {
-  .slot.drop svg { animation: drop .22s ease-out; }
-  .crow svg { animation: drop .28s ease-out backwards; }
-  .crow button:nth-of-type(2) svg { animation-delay: .06s; } .crow button:nth-of-type(3) svg { animation-delay: .12s; } .crow button:nth-of-type(n + 4) svg { animation-delay: .18s; }
-  #burst i { animation: burst .8s ease-out; }
-  .hit h2 { animation: pop .45s ease-out; }
-  #cover h2 { animation: nudge .35s ease-out; }
-  .crow i { animation: pop .45s ease-out; }
-}
-@keyframes drop { 0% { transform: translateY(-14px) scale(1.25) rotate(-6deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes burst { 0% { transform: rotate(var(--a)) translateX(20px); opacity: 1; } 100% { transform: rotate(var(--a)) translateX(150px) scale(.4); opacity: 0; } }
-@keyframes pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: none; } }
-@keyframes nudge { 0% { transform: translateX(-10px); } 50% { transform: translateX(6px); } 100% { transform: none; } }
-
-/* 电脑等宽屏：出题左右分栏，猜题时线索与候选并排 */
-@media (min-width: 900px) and (min-height: 560px) {
-  #app[data-screen="edit"], #app[data-screen="guess"] { max-width: 1040px; }
-  #app[data-screen="edit"] { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto auto 1fr; gap: 12px 24px; align-items: start; }
-  #app[data-screen="edit"] > header { grid-column: 1 / -1; }
-  #app[data-screen="edit"] > .palette { grid-column: 2; grid-row: 2 / -1; align-self: stretch; }
-  #app[data-screen="edit"] > nav { grid-column: 1; }
-  .slot { height: 84px; font-size: 13px; }
-  .slot svg { width: 44px; height: 44px; }
-  #hint { font-size: 15px; }
-  #app[data-screen="guess"] > #guess { display: grid; grid-template-columns: 1.4fr 1fr; grid-template-rows: auto auto auto; align-content: start; gap: 12px 24px; }
-  #guess h2 { grid-column: 1 / -1; font-size: 18px; }
-  #clues { grid-row: 2 / span 3; align-content: start; }
-  #guess > :not(h2, #clues) { grid-column: 2; }
-  #choices { grid-template-columns: 1fr 1fr; }
-  #choices button { min-height: 84px; font-size: 20px; }
-}
-
-/* 软键盘弹出：只留正在写的东西和按钮，都放进看得见的高度里 */
-#app.typing { position: fixed; left: 0; right: 0; top: var(--vt, 0); height: var(--vh); min-height: 0; padding-top: 4px; padding-bottom: 6px; gap: 6px; }
-.typing #bar, .typing #write > p, .typing #idea { display: none; }
-#app.typing > #write, #app.typing > #guess { display: flex; gap: 6px; overflow-y: auto; }
-.typing #write h2, .typing #guess h2 { font-size: 14px; margin: 0; flex: none; }
-.typing #topics { gap: 4px; }
-.typing input, .typing #written, .typing #confirm { min-height: 44px; flex: none; }
-#app.typing > #guess { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(44px, 1fr) auto auto; gap: 4px 6px; }
-.typing #guess h2, .typing #clues, .typing #reply p { grid-column: 1 / -1; grid-row: auto; }
-.typing #reply { display: contents; }
-.typing #reply p { font-size: 13px; }
-.typing #clues { align-content: start; gap: 4px; flex: 1 1 0; min-height: 44px; }
-.typing .crow button { height: 50px; font-size: 11px; }
-.typing .crow svg { height: 28px; }
-.typing #toast { top: 4px; bottom: auto; }
-
-/* 矮屏首页：有旧局又有最好成绩时也要放得下 */
-@media (max-height: 699px) {
-  #app > #home { gap: 6px; overflow-y: auto; }
-  #home h2 { font-size: 26px; }
-  #home p { margin-bottom: 2px; }
-  #home #level-text { margin: 0; }
-  #home button { min-height: 46px; }
-  #home .modes button { min-height: 56px; padding: 3px 10px; }
-  #home #who button { min-height: 62px; }
-  .rels .rel-line small { display: none; }
-  .rels { gap: 4px; }
-  .rels button { padding: 2px 8px; font-size: 14px; }
-}
-
-/* 搭档名单、认图标 */
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
-.chips button { padding: 0 12px; }
-.chips button[aria-pressed="true"] { border: 2.5px solid var(--mark); background: var(--mark-bg); font-weight: 600; }
 #quiz-box { min-height: 268px; }
 .qpics { display: flex; justify-content: center; gap: 20px; margin: 4px 0 12px; }
 .qcard { margin: 0; width: 96px; height: 96px; display: grid; place-items: center; flex: none; background: var(--tint, var(--paper)); border: 1.5px solid var(--line); border-radius: 12px; }
@@ -346,104 +321,16 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .qmiss .qcard { width: 52px; height: 52px; border-radius: 8px; }
 .qmiss .qcard svg { width: 36px; height: 36px; }
 .qmiss p { margin: 0 !important; }
+.dtop { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.dtop .qcard { width: 64px; height: 64px; border-style: dashed; }
+.dtop .qcard svg { width: 44px; height: 44px; }
+.dtop p { margin: 0 !important; }
+.dkeys button { min-height: 60px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.dkeys svg { width: 34px; height: 34px; flex: none; }
+#drill-say { min-height: 4.2em; }
+.drill-go, #board .drill-go { display: block; grid-column: 1 / -1; width: 100%; min-height: 48px; text-align: center; }
 
-/* 第 15 轮：认错过的图标、快速操作 */
-#grid button { position: relative; }
-#grid button > i { position: absolute; top: 1px; right: 1px; min-width: 16px; font-size: 12px; line-height: 16px; font-style: normal; font-weight: 700; text-align: center; color: var(--mark); }
-.mixed { border-left: 3px solid var(--mark); padding-left: 8px; }
-#go small { display: block; font-size: 12px; font-weight: 400; line-height: 1.3; }
-#mate-name + #quick { margin-top: 8px; }
-
-/* 首页两层：第一层三个大入口，第二层选玩法和设置 */
-#who, #setup { display: grid; gap: 8px; }
-#home #who button { min-height: 76px; text-align: left; padding: 6px 16px; border-width: 2px; border-color: var(--teal); box-shadow: 0 2px 4px rgba(60, 48, 20, .16); }
-#who strong { display: block; font-size: 20px; color: var(--teal); }
-#front { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-#front button { grid-column: span 2; }
-#front #daily, #front #weekly { grid-column: span 3; padding: 2px 6px; line-height: 1.3; }
-#front small { display: block; }
-#home #back { align-self: flex-start; min-height: 44px; padding: 0 14px; border-color: transparent; background: none; color: var(--teal); font-weight: 600; margin-left: -8px; }
-#learn small, #last small { display: block; }
-#learn strong, #last strong { font-size: 18px; }
-#home #levels button, #setup .trio button { min-height: 44px; }
-
-/* 拖动图标、找图标 */
-.slot.full { touch-action: none; }
-.slot.over { border: 2.5px dashed var(--teal); background: #dcebee; }
-.ghost { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; }
-.ghost svg { width: 48px; height: 48px; margin: -40px 0 0 -24px; padding: 4px; background: var(--card); border: 2px solid var(--teal); border-radius: 10px; box-shadow: 0 4px 10px rgba(0, 0, 0, .25); }
-.found { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; max-height: 44vh; overflow-y: auto; }
-.found button { min-height: 60px; padding: 2px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; background: var(--tint); }
-.found button[aria-disabled="true"] { background: transparent; }
-#clear { width: 100%; margin-bottom: 8px; }
-
-/* 结算亮点 */
-.facts { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 2px 0 6px !important; padding: 0 !important; text-align: center; font-size: 12px; line-height: 1.3; }
-.facts b { display: block; font-size: 19px; color: var(--teal); }
-#recap p { margin: 0; }
-#oops { border-left: 3px solid var(--mark); padding-left: 8px; font-size: 14px; }
-@media (max-height: 699px) { .facts { margin: 0 0 2px !important; } .facts li { white-space: nowrap; } .facts b { display: inline; font-size: 14px; margin-right: 4px; } }
-.trip { border-left: 3px solid var(--mark); padding-left: 8px; }
-
-@media (min-width: 900px) and (min-height: 560px) {
-  #app[data-screen="home"] { max-width: 860px; }
-  #app[data-screen="done"], #app[data-screen="final"], #app[data-screen="cover"] { max-width: 760px; }
-  #home h2 { font-size: 40px; }
-  #home #home-text { font-size: 18px; }
-  #who { grid-template-columns: repeat(3, 1fr); }
-  #home #who button { min-height: 150px; text-align: center; }
-  #who strong { font-size: 26px; margin-bottom: 6px; }
-  #front { grid-template-columns: repeat(5, 1fr); }
-  #front button, #front #daily, #front #weekly { grid-column: auto; }
-  #board { grid-template-columns: 1fr 1fr; }
-  #board > :not(button) { grid-column: 1 / -1; }
-}
-@media (min-width: 1400px) and (min-height: 800px) {
-  #app[data-screen="edit"], #app[data-screen="guess"] { max-width: 1360px; gap: 18px 32px; }
-  #app[data-screen="edit"] .slot { height: 124px; font-size: 16px; }
-  #app[data-screen="edit"] .slot svg { width: 64px; height: 64px; }
-  #app[data-screen="edit"] #grid button { height: 104px; font-size: 15px; }
-  #app[data-screen="edit"] #grid svg { width: 54px; height: 54px; }
-  #words li { font-size: 18px; }
-  #tabs button, nav button { font-size: 16px; min-height: 52px; }
-}
-
-/* 第 16 轮：接力翻译的揭晓与总览、默契词典 */
-.leg { font-size: 16px; overflow-wrap: anywhere; }
-.leg b { color: var(--teal); }
-.leg strong { font-size: 19px; margin: 0 8px; }
-.leg small { color: var(--soft); white-space: nowrap; }
-.leg.off { background: var(--mark-bg); border-radius: 8px; padding: 4px 8px; }
-.leg.off small { color: var(--mark); font-weight: 600; }
-#board .chain { grid-column: 1 / -1; grid-template-columns: 1.6em 1fr; padding: 6px 10px; }
-#board .chain span { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-.lex { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
-.lex li { display: grid; grid-template-columns: 28px 3.2em 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
-.lex b { color: var(--teal); }
-.lex span { overflow-wrap: anywhere; }
-/* 常被误会的图标 */
-.apart { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
-.apart li { padding: 6px 0; border-top: 1px solid var(--line); }
-.apart b { color: var(--teal); overflow-wrap: anywhere; }
-.apart small { margin-left: 8px; }
-.apart div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 2px; }
-.apart div span:not(.read) { display: inline-flex; align-items: center; gap: 4px; }
-.apart svg { width: 26px; height: 26px; }
-.apart i { font-style: normal; font-weight: 700; }
-.traps { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
-.traps li { display: grid; grid-template-columns: 32px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
-.traps svg { width: 32px; height: 32px; }
-.traps b { color: var(--teal); }
-.traps small { margin-left: 8px; }
-.traps p { margin: 2px 0; }
-
-/* 第 17 轮：接力的「意思一样」、最少图标的其他说法 */
-.same-btn { display: block; min-height: 44px; margin: 4px 0 0; padding: 4px 14px; font-size: 15px; }
-.duet-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.duet-row figure { margin: 0; width: 64px; text-align: center; font-size: 13px; }
-.duet-row svg { width: 44px; height: 44px; }
-
-/* 第 18 轮：谜题卡片、收到的谜题、我的词 */
+/* —— 弹层：谜题卡片、攒成一组、我的词 —— */
 .ask-btn { display: block; width: 100%; margin: 6px 0; }
 .ask-btn.primary { min-height: 52px; }
 .card-pic { display: block; max-width: 100%; max-height: 38vh; margin: 0 auto 10px; border-radius: 10px; border: 1px solid var(--line); -webkit-touch-callout: default; }
@@ -456,11 +343,6 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .rkeys button[aria-disabled="true"] { text-decoration: line-through; }
 #pack-name { margin: 3px 0 8px; }
 #pack-name, #riddle-pen { width: calc(100% - 6px); margin-left: 3px; }
-#topics .mine { padding: 0 2px; font-size: 14px; color: var(--teal); border-color: var(--teal); overflow: hidden; white-space: nowrap; }
-#topics .mine[aria-pressed="true"] { border-color: var(--mark); }
-#home[data-lobby="2"] .trio { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
-
-/* 第 19 轮：攒成一组、一组的总成绩、词包的二维码和收下 */
 .asks { margin: 6px 0; }
 .asks .ask-btn { margin: 0; }
 .brow { display: grid; grid-template-columns: 1.4em 1fr auto; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding: 6px 0; }
@@ -480,16 +362,35 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .swaps button { padding: 4px 8px; }
 .swaps button:only-child { grid-column: 1 / -1; }
 
-/* 第 21 轮：玩法说明分段折叠、每日和每周成绩的月历 */
-.folds h3 { margin: 12px 0 2px; font-size: 13px; color: var(--soft); }
-.folds h3:first-child { margin-top: 0; }
-.folds details { border-bottom: 1px solid var(--line); }
-.folds summary { display: flex; align-items: center; gap: 8px; min-height: 46px; font-weight: 600; cursor: pointer; list-style: none; }
-.folds summary::-webkit-details-marker { display: none; }
-.folds summary::before { content: '＋'; width: 1em; color: var(--mark); }
-.folds details[open] > summary::before { content: '－'; }
-#sheet-content .folds ul { margin: 0 0 10px; padding-left: 1.6em; }
-.folds li + li { margin-top: 4px; }
+/* —— 弹层：个人档案、月历 —— */
+.stats { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.stats th, .stats td { padding: 5px 2px; text-align: center; font-weight: 400; border-bottom: 1px solid var(--line); }
+.stats thead th { font-size: 12px; color: var(--soft); }
+.stats th:first-child { text-align: left; }
+#profile h3 { margin: 14px 0 4px; }
+#profile h3:first-child { margin-top: 0; }
+#profile section { padding: 4px 0; }
+#profile section p { margin: 0; }
+#profile section small { float: right; color: var(--soft); }
+.lex { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
+.lex li { display: grid; grid-template-columns: 28px 3.2em 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.lex b { color: var(--teal); }
+.lex span { overflow-wrap: anywhere; }
+.apart { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
+.apart li { padding: 6px 0; border-top: 1px solid var(--line); }
+.apart b { color: var(--teal); overflow-wrap: anywhere; }
+.apart small { margin-left: 8px; }
+.apart div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 2px; }
+.apart div span:not(.read) { display: inline-flex; align-items: center; gap: 4px; }
+.apart svg { width: 26px; height: 26px; }
+.apart i { font-style: normal; font-weight: 700; }
+.apart .later { margin: 4px 0 0; font-size: 14px; color: var(--teal); }
+.traps { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
+.traps li { display: grid; grid-template-columns: 32px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.traps svg { width: 32px; height: 32px; }
+.traps b { color: var(--teal); }
+.traps small { margin-left: 8px; }
+.traps p { margin: 2px 0; }
 #history { display: block; width: 100%; min-height: 52px; margin-bottom: 8px; padding: 4px 12px; text-align: left; }
 #history small { display: block; font-size: 13px; color: var(--soft); }
 .month { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
@@ -503,30 +404,123 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .cal td.pass { border-color: var(--mark); background: var(--mark-bg); }
 .cal td.fail, .cal td.open { border: 1.5px dashed var(--soft); }
 .cal td.today small { font-weight: 700; color: inherit; text-decoration: underline; }
-.read { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #month h3 { margin: 10px 0 0; font-size: 15px; }
 #sheet-content .weeks { list-style: none; margin: 4px 0; padding: 0; }
 .weeks li { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .weeks small { color: var(--soft); font-size: 13px; }
 .weeks span { margin-left: auto; font-size: 14px; }
 
-/* 误会练习 */
-.dtop { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.dtop .qcard { width: 64px; height: 64px; border-style: dashed; }
-.dtop .qcard svg { width: 44px; height: 44px; }
-.dtop p { margin: 0 !important; }
-.dkeys button { min-height: 60px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.dkeys svg { width: 34px; height: 34px; flex: none; }
-#drill-say { min-height: 4.2em; }
-.drill-go, #board .drill-go { display: block; grid-column: 1 / -1; width: 100%; min-height: 48px; text-align: center; }
+/* —— 质感：纸面底纹、浅投影，图标按类别上淡色。类别另有分页名称，不靠颜色辨认 —— */
+#grid button, .slot.full, .crow button[data-icon] { background: var(--tint); }
+#grid button:active, .slot.full:active, .crow button[data-icon]:active { filter: brightness(.93); }
+#grid button[aria-disabled="true"] { background: transparent; box-shadow: none; }
+#grid button, .slot.full, .crow button, .modes button, #choices button, #board button { box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 2px 3px rgba(60, 48, 20, .14); }
+#choices button[aria-disabled="true"], .modes .primary { box-shadow: none; }
+
+/* —— 动画：只提示放下图标、换人、猜中和猜错 —— */
+#burst { position: fixed; left: 50%; top: 90px; width: 0; height: 0; pointer-events: none; }
+#burst i { position: absolute; width: 9px; height: 9px; margin: -4px; border-radius: 2px; opacity: 0; background: var(--mark); }
+#burst i:nth-child(3n) { background: #e0a526; border-radius: 50%; }
+#burst i:nth-child(3n + 1) { background: var(--teal); }
+@media (prefers-reduced-motion: no-preference) {
+  .slot.drop svg { animation: drop .22s ease-out; }
+  .crow svg { animation: drop .28s ease-out backwards; }
+  .crow button:nth-of-type(2) svg { animation-delay: .06s; } .crow button:nth-of-type(3) svg { animation-delay: .12s; } .crow button:nth-of-type(n + 4) svg { animation-delay: .18s; }
+  #burst i { animation: burst .8s ease-out; }
+  .hit h2 { animation: pop .45s ease-out; }
+  #cover h2 { animation: nudge .35s ease-out; }
+  .crow i { animation: pop .45s ease-out; }
+}
+@keyframes drop { 0% { transform: translateY(-14px) scale(1.25) rotate(-6deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes burst { 0% { transform: rotate(var(--a)) translateX(20px); opacity: 1; } 100% { transform: rotate(var(--a)) translateX(150px) scale(.4); opacity: 0; } }
+@keyframes pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: none; } }
+@keyframes nudge { 0% { transform: translateX(-10px); } 50% { transform: translateX(6px); } 100% { transform: none; } }
+
+/* —— 高一些的手机 —— */
+@media (min-height: 700px) {
+  #app { gap: 10px; }
+  #grid { grid-template-columns: repeat(4, 1fr); }
+  .slot { height: 62px; } #grid button { height: 66px; }
+  #choices button { min-height: 60px; }
+  .slot svg, #grid svg { width: 34px; height: 34px; }
+}
+
+/* —— 矮屏：总成绩每行两题，免得要滚动才看到后几题；首页有旧局又有最好成绩时也要放得下 —— */
+@media (max-height: 699px) {
+  #board { grid-template-columns: 1fr 1fr; }
+  #board > :not(button) { grid-column: 1 / -1; }
+  #board button { padding: 2px 6px; grid-template-columns: 1.1em 1fr auto; gap: 0 4px; }
+  #board button small { grid-column: 2 / -1; }
+  #board button i { grid-row: 1; font-size: 15px; }
+  #app > #home { gap: 6px; overflow-y: auto; }
+  #home h2 { font-size: 26px; }
+  #home p { margin-bottom: 2px; }
+  #home #level-text { margin: 0; }
+  #home button { min-height: 46px; }
+  #home .modes button { min-height: 56px; padding: 3px 10px; }
+  .rels .rel-line small { display: none; }
+  .rels { gap: 4px; }
+  .rels button { padding: 2px 8px; font-size: 14px; }
+  .facts { margin: 0 0 2px !important; } .facts li { white-space: nowrap; } .facts b { display: inline; font-size: 14px; margin-right: 4px; }
+}
+
+/* —— 电脑等宽屏：出题左右分栏，猜题时线索与候选并排 —— */
+@media (min-width: 900px) and (min-height: 560px) {
+  #app[data-screen="edit"], #app[data-screen="guess"] { max-width: 1040px; }
+  #app[data-screen="edit"] { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto auto 1fr; gap: 12px 24px; align-items: start; }
+  #app[data-screen="edit"] > header { grid-column: 1 / -1; }
+  #app[data-screen="edit"] > .palette { grid-column: 2; grid-row: 2 / -1; align-self: stretch; }
+  #app[data-screen="edit"] > nav { grid-column: 1; }
+  .slot { height: 84px; font-size: 13px; }
+  .slot svg { width: 44px; height: 44px; }
+  #hint { font-size: 15px; }
+  #app[data-screen="guess"] > #guess { display: grid; grid-template-columns: 1.4fr 1fr; grid-template-rows: auto auto auto; align-content: start; gap: 12px 24px; }
+  #guess h2 { grid-column: 1 / -1; font-size: 18px; }
+  #clues { grid-row: 2 / span 3; align-content: start; }
+  #guess > :not(h2, #clues) { grid-column: 2; }
+  #choices { grid-template-columns: 1fr 1fr; }
+  #choices button { min-height: 84px; font-size: 20px; }
+  #app[data-screen="home"] { max-width: 860px; }
+  #app[data-screen="done"], #app[data-screen="final"], #app[data-screen="cover"] { max-width: 760px; }
+  #home h2 { font-size: 40px; }
+  #home #home-text { font-size: 18px; }
+  #who { grid-template-columns: repeat(3, 1fr); }
+  #home #who button { min-height: 150px; text-align: center; }
+  #who strong { font-size: 26px; margin-bottom: 6px; }
+  #front { grid-template-columns: repeat(5, 1fr); }
+  #front button, #front #daily, #front #weekly { grid-column: auto; }
+  #board { grid-template-columns: 1fr 1fr; }
+  #board > :not(button) { grid-column: 1 / -1; }
+}
+
+/* —— 大屏幕 —— */
+@media (min-width: 1400px) and (min-height: 800px) {
+  #app[data-screen="edit"], #app[data-screen="guess"] { max-width: 1360px; gap: 18px 32px; }
+  #app[data-screen="edit"] .slot { height: 124px; font-size: 16px; }
+  #app[data-screen="edit"] .slot svg { width: 64px; height: 64px; }
+  #app[data-screen="edit"] #grid button { height: 104px; font-size: 15px; }
+  #app[data-screen="edit"] #grid svg { width: 54px; height: 54px; }
+  #words li { font-size: 18px; }
+  #tabs button, nav button { font-size: 16px; min-height: 52px; }
+}
+
+/* —— 软键盘弹出：只留正在写的东西和按钮，都放进看得见的高度里 —— */
+#app.typing { position: fixed; left: 0; right: 0; top: var(--vt, 0); height: var(--vh); min-height: 0; padding-top: 4px; padding-bottom: 6px; gap: 6px; }
+.typing #bar, .typing #write > p, .typing #idea { display: none; }
+#app.typing > #write, #app.typing > #guess { display: flex; gap: 6px; overflow-y: auto; }
+.typing #write h2, .typing #guess h2 { font-size: 14px; margin: 0; flex: none; }
+.typing #topics { gap: 4px; }
+.typing input, .typing #written, .typing #confirm { min-height: 44px; flex: none; }
+#app.typing > #guess { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(44px, 1fr) auto auto; gap: 4px 6px; }
+.typing #guess h2, .typing #clues, .typing #reply p { grid-column: 1 / -1; grid-row: auto; }
+.typing #reply { display: contents; }
+.typing #reply p { font-size: 13px; }
+.typing #clues { align-content: start; gap: 4px; flex: 1 1 0; min-height: 44px; }
+.typing .crow button { height: 50px; font-size: 11px; }
+.typing .crow svg { height: 28px; }
+.typing #toast { top: 4px; bottom: auto; }
 
 /* 文件没加载齐时盖住整页。样式表也可能没到，所以内容本身不靠它 */
 #broken { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; gap: 16px; padding: 24px; text-align: center; background: var(--paper); }
 #broken[hidden] { display: none; }
 #broken button { min-height: 52px; }
-
-/* —— 第 25 轮：再配一次 —— */
-.closer { font-weight: 600; color: var(--teal); }
-
-/* —— 第 26 轮：档案里再配一次 —— */
-.apart .later { margin: 4px 0 0; font-size: 14px; color: var(--teal); }
