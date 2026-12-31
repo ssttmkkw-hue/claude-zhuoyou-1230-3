@@ -44,7 +44,9 @@
   const redoTitle = () => { const list = X.closer(app.match), n = list.filter(x => x.now > x.before).length; return n ? `${list.length} 个词，靠近了 ${n} 个` : '还是各想各的'; };
   function drawRedoFinal() {
     $('final-title').textContent = redoTitle();
-    $('final-text').textContent = '再配一次不计成绩。点一个词可看两人这次的配图。';
+    const log = P.settle(record.log, X.closer(app.match), app.mate), kept = P.apart(P.withMate(log, app.mate)).some(x => x.later !== null && app.match.redo.some(y => y.word === x.word));
+    if (log !== record.log) { record.log = log; keep(); }
+    $('final-text').textContent = `再配一次不计成绩${kept ? '，靠近没有记在「个人档案」里' : ''}。点一个词可看两人这次的配图。`;
     $('again').hidden = true;
     $('board').replaceChildren(...X.closer(app.match).map((x, r) => {
       const v = M.view(app.match, 'guesser', r);
@@ -60,7 +62,7 @@
   function redoDoor() {
     const redo = X.again(app.match);
     if (!redo.length) return [];
-    const b = make('button', { type: 'button', id: 'rematch', className: 'drill-go', textContent: `聊过了，把这 ${redo.length} 个词再配一次`, onclick: () => app.begin('pair', app.match.seed, { redo, deal: app.match.deal, partner: app.mate, again: true }) });
+    const b = make('button', { type: 'button', id: 'rematch', className: 'drill-go', textContent: `聊过了，把这 ${redo.length} 个词再配一次`, onclick: () => app.rematch(redo, app.mate) });
     b.setAttribute('aria-label', `再配一次：${redo.map(x => x.word).join('、')}`);
     return [b];
   }

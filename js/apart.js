@@ -61,7 +61,7 @@
   const isIcons = l => Array.isArray(l) && l.length <= J.TWIN_CAP && l.every(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(ICONS, id));
   const isBrief = x => Array.isArray(x) && x.length === 3 && typeof x[0] === 'string' && x[0].length > 0 && x[0].length <= 20 && isIcons(x[1]) && isIcons(x[2]) && x[1].length + x[2].length > 0;
 
-  const api = { FOES, isFoe, clash, odd, farthest, again, closer, wildest, brief, isBrief };
+  const api = { MOST: J.TWIN_CAP, FOES, isFoe, clash, odd, farthest, again, closer, wildest, brief, isBrief };
   root.TY = Object.assign(root.TY || {}, { apart: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -123,7 +123,8 @@
     return lead(worst) > 0 ? worst : null;
   }
 
-  /* 怎么把谜底和猜错的词分开：各挑一个属性、一样相关事物，返回 { attr, cls }，没有就是 null。
+  /* 怎么把谜底和猜错的词分开：各挑一个属性、一样相关事物，返回 { attr, cls, both }，没有就是 null。
+     both 是一起用就能压过全部候选的两个属性，只在 attr 和 cls 单用都压不过时才给。
      先要和猜错的词分得够开（多两分以上），再依次看：不绕弯、同时分得开的其余候选多、分差大、更典型。words 是这一题的候选词，不给就用同组的 */
   const APART = 2;
   function part(target, wrong, words = GROUPS.find(g => g.words.includes(target)).words) {
@@ -133,7 +134,14 @@
       const top = all.sort((a, b) => (b.n >= APART) - (a.n >= APART) || b.plain - a.plain || b.wide - a.wide || b.n - a.n)[0];
       return top ? top.id : null;
     };
-    return { attr: best([...w.attrs, ...w.also], id => [main([id])]), cls: best(w.links.map(l => l.cls), id => [main([]), { no: 2, cls: id, attrs: [] }]) };
+    const group = id => [main([]), { no: 2, cls: id, attrs: [] }], lead = clue => Math.min(...[wrong, ...others].map(x => over(x, clue)));
+    const attr = best([...w.attrs, ...w.also], id => [main([id])]), cls = best(w.links.map(l => l.cls), group);
+    if ((attr && lead([main([attr])]) > 0) || (cls && lead(group(cls)) > 0)) return { attr, cls, both: null };
+    /* 先要压得够开，再依次看：带着上面说的那个属性、常用的多、分差大 */
+    const ids = [...w.attrs, ...w.also].filter(id => !w.loose.includes(id)), usual = x => x.ids.filter(id => w.attrs.includes(id)).length;
+    const pairs = ids.flatMap((a, i) => ids.slice(i + 1).map(b => ({ ids: b === attr ? [b, a] : [a, b], n: lead([main([a, b])]) }))).filter(x => x.n > 0);
+    const top = pairs.sort((x, y) => (y.n >= APART) - (x.n >= APART) || y.ids.includes(attr) - x.ids.includes(attr) || usual(y) - usual(x) || y.n - x.n)[0];
+    return { attr, cls, both: top ? top.ids : null };
   }
 
   // —— 相像的候选词：进阶难度用，从同一物类的全部词里挑，不限原来的题组 ——

@@ -246,7 +246,7 @@
     return best.seed;
   }
 
-  const api = { deckOf, isDeck, REDO, callNames, tidyName, MAX_NAME, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, noLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, mistakes, story, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, legal, open, drive, current, act, next, round, roles, actor, view, over, results, total };
+  const api = { MODES, topicOf, deckOf, isDeck, REDO, callNames, tidyName, MAX_NAME, LEVELS, LIMITS, PLAYERS, SEATS, isLevel, noLevel, ownWord, hasRel, isCrowd, relayOrder, size, scores, recap, mistakes, story, fresh, SIZE, PASS, MAX, sizeOf, passOf, maxOf, plan, pairPlan, fewPlan, mark, seat, create, legal, open, drive, current, act, next, round, roles, actor, view, over, results, total };
   root.TY = Object.assign(root.TY || {}, { match: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -4,6 +4,7 @@
    same 只有默契挑战有，为 [题数, 对上的图标总数]。mate 是两人局搭档的名字，没记名或其他模式为空串。
    said 只有两人局有，是说通了的线索 [[词, [图标]]]：猜中那一版的图标，默契挑战则是两人选得一样的。供默契词典用。
    apart 只有默契挑战有，是想得最不一样的一题 [词, 甲的图标, 乙的图标]，见 apart.js，没有就是 null。
+   later 是那个词后来又再配过，最近一次对上几个；没再配过就没有这一项。
    traps 是真人出题时惹出误会的图标 [[谜底, 猜成, 图标, 所在相关事物的物类，谜底那组为空串]]，自由出题和默契挑战没有词库可查，为空。
    best 是本局最精炼的线索 { target, icons, snapshot }，可为 null。
    聚会每次人不同，不记；重玩的题已经知道答案，也不记，由界面把关。 */
@@ -22,7 +23,7 @@
   /* 默契词典的原料。只收物类和属性，关系说的是两件事怎么连，单列出来看不懂 */
   const said = (m, list) => list.flatMap((x, r) => {
     const icons = x.reason === 'pair' ? x.same.a.map(k => k.split(':')[1]) : x.reason === 'hit' ? m.games[r].versions[x.attempt - 1].flat() : [];
-    const ids = uniq(icons.filter(id => id && has(ICONS, id)));
+    const all = icons.filter(id => id && has(ICONS, id)), ids = x.reason === 'pair' ? all : uniq(all); // 默契挑战不去重，apart 要靠它数出当时对上几个
     return ids.length ? [[m.games[r].target, ids]] : [];
   });
 
@@ -66,7 +67,7 @@
   function clean(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !MODES.includes(x.mode) || !M.isLevel(x.level) || !C.isDay(x.day) || !int(x.sum, M.MAX)) return null;
     const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate), said: mode !== 'solo' && Array.isArray(x.said) ? x.said.filter(isSaid).slice(0, M.SIZE) : [], traps: ['solo', 'duo'].includes(mode) && Array.isArray(x.traps) ? x.traps.filter(isTrap).slice(0, MOST) : [] }; // 第 15 轮及以前的记录没有 said，第 21 轮及以前没有 traps
-    if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null, apart: X.isBrief(x.apart) ? x.apart : null } : null; // 第 23 轮及以前没有 apart
+    if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null, ...(X.isBrief(x.apart) ? { apart: x.apart, ...(int(x.later, X.MOST) ? { later: x.later } : {}) } : { apart: null }) } : null; // 第 23 轮及以前没有 apart
     if (!isRow(x.mine) || (mode === 'solo' && !isRow(x.theirs))) return null;
     return { ...out, mine: x.mine, theirs: mode === 'solo' ? x.theirs : null };
   }
@@ -108,10 +109,24 @@
     return [...book.values()].sort((a, b) => b.words.length - a.words.length || b.last - a.last).map(({ id, words }) => ({ id, words }));
   }
 
-  /* 默契挑战里想得最不一样的词，最近的在前，同一个词只列最近一次 */
+  /* 默契挑战里想得最不一样的词，最近的在前，同一个词只列最近一次。before 是当时对上几个，later 是再配后对上几个，没再配过为 null */
   function apart(log) {
-    const all = log.map(x => x.apart).filter(Boolean).reverse();
-    return all.filter((x, i) => all.findIndex(y => y[0] === x[0]) === i).map(([word, a, b]) => ({ word, a, b, clash: a.length > 0 && b.length > 0 && X.isFoe(a[0], b[0]) }));
+    const all = log.filter(x => x.apart).reverse();
+    return all.filter((x, i) => all.findIndex(y => y.apart[0] === x.apart[0]) === i).map(x => {
+      const [word, a, b] = x.apart, same = (x.said || []).find(s => s[0] === word);
+      return { word, a, b, clash: a.length > 0 && b.length > 0 && X.isFoe(a[0], b[0]), before: same ? same[1].length : 0, later: Number.isInteger(x.later) ? x.later : null };
+    });
+  }
+  /* 从列出的词里挑还没靠近的再配，交给 M.create 的 redo；词表里已经没有的词配不了 */
+  const again = rows => rows.filter(x => !(x.later > x.before) && M.topicOf(x.word)).slice(0, M.REDO).map(x => ({ word: x.word, before: x.later === null ? x.before : x.later }));
+  /* 再配完，把结果记到和这个搭档最近一次想得不一样的那一条上。list 是 apart.js 的 closer；放弃的和档案里没有的不记，没有要改的就原样返回 */
+  function settle(log, list, mate = '') {
+    let out = log;
+    list.forEach(({ word, now }) => {
+      const i = now === null ? -1 : out.findLastIndex(x => x.apart && x.apart[0] === word && x.mate === mate);
+      if (i >= 0 && out[i].later !== now) out = out.map((x, k) => (k === i ? { ...x, later: now } : x));
+    });
+    return out;
   }
 
   /* 常被误会的图标：惹出误会次数多的在前，同数取最近的。cases 里最近的在前，同样的误会只列一次；known 判断哪些已经教过 AI，不再列 */
@@ -159,7 +174,7 @@
       weeks: all.filter((d, i) => i % 7 === 0 && (d.slice(0, 7) === month || C.shift(d, 6).slice(0, 7) === month)).map(d => read(weekly, d)).filter(x => x.score !== undefined) };
   }
 
-  const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, apart, traps, mates, withMate };
+  const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, apart, again, settle, traps, mates, withMate };
   root.TY = Object.assign(root.TY || {}, { profile: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

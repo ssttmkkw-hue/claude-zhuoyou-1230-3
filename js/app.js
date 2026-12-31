@@ -1,9 +1,10 @@
-/* 界面的总管：弹层、对局流程、存档、换屏、交接、限时、菜单。各画面在 ui-*.js，从这里拿公用工具 */
+/* 界面的总管：弹层、对局流程、换屏、交接、菜单。各画面在 ui-*.js，读秒在 ui-clock.js，浏览器里的存取在 store.js，从这里拿公用工具 */
 (function () {
   'use strict';
-  const { icons: { ICONS, RELS, svg }, words: { DECKS }, ideas: I, judge: J, ai: A, match: M, calendar: C, saves: S, profile: P, quiz: Q, packs: K, riddle: R, drill: D } = globalThis.TY;
+  const { icons: { ICONS, RELS, svg }, words: { DECKS }, ideas: I, judge: J, ai: A, match: M, calendar: C, saves: S, store: L } = globalThis.TY;
+  const { store, record, keep, USED, MATES, DRAWN } = L;
   const $ = id => document.getElementById(id);
-  const SWITCH_GUARD = 350, USED = 12; // USED：记住最近用过的几个图标
+  const SWITCH_GUARD = 350;
 
   // 首局种子：网址加 ?seed=数字 可重现；其余随机。?six=口令 是朋友发来的同一套六题
   const query = new URLSearchParams(location.search), asked = query.get('seed');
@@ -76,74 +77,21 @@
   /* 比上一版加了什么、去掉什么，一句话；没有就返回空串 */
   const changeText = (list, word) => (list.length ? `${word}：${list.map(x => `第 ${x.no} 组「${anyName(x.id)}」`).join('、')}` : '');
 
-  // —— 限时出题：每版线索单独计时。切后台、换手、去写谜底时暂停；时间到就用现有图标发布 ——
-  let clock = null; // { key: 哪一版, left: 剩余毫秒, since: 本段从何时开始, null 为暂停 }
-  let clockTimer = null;
-  const clockKey = () => { const v = M.view(match, M.seat(match)); return `${v.id}/${v.phase}/${v.relay ? v.step : v.guesses.length}`; };
-  const clockLeft = () => (clock.since === null ? clock.left : clock.left - (performance.now() - clock.since));
-  function pauseClock() {
-    clearInterval(clockTimer);
-    if (clock && clock.since !== null) Object.assign(clock, { left: clockLeft(), since: null });
-  }
-  function runClock() {
-    pauseClock();
-    const on = screen === 'edit' && !!match.limit;
-    $('clock').hidden = !on;
-    if (!on || document.hidden) return;
-    const key = clockKey();
-    if (!clock || clock.key !== key) clock = { key, left: match.limit * 1000 };
-    clock.since = performance.now();
-    clockTimer = setInterval(tick, 200);
-    tick();
-  }
-  function tick() {
-    const left = Math.max(0, Math.ceil(clockLeft() / 1000)), low = left <= 10;
-    if ($('clock').textContent !== `${left} 秒`) {
-      $('clock').textContent = `${left} 秒`;
-      if (left === 10) { speak('还剩 10 秒'); chime('pass'); }
-    }
-    $('clock').classList.toggle('low', low);
-    if (!left) timeUp();
-  }
-  function timeUp() {
-    pauseClock();
-    edit.endPress();
-    if (sheet.open) sheet.close();
-    const v = M.view(match, 'author'), groups = J.salvage(edit.groups, v.lastGroups, v.cap, M.hasRel(match));
-    ticket(M.seat(match))(groups ? { type: 'publish', groups } : { type: 'giveup', late: true });
-    toast(groups ? '时间到，已按放好的图标发布' : v.lastGroups ? '时间到，线索没有改动，本题结束' : '时间到，谜底那组还没有物类，本题结束');
-  }
-
   // —— 存档 ——
-  const KEY = 'tubiao-fanyishe:match', RECORD = 'tubiao-fanyishe:record';
-  const TAB = Math.random().toString(36).slice(2); // 本标签页的记号，用来认出别的标签页写的存档
   let daily = null, weekly = null; // 正在玩的是哪一天的每日挑战、哪一周的每周主题（记周一），形如 2026-12-30；不是则为 null
   let mate = ''; // 这一局两人搭档的名字，没记名为空；只用来称呼和归档，不进口令和战绩文字
   const isTwo = mode => ['duo', 'free', 'pair'].includes(mode);
-  let canSave = true, away = false, rerun = false; // away：玩家主动回了首页；rerun：重玩过的题，不计最好成绩
-  let lastText = null; // 本页最后读到或写下的存档
-  const store = fn => { try { return fn(localStorage); } catch (e) { return undefined; } };
-  /* 刷新时，旧页面离开前补记的计时可能晚于新页面启动才写入。局面没变就只是计时，不算别的标签页在玩 */
-  function onlyClock(text) {
-    const [now, old] = [text, lastText].map(t => store(() => JSON.parse(t)));
-    const core = x => JSON.stringify([x.id, x.games, x.draft]);
-    return !!(now && old && now.leaving && core(now) === core(old));
-  }
+  let away = false, rerun = false; // away：玩家主动回了首页；rerun：重玩过的题，不计最好成绩
   function save(leaving) {
-    if (!match || !canSave) return;
-    const now = store(s => s.getItem(KEY));
-    if (now && now !== lastText && !onlyClock(now)) return show('stale'); // 别的标签页走得更新，不覆盖它
-    const text = JSON.stringify(Object.assign(S.pack(match, edit.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, daily, weekly, mate, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
-    if (store(s => { s.setItem(KEY, text); return true; })) { lastText = text; return; }
-    canSave = false;
-    store(s => s.removeItem(KEY)); // 旧进度已过时，不留着误导
-    toast('存不下进度，本局无法续玩，可以继续玩');
+    if (!match || !L.canSave) return;
+    const r = L.saveGame(Object.assign(S.pack(match, edit.groups), { clock: clock.pack(), away, rerun, daily, weekly, mate, ...(leaving === true ? { leaving } : {}) }));
+    if (r === 'stale') return show('stale');
+    if (r === 'full') toast('存不下进度，本局无法续玩，可以继续玩');
   }
 
   /* 读出最近的存档，成功返回 true */
   function restore() {
-    lastText = store(s => s.getItem(KEY)) || null;
-    const data = lastText && store(() => JSON.parse(lastText)), saved = data && S.unpack(data);
+    const data = L.loadGame(), saved = data && S.unpack(data);
     if (!saved) return false;
     match = saved.match;
     mate = isTwo(match.mode) ? M.tidyName(data.mate) : '';
@@ -152,21 +100,19 @@
     rerun = !!data.rerun;
     daily = C.isDay(data.daily) ? data.daily : null;
     weekly = C.isWeek(data.weekly) ? data.weekly : null;
-    pauseClock();
-    const c = data.clock;
-    clock = c && typeof c.key === 'string' && c.left >= 0 && c.left <= match.limit * 1000 ? { key: c.key, left: c.left, since: null } : null;
+    clock.unpack(data.clock);
     draft(saved.draft);
     return true;
   }
   /* 别的标签页存了新进度：首页直接换成新的，其余画面停下，由玩家决定在哪边继续 */
-  window.addEventListener('storage', e => {
-    if (e.key !== KEY || !e.newValue || !canSave || screen === 'stale') return;
-    if (screen !== 'home' && onlyClock(e.newValue)) { lastText = e.newValue; return; }
+  L.watch((onlyClock, accept) => {
+    if (screen === 'stale') return;
+    if (screen !== 'home' && onlyClock) return accept();
     if (sheet.open) sheet.close();
     if (screen !== 'home') return show('stale');
     restore();
     show('home');
-  });
+  }, () => { if (screen === 'home' && !sheet.open) drawHome(); });
   $('takeover').onclick = () => {
     if (!restore()) { match = null; return show('home'); }
     away = false;
@@ -174,24 +120,10 @@
     save();
   };
 
-  /* 跨局记录：上次的难度、题包、人数、近期谜底、各模式最好成绩、教过 AI 的联想、聚会的名字、战绩档案。读不到或损坏时从空白开始 */
   /* 名称、玩起来怎样、图标上限 */
   const LEVEL = { mini: ['极简', '适合第一次玩，几分钟一局。', '四题，每版线索最多三个图标。'], normal: ['标准', '自由组合，轻松合作。', '每版线索最多八个图标。'], mid: ['熟练', '线索有限，AI 的首版更含蓄。', '三版线索最多 4、6、8 个图标。'], hard: ['进阶', '六个候选词更像，AI 更含蓄。', '三版线索最多 3、5、8 个图标。'] };
   const MODE = { solo: '一人局', duo: '两人局', free: '自由出题', pair: '默契挑战', party: '看图抢答', relay: '接力翻译', few: '最少图标', card: '谜题卡片' }, COUNT = { 4: '四', 6: '六' };
-  const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), isDeck = x => x === 'all' || DECKS.some(d => d.id === x), deckName = x => (x === 'all' ? '全部' : M.deckOf(x).name), deckTitle = x => (DECKS.some(d => d.id === x) ? `「${deckName(x)}」题包` : `主题「${deckName(x)}」`);
-  const MATES = 6; // 搭档名单最多记几个
-  const DRAWN = 60; // 记住最近写过的谜底，抽词时避开
-  const words = x => (Array.isArray(x) ? x.filter(w => typeof w === 'string') : []);
-  /* 每日、每周的成绩：{ 日期: 得分，null 为没玩完 }，只留最近的 max 条 */
-  const readLog = (x, ok, max) => Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter(([k, n]) => ok(k) && (n === null || Number.isInteger(n))).sort().slice(-max));
-  const readRecord = () => {
-    const r = store(s => JSON.parse(s.getItem(RECORD))) || {}, log = P.tidy(r.log);
-    return { mute: r.mute === true, quick: r.quick === true, learned: r.learned === true, last: own(MODE, r.last) ? r.last : null, used: [...new Set(words(r.used))].filter(id => own(ICONS, id)).slice(0, USED), limit: M.LIMITS.includes(r.limit) ? r.limit : 0, seen: Q.tidy(r.seen), mate: M.tidyName(r.mate), mates: [...new Set(words(r.mates).map(M.tidyName).filter(Boolean))].slice(0, MATES), deck: isDeck(r.deck) ? r.deck : 'all', names: Array.from({ length: M.SEATS.length }, (_, i) => (Array.isArray(r.names) && typeof r.names[i] === 'string' ? r.names[i].slice(0, 12) : '')), log, drilled: D.tidy(r.drilled, log), packs: K.tidy(r.packs), bundle: R.tidy(r.bundle), taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: words(r.recent), pairs: words(r.pairs), best: r.best && typeof r.best === 'object' ? r.best : {}, drawn: words(r.drawn).slice(-DRAWN), daily: readLog(r.daily, C.isDay, 400), weekly: readLog(r.weekly, C.isWeek, 60) };
-  };
-  const record = readRecord();
-  // 别的标签页改了跨局记录，跟着更新，免得之后用旧内容盖掉
-  window.addEventListener('storage', e => { if (e.key === RECORD) { Object.assign(record, readRecord()); if (screen === 'home' && !sheet.open) drawHome(); } });
-  const keep = () => store(s => { s.setItem(RECORD, JSON.stringify(record)); return true; });
+  const deckName = x => (x === 'all' ? '全部' : M.deckOf(x).name), deckTitle = x => (DECKS.some(d => d.id === x) ? `「${deckName(x)}」题包` : `主题「${deckName(x)}」`);
   const levelNow = () => (invite ? invite.level : record.level);
   const bestOf = mode => { const n = record.best[mode + '-' + (plain(mode) ? 'normal' : levelNow())]; return Number.isInteger(n) ? ` · 最好 ${n} 分` : ''; };
 
@@ -301,7 +233,7 @@
     }
     fitKeyboard();
     $(name + '-title').focus();
-    runClock();
+    clock.run();
   }
 
   // —— 首页 ——
@@ -317,7 +249,7 @@
     callSeats();
     daily = day;
     weekly = week;
-    clock = null;
+    clock.reset();
     away = false;
     rerun = again;
     write.forget();
@@ -342,11 +274,15 @@
     if (x) begin(mode, x.seed, { level: x.level, bank: x.bank, deck: x.deck, close: !!x.close, deal: x.deal }); else begin(mode, newSeed(mode), { deck: deckFor(mode), players, names: record.names });
   };
   $('decline').onclick = () => { invite = null; home.leave(); dropCode(); drawHome(); $('home-title').focus(); };
-  const ask = mode => () => {
-    if (!match || M.over(match)) return start(mode);
+  const ask = mode => () => freshen(() => start(mode));
+  /* 上一局没打完时先问一句 */
+  function freshen(go) {
+    if (!match || M.over(match)) return go();
     openSheet('开始新的一局？', [make('p', { textContent: `上一局停在第 ${M.round(match) + 1} ${unit()}，开新局后不能再继续。` })],
-      [['取消', null, true], ['开新局', () => start(mode)]]);
-  };
+      [['取消', null, true], ['开新局', go]]);
+  }
+  /* 把想得不一样的几个词再配一次，redo 见 match.js。总成绩和档案都从这里进 */
+  const rematch = (redo, partner) => freshen(() => { invite = null; dropCode(); begin('pair', Math.floor(Math.random() * 1e9), { redo, partner, again: true }); });
   $('resume').onclick = () => { away = false; dropCode(); if (M.over(match)) wrapUp(); else enter(); save(); };
   const goHome = () => { away = true; home.leave(); save(); show('home'); };
   $('home-go').onclick = goHome;
@@ -361,10 +297,10 @@
     show('cover');
   }
   /* 限时出题随之暂停，剩余时间记进存档，刷新不会重新计时 */
-  const leave = () => { const ran = clock && clock.since !== null; hide(); pauseClock(); if (ran && screen !== 'stale') save(true); }; // 没在计时的标签页不写存档，免得打断别的标签页
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else if (match) runClock(); });
+  const leave = () => { const ran = clock.running; hide(); clock.pause(); if (ran && screen !== 'stale') save(true); }; // 没在计时的标签页不写存档，免得打断别的标签页
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else if (match) clock.run(); });
   window.addEventListener('pagehide', leave);
-  window.addEventListener('pageshow', () => { if (match) runClock(); });
+  window.addEventListener('pageshow', () => { if (match) clock.run(); });
 
   const hintOf = v => `${v.topic === I.ANY ? '范围不限' : I.label(v.topic)}，${v.length} 个字`;
   // —— 软键盘弹出时，把画面压到剩下的高度里，按钮不被挡住 ——
@@ -449,7 +385,7 @@
         [['取消', null, true], [relay ? '揭晓' : '放弃', () => send({ type: 'giveup' })]])]);
     }
     if (screen === 'done' && match.mode === 'relay' && !M.over(match)) actions.splice(1, 0, ['就到这，看全部', () => show('final')]);
-    openSheet('菜单', [make('p', { textContent: canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), ...(screen === 'edit' && edit.count ? [edit.clearButton()] : []), soundButton(), quickButton(), make('p', { className: 'fine', textContent: QUICK })], actions);
+    openSheet('菜单', [make('p', { textContent: L.canSave ? '进度已自动保存，回首页后可以继续。' : '这个浏览器不能保存进度。回首页后可以继续，关闭或刷新网页就不行了。' }), ...(screen === 'edit' && edit.count ? [edit.clearButton()] : []), soundButton(), quickButton(), make('p', { className: 'fine', textContent: QUICK })], actions);
   };
 
   $('help').onclick = () => help(daily || weekly ? 'daily' : match.mode);
@@ -458,8 +394,8 @@
   // —— 分到别的文件里的界面：出题、猜题、首页、结算、总成绩、玩法说明、档案、教学、认图标、谜题、词包 ——
   const app = {
     $, esc, make, say, button, names, clueRow, sheet, openSheet, toast, chime, record, keep, store, query, canHover, paint, hintOf, drawHome, dropCode, shareText, holdTaps,
-    begin, start, ask, replay, quickButton, QUICK, MATES, LEVEL, MODE, COUNT, isTwo, plain, unit, deckName, deckTitle, deckFor, bestOf, levelNow, isCard, dayName, streakText,
-    get invite() { return invite; }, get canSave() { return canSave; }, get riddles() { return riddles; }, get packs() { return packs; },
+    begin, start, ask, rematch, replay, quickButton, QUICK, MATES, LEVEL, MODE, COUNT, isTwo, plain, unit, deckName, deckTitle, deckFor, bestOf, levelNow, isCard, dayName, streakText,
+    get invite() { return invite; }, get canSave() { return L.canSave; }, get riddles() { return riddles; }, get packs() { return packs; },
     get daily() { return daily; }, get weekly() { return weekly; }, get shared() { return daily || weekly; }, // shared：人人同题的，不能漏题
     get match() { return match; }, get screen() { return screen; }, get rerun() { return rerun; }, get mate() { return mate; }, get result() { return result; }, get final() { return final; }, get drill() { return drill; },
     NAME, solo, byAi, ofAi, anyName, changeText, tip, speak, mark, ticket, save, show, DRAWN,
@@ -468,7 +404,7 @@
     goneHome: () => { if (screen === 'home') drawHome(); },
     playMini: () => { invite = null; dropCode(); record.level = 'mini'; keep(); $('solo').onclick(); }
   };
-  const UI = globalThis.TY.ui, edit = UI.edit(app), guess = UI.guess(app), home = UI.home(app), result = UI.result(app), cover = UI.cover(app), write = UI.write(app), drill = UI.drill(app), final = UI.final(app), help = UI.help(app), lesson = UI.lesson(app), quiz = UI.quiz(app), riddles = UI.riddle(app), packs = UI.packs(app);
+  const UI = globalThis.TY.ui, clock = UI.clock(app), edit = UI.edit(app), guess = UI.guess(app), home = UI.home(app), result = UI.result(app), cover = UI.cover(app), write = UI.write(app), drill = UI.drill(app), final = UI.final(app), help = UI.help(app), lesson = UI.lesson(app), quiz = UI.quiz(app), riddles = UI.riddle(app), packs = UI.packs(app);
   $('profile-go').onclick = UI.profile(app);
   $('notes').onclick = result.notebook;
   $('demo').onclick = $('learn').onclick = lesson;
@@ -479,14 +415,13 @@
   $('gift').onclick = packs.receive;
 
   // —— 启动：有没玩完的局就接着玩，主动回过首页的停在首页 ——
-  canSave = !!store(s => { s.setItem(KEY + ':t', '1'); s.removeItem(KEY + ':t'); return true; });
   const saved = restore();
   if (!saved) edit.drawGrid();
   if (invite && saved && S.code(match) === S.code(invite)) invite = null; // 这六题已经在玩或玩过
   if (!saved || away || invite || riddles.waiting() || packs.waiting()) show('home');
   else if (M.over(match)) wrapUp();
   else enter();
-  if (lastText && !saved) toast('上一局的存档已失效，请开新局');
+  if (L.broken && !saved) toast('上一局的存档已失效，请开新局');
   else if (query.has('six') && !S.decode(query.get('six'))) toast('这条链接里的题目读不出来，可以随机开局');
   else if (query.has('ask') && !riddles.waiting()) toast('这道谜题的链接不完整，请朋友重新发一次');
   else if (query.has('pack') && !packs.waiting()) toast('这个词包的链接不完整，请朋友重新发一次');

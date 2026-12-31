@@ -897,7 +897,7 @@ test('想得最不一样：先挑正好相反的，再看对上几个；放弃�
   const bare = clone(one); delete bare.apart; assert.equal(P.tidy([bare])[0].apart, null, '旧记录没有这一项');
   for (const bad of [3, [], ['x', [], []], ['x', ['nope'], ['red']], ['x', ['red'], ['constructor']], [1, ['red'], ['big']], ['x', ['red', 'red', 'red', 'red'], []]]) assert.equal(P.tidy([{ ...clone(one), apart: bad }])[0].apart, null, JSON.stringify(bad));
   const log = P.tidy([one, { ...one, id: '2', apart: ['冬天', ['hot', 'food'], ['cold']] }, { ...one, id: '3', apart: [words[1], ['red'], []] }]);
-  assert.deepEqual(P.apart(log), [{ word: words[1], a: ['red'], b: [], clash: false }, { word: '冬天', a: ['hot', 'food'], b: ['cold'], clash: true }]); assert.deepEqual(P.apart([{ mode: 'solo' }]), []);
+  assert.deepEqual(P.apart(log), [{ word: words[1], a: ['red'], b: [], clash: false, before: 0, later: null }, { word: '冬天', a: ['hot', 'food'], b: ['cold'], clash: true, before: 0, later: null }]); assert.deepEqual(P.apart([{ mode: 'solo' }]), []);
 });
 test('误会练习：示范说法先用词库里典型的，要绕着说时改考相关事物', () => {
   const D = require('../js/drill.js'), rng = s => { const r = () => { s = (s * 48271) % 2147483647; return s / 2147483647; }; r(); r(); return r; }; let n = 0, loose = 0, attrs = 0, fit = 0;
@@ -949,4 +949,19 @@ test('节日：补线索时先用独有的说法，重玩才换别的；其余�
   const g = GROUPS.find(x => x.id === 'festival'); assert.deepEqual(Object.values(BOOK).filter(w => w.sign.length).map(w => w.name).sort(), [...g.words].sort());
   const second = (seed, take) => { const groups = A.author(J.view(J.create(1, g.words, '春节', seed, M.LEVELS.normal, true), 'author'), 'normal', take).groups; let st = J.create(1, g.words, '春节', seed, M.LEVELS.normal, true); const act = (seat, a) => { st = ok(J.act(st, { id: 1, seq: st.seq, seat, ...a })); }; act('author', { type: 'publish', groups }); act('guesser', { type: 'guess', word: '生日' }); return A.author(J.view(st, 'author'), 'normal', take).groups[0].includes('read'); };
   const seeds = [...Array(40).keys()]; assert.ok(seeds.every(s => second(s, 0))); assert.ok(seeds.some(s => !second(s, 1)));
+});
+
+// —— 第 26 轮：从档案里再配一次 ——
+test('档案里再配：记得当时对上几个，再配的结果只记到这个搭档最近的一条；靠近了的不再列进来', () => {
+  const P = require('../js/profile.js'), g = (...a) => lay25(a), near = [g('person', 'love'), g('person', 'love')], foe = [g('feel', 'love', 'hot'), g('feel', 'love', 'cold')];
+  const m = twins(M.create({ id: 'x', mode: 'pair', seed: 5 }), [near, foe, near, near, near, near]), word = m.games[1].target, one = P.digest(m, '2026-12-31', '小林'), row = log => P.apart(log)[0];
+  assert.deepEqual(P.tidy(clone([one])), [one]); assert.deepEqual([row([one]).word, row([one]).before, row([one]).later], [word, 2, null]); assert.deepEqual(P.again(P.apart([one])), [{ word, before: 2 }]);
+  // 谜底组和相关事物用了同一个物类，也按两个算
+  const twice = [lay25(['person', 'hot'], ['person']), lay25(['person', 'cold'], ['person'])]; assert.equal(row([P.digest(twins(M.create({ id: 'x', mode: 'pair', seed: 5 }), [twice]), '2026-12-31')]).before, 2);
+  const log = [{ ...one, id: '1' }, { ...one, id: '2' }, { ...one, id: '3', mate: '阿明' }], set = (n, mate = '小林', from = log) => P.settle(from, [{ word, before: 2, now: n }], mate);
+  assert.deepEqual(set(3).map(x => x.later), [undefined, 3, undefined]); assert.equal(log[1].later, undefined, '不改原来的'); assert.deepEqual(P.tidy(clone(set(3))), set(3));
+  assert.equal(set(null), log, '放弃的不记'); assert.equal(set(3, '别人'), log); const done = set(3); assert.equal(set(3, '小林', done), done, '重复打开总成绩不再改');
+  assert.deepEqual(P.again(P.apart(P.withMate(done, '小林'))), []); assert.deepEqual(P.again(P.apart(P.withMate(set(1), '小林'))), [{ word, before: 1 }], '更远了的还能再配，按最近一次算'); assert.deepEqual(P.again(P.apart(P.withMate(set(2), '小林'))), [{ word, before: 2 }]);
+  for (const later of [-1, 4, 1.5, '2', null]) assert.equal('later' in P.tidy([{ ...one, later }])[0], false); assert.equal('later' in P.tidy([{ ...one, apart: null, later: 2 }])[0], false);
+  assert.deepEqual(P.again([{ word: '词表里没有的词', before: 0, later: null }]), []); const many = M.pairPlan(5).map(q => ({ word: q.target, before: 0, later: null })); assert.equal(P.again(many).length, M.REDO); assert.ok(M.create({ id: 'y', mode: 'pair', seed: 1, redo: P.again(many) }));
 });

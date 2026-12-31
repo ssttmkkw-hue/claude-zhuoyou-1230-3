@@ -390,3 +390,14 @@ test('分开两个词：同组里大多一个属性就压过全部候选，不�
   assert.ok(clear / n > 0.7, `${clear}/${n}`);
   assert.equal(A.part('春节', '生日').attr, 'read');
 });
+
+/* —— 第 26 轮：一个图标不够时给两个 —— */
+test('分开两个词：单用一个压不过全部候选时给两个属性，照着放谜底唯一领先，不用绕弯的；进阶的候选词也一样', () => {
+  const all = GROUPS.flatMap(g => g.words), tally = (racks) => { let n = 0, two = 0, none = 0; racks.forEach(([a, words]) => words.filter(b => b !== a).forEach(b => {
+    const { attr, cls, both } = A.part(a, b, words), lead = (...g) => { const s = snap(...g); return Math.min(...words.filter(w => w !== a).map(w => A.score(a, s).total - A.score(w, s).total)); }, c = BOOK[a].cls, row = (...ids) => [...ids, null, null, null].slice(0, 4); n++;
+    const alone = (attr && lead(row(c, attr)) > 0) || (cls && lead(row(c), row(cls)) > 0);
+    if (both) { two++; assert.ok(!alone, `${a} ${b}`); assert.ok(both.length === 2 && both[0] !== both[1] && lead(row(c, ...both)) > 0, `${a} ${b} ${both}`); assert.ok(both.every(id => !BOOK[a].loose.includes(id))); } else if (!alone) none++;
+  })); return { n, two, none }; };
+  const same = tally(GROUPS.flatMap(g => g.words.map(w => [w, g.words]))), hard = tally(all.map((w, i) => [w, A.rack(w, all, i)]));
+  assert.ok(same.two > 50 && same.none === 0, JSON.stringify(same)); assert.ok(hard.none / hard.n < 0.01, JSON.stringify(hard));
+});

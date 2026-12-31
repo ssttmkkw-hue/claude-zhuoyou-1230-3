@@ -527,3 +527,6 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 
 /* —— 第 25 轮：再配一次 —— */
 .closer { font-weight: 600; color: var(--teal); }
+
+/* —— 第 26 轮：档案里再配一次 —— */
+.apart .later { margin: 4px 0 0; font-size: 14px; color: var(--teal); }

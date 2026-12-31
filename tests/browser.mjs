@@ -113,6 +113,11 @@ try {
   /* 让页面的时钟快进，省得真等。skipTime 另等一拍，好让限时的读秒跟上 */
   const warp = ms => ev(`(()=>{const p=performance;window.__skip=(window.__skip||0)+${ms};if(!window.__now){window.__now=p.now.bind(p);p.now=()=>window.__now()+window.__skip}})()`);
   const skipTime = async ms => { await warp(ms); await sleep(260); };
+  /* 连点：点的时候把页面的时钟停住。真等的话，机器一慢，几下之间就超过了连点保护的时间 */
+  const mash = async (p, n = 2) => {
+    await ev(`(()=>{const p=performance,t=p.now();window.__run=p.now;p.now=()=>t})()`);
+    try { for (let i = 0; i < n; i++) await tapAt(p); } finally { await ev(`performance.now=window.__run;0`); }
+  };
   const settle = () => warp(380); // 过掉换屏、弹层和换类别后的连点保护。直接拨页面的时钟，不真等，全部项目省下一大半时间
   const grid = () => ev(`[...document.querySelectorAll('#slots .row')].map(r=>[...r.querySelectorAll('.slot')].map(b=>b.dataset.icon||'').join()).join('|')`);
   const isOpen = () => ev(`document.getElementById('sheet').open`);
@@ -199,14 +204,14 @@ try {
 
     await check(`${V} 误触：双击、滑离、长按后抬手`, async () => {
       const p = await at(icon('animal'));
-      await tapAt(p); await tapAt(p);
+      await mash(p);
       assert.equal(await grid(), 'animal,,,|,,,|,,,', '双击物类误放了属性');
       await settle();
       const q = await at(icon('bw'));
-      await tapAt(q); await tapAt(q);
+      await mash(q);
       assert.equal(await grid(), 'animal,bw,,|,,,|,,,'); assert.match(await toastText(), /已有/);
       await tap(slot(0, 2)); await tap(icon('spot'));
-      const s1 = await at(slot(0, 1)); await tapAt(s1); await tapAt(s1);
+      const s1 = await at(slot(0, 1)); await mash(s1);
       assert.equal(await grid(), 'animal,,spot,|,,,|,,,', '双击误删相邻图标');
       const before = await grid(), r = await at(icon('red'));
       await down(r); await move({ x: r.x, y: r.y - 60 }); await sleep(550); await up(); await sleep(50);
@@ -292,12 +297,12 @@ try {
   });
   await check('连点：确认猜测只算一次，发布键连点不会直接发布', async () => {
     await skipToSecond(); await go('#choices [data-word=面条]');
-    const p = await at('#confirm'); await tapAt(p); await tapAt(p); await tapAt(p);
+    const p = await at('#confirm'); await mash(p, 3);
     assert.match(await text('#guess-title'), /还能猜 2 次/);
-    await go('#choices [data-word=香蕉]'); const q = await at('#confirm'); await tapAt(q); await tapAt(q);
+    await go('#choices [data-word=香蕉]'); const q = await at('#confirm'); await mash(q);
     assert.equal(await screen(), 'done', '连点跳过了结算');
     await load(); await tap(icon('animal')); await settle();
-    const c = await at('#check'); await tapAt(c); await tapAt(c);
+    const c = await at('#check'); await mash(c);
     assert.equal(await isOpen(), true); assert.equal(await screen(), 'edit');
   });
   await check('没选词不能确认；猜词页可看词义；放弃可取消，确认后 0 分', async () => {
@@ -342,7 +347,7 @@ try {
   await check('同一种子重开，AI 的选择相同；连点发布确认只算一次', async () => {
     const run = async () => {
       await load(); await tap(icon('animal')); await settle(); await tap('#tabs button:nth-child(5)'); await tap(icon('fast'));
-      await tap('#check'); await settle(); const p = await at('#sheet-actions button:last-child'); await tapAt(p); await tapAt(p); await tapAt(p);
+      await tap('#check'); await settle(); const p = await at('#sheet-actions button:last-child'); await mash(p, 3);
       assert.match(await text('#cover-text'), /还能再猜 2 次/); return text('#cover-title');
     };
     assert.equal(await run(), await run());
@@ -430,7 +435,7 @@ try {
     assert.match(await toastText(), /无法续玩/); assert.equal(await grid(), 'animal,,,|,,,|,,,'); assert.equal(await ev(`localStorage.getItem('tubiao-fanyishe:match')`), null);
   });
   await check('连点「下一题」只前进一题', async () => {
-    await giveUp(); await settle(); const p = await at('#go'); await tapAt(p); await tapAt(p); await tapAt(p);
+    await giveUp(); await settle(); const p = await at('#go'); await mash(p, 3);
     assert.match(await text('#status'), /第 2\/6 题/); assert.equal(await screen(), 'guess'); assert.match(await text('#guess-title'), /还能猜 3 次/);
   });
   // —— 第 5 轮：难度、例子、最好成绩与多标签页 ——
@@ -1091,7 +1096,7 @@ try {
       const six = M.plan(SEED)[0].words, clue = (cls, ...attrs) => [{ no: 1, cls, attrs }], code = R18.encodeSet([{ target: '糖葫芦', topic: '吃喝', words: [], snapshot: clue('food', 'red') }, { target: '熊猫', topic: '不限', words: six, snapshot: clue('animal', 'bw') }, { target: '<b>师傅', topic: '不限', words: [], snapshot: clue('person', 'old') }]);
       await load(SEED, null); await riddleAt(code); assert.equal(await title(), '朋友的谜题 · 第 1/3 道'); assert.ok(!/糖葫芦|熊猫|师傅/.test(await ev(`document.documentElement.outerHTML`))); await audit('一组第 1 道'); await shot(`${w}-set-1`); await type('#riddle-pen', '山楂'); await go('#sheet-actions button:last-child'); await tapAt({ x: w / 2, y: h - 8 }); assert.equal(await isOpen(), false); await settle(); await audit('猜到一半的首页'); assert.match(await text('#riddle'), /接着猜.*第 1\/3 道/);
       await riddleAt(code); assert.match(await text('#riddle-say'), /不是「山楂」.*还能猜 2 次/); await type('#riddle-pen', '糖葫芦'); await go('#sheet-actions button:last-child'); assert.equal(await title(), '猜中了，是「糖葫芦」'); assert.match(await text('#riddle-say'), /第 1\/3 道。第 2 次猜中，得 2 分/); await settle(); await audit('一组揭晓'); await shot(`${w}-set-hit`);
-      const next = await at('#sheet-actions button:last-child'); await tapAt(next); await tapAt(next); assert.equal(await title(), '朋友的谜题 · 第 2/3 道', '连点不会翻过去'); await settle(); await audit('一组第 2 道'); assert.ok(!(await ev(`document.documentElement.outerHTML`)).includes('师傅')); await tap('#riddle-box [data-word=熊猫]'); await go('#sheet-actions button:last-child');
+      const next = await at('#sheet-actions button:last-child'); await mash(next); assert.equal(await title(), '朋友的谜题 · 第 2/3 道', '连点不会翻过去'); await settle(); await audit('一组第 2 道'); assert.ok(!(await ev(`document.documentElement.outerHTML`)).includes('师傅')); await tap('#riddle-box [data-word=熊猫]'); await go('#sheet-actions button:last-child');
       await type('#riddle-pen', '老人'); await go('#sheet-actions button:last-child'); await go('#sheet-actions button:first-child'); assert.equal(await title(), '谜底是「<b>师傅」'); await go('.rkeys button'); assert.match(await text('#riddle-say'), /第 1 次猜中，得 3 分/); await riddleAt(code); assert.match(await text('#riddle-say'), /第 3\/3 道。第 1 次猜中/); await go('#sheet-actions button:last-child');
       assert.equal(await title(), '猜完了：8 / 9 分'); assert.ok(!(await ev('location.href')).includes('ask=')); await settle(); await audit('一组总成绩'); await shot(`${w}-set-total`); assert.equal(await ev(`document.querySelectorAll('#riddle-box .brow').length`), 3); assert.equal(await ev(`localStorage.getItem('tubiao-fanyishe:asked')`), null); await go('#sheet-actions button:nth-child(2)'); assert.match(await box(), /3 道图标谜题，我得了 8\/9 分（2 3 3）/); assert.ok(!/糖葫芦|熊猫|师傅/.test(await box())); await tap('#sheet-actions button'); assert.equal(await ev(`document.getElementById('riddle').hidden`), true);
     });
@@ -1204,7 +1209,7 @@ try {
     const entry = (id, mode, traps, mate = '') => ({ id, mode, level: 'normal', day: '2026-12-30', sum: 9, mine: [3, 2, 1, 7], theirs: mode === 'solo' ? [3, 3, 2, 8] : null, same: null, best: null, mate, said: [], traps });
     await check(`${V} 常被误会的图标：猜错的一局打完，结算给出分开的说法，档案里汇总，教过就不再列`, async () => {
       const seed = PANDAS.find(s => { const g = M.plan(s)[0]; return g.words.includes('老虎'); }); await load(seed); await tap(icon('animal')); await settle(); await tap('#tabs button:nth-child(2)'); await tap(icon('stripe')); await publish(); assert.equal(await screen(), 'cover'); assert.ok(!/分开，可以/.test(await text('#cover')), '还没猜完，不给说法');
-      const wrong = (await text('#cover-title')).match(/「(.+)」/)[1]; await go('#take'); await giveUp(); assert.match(await text('#ledger'), new RegExp(`要和「${wrong}」分开，可以用「.+」，或加一组「.+」。`)); await settle(); await audit('结算里的说法'); await shot(`${w}-part`);
+      const wrong = (await text('#cover-title')).match(/「(.+)」/)[1]; await go('#take'); await giveUp(); assert.match(await text('#ledger'), new RegExp(`要和「${wrong}」分开，可以用「.+」，或加一组「.+」。(想和另外五个词都分开，把「.+」「.+」一起用。)?`)); await settle(); await audit('结算里的说法'); await shot(`${w}-part`);
       for (let i = 1; i < 6; i++) { await go('#go'); if (await screen() === 'edit') await giveUp(); else { await go('#menu'); await tap('#sheet-actions button:nth-child(2)'); await tap('#sheet-actions button:last-child'); } }
       await go('#go'); assert.deepEqual((await saved('record')).log[0].traps, [['熊猫', wrong, 'stripe', '']]); await go('#home-go'); await go('#profile-go'); await settle(); assert.match(await text('.traps'), new RegExp(`条纹1 次说「熊猫」时用它，被猜成「${wrong}」。要和`)); await ev(`document.querySelector('.traps').scrollIntoView()`); await audit('误会的图标'); await shot(`${w}-traps`); await tap('#sheet-actions button:last-child');
       await go('#resume'); await go('#board button'); await go('#sheet .teach button'); await go('#sheet-actions button'); await go('#home-go'); await go('#profile-go'); assert.equal(await ev(`!!document.querySelector('.traps')`), false, '教过的不再列');
@@ -1284,7 +1289,7 @@ try {
       assert.equal(await text('#ledger .closer'), '上次对上 2 个，这次 3 个，靠近了。'); await settle(); await audit('再配揭晓'); await shot(`${w}-redo-done`); await open(); assert.equal(await screen(), 'done');
       await go('#go'); await both(['person'], ['tool']); assert.equal(await text('#ledger .closer'), '上次对上 0 个，这次 0 个，没有变。'); await go('#go');
       assert.equal(await text('#final-title'), '2 个词，靠近了 1 个'); assert.deepEqual(await ev(`[...document.querySelectorAll('#board .chain small')].map(e=>e.textContent)`), ['上次对上 2 个，这次 3 个，靠近了', '上次对上 0 个，这次 0 个，没有变']); await settle(); await audit('再配结果'); await shot(`${w}-redo-final`);
-      const now = await saved('record'); assert.deepEqual([now.log, now.best, now.pairs], [log, best, pairs], '不进档案、不改最好成绩'); await go('#board .chain'); assert.equal(await title(), `「${words[1]}」：靠近了`); assert.match(await text('#sheet .closer'), /靠近了/); await settle(); await audit('再配回看'); await tap('#sheet-actions button');
+      const now = await saved('record'); assert.deepEqual([now.log, now.best, now.pairs], [[{ ...log[0], later: 3 }], best, pairs], '不另记一局、不改最好成绩'); assert.match(await text('#final-text'), /靠近没有记在/); await go('#board .chain'); assert.equal(await title(), `「${words[1]}」：靠近了`); assert.match(await text('#sheet .closer'), /靠近了/); await settle(); await audit('再配回看'); await tap('#sheet-actions button');
       await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /再配一次：2 个词，靠近了 1 个/); assert.ok(!msg.includes('six=') && !words.some(x => msg.includes(x))); await tap('#sheet-actions button');
       await open(); if (await screen() === 'done') await go('#go'); assert.equal(await text('#rematch'), '聊过了，把这 1 个词再配一次'); await go('#rematch'); assert.match(await text('#cover-text'), /上次对上 0 个/); await go('#take'); await giveUp(); await go('#go'); assert.equal(await text('#final-title'), '还是各想各的'); assert.equal(await ev(`!!document.getElementById('rematch')`), false);
       await go('#fresh'); assert.match(await text('#status'), /第 1\/6 题/);
@@ -1295,6 +1300,27 @@ try {
       await leg('脚踏车', '自行车', '自行车'); await go('#go'); await leg('卖火柴的小女孩', '生日蛋糕', '热带雨林里的瀑布'); await go('#go'); await leg('月亮', '灯泡', '月亮'); await go('#go');
       assert.equal(await text('#oops'), '传得最离谱的一条：第 2 条，「卖火柴的小女孩」变了 2 次，成了「热带雨林里的瀑布」。头一次变样时，乙想说「卖火柴的小女孩」，丙看成「生日蛋糕」，问问是哪个图标惹的。'); await ev(`document.getElementById('oops').scrollIntoView({block:'end'})`); await settle(); await audit('最离谱的一条'); await shot(`${w}-wild`);
       await tap('#board .chain:nth-of-type(2)'); await go('#sheet .same-btn[data-leg="0"]'); await go('#sheet .same-btn[data-leg="1"]'); await tap('#sheet-actions button'); assert.match(await text('#oops'), /第 1 条，「脚踏车」变了 1 次，成了「自行车」。变样时，甲/);
+    });
+  }
+  // —— 第 26 轮：从档案里再配一次、两个图标的说法 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    const V = `${w}×${h}`;
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${V} 档案里再配一次：选好搭档才能配，没打完的局先问，结果标在档案里，靠近了的不再列`, async () => {
+      const [a, b, c] = M.pairPlan(SEED).map(q => q.target), both = async (x, y) => { await go('#take'); await lay(...x); await done3(); await go('#take'); await lay(...y); await done3(); };
+      const one = (id, mate, word, n) => ({ id, mode: 'pair', level: 'normal', day: '2026-12-30', sum: 6, same: [6, 6], mate, said: n ? [[word, ['feel', 'love'].slice(0, n)]] : [], traps: [], best: null, mine: null, theirs: null, apart: [word, ['cold'], ['hot']] });
+      const later = () => ev(`[...document.querySelectorAll('.apart li')].map(e=>(e.querySelector('.later')||{}).textContent||'')`), fits = async where => assert.deepEqual(await ev(`[...document.querySelectorAll('#profile *')].filter(e=>{const r=e.getBoundingClientRect();return !e.classList.contains('read')&&(r.left<0||r.right>innerWidth)||e.tagName==='BUTTON'&&(r.width<44||r.height<44)}).map(e=>e.textContent)`), [], where), door = () => ev(`(document.getElementById('rematch')||{}).textContent||''`), see = () => ev(`document.querySelector('.apart').scrollIntoView({block:'start'})`);
+      await load(SEED, null); await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ log: [one('1', '小林', a, 0), one('2', '小林', b, 2), one('3', '阿明', c, 1)] }))})`); await open(); await tap('#solo'); await go('#menu'); await tap('#sheet-actions button:last-child');
+      await go('#profile-go'); assert.equal(await door(), ''); assert.match(await text('#profile'), /想再配一次，先在最上面选好和谁玩/); await see(); await settle(); await fits('没选搭档'); await tap('#profile .chips button:nth-child(3)'); await settle(); assert.equal(await door(), '把这 2 个词再配一次'); await see(); await settle(); await fits('档案里的再配'); await shot(`${w}-again-door`);
+      await tap('#rematch'); assert.equal(await title(), '开始新的一局？'); await tap('#sheet-actions button:last-child'); await settle(); assert.match(await text('#cover-title'), /小林|甲/); assert.match(await text('#cover-text'), new RegExp(`再配一次「${b}」，上次对上 2 个`));
+      await both(['feel', 'love', 'hot'], ['feel', 'love', 'hot']); await go('#go'); await both(['person'], ['tool']); await go('#go'); assert.match(await text('#final-text'), /靠近没有记在「个人档案」里/); await settle(); await audit('再配总成绩'); await open(); assert.equal(await screen(), 'final');
+      const { log, last } = await saved('record'); assert.deepEqual(log.map(x => x.later), [0, 3, undefined]); assert.equal(log.length, 3); assert.equal(last, 'pair');
+      await go('#home-go'); await go('#profile-go'); await settle(); await tap('#profile .chips button:nth-child(3)'); await settle(); assert.deepEqual(await later(), ['✓ 当时对上 2 个，再配对上 3 个，靠近了', '当时对上 0 个，再配对上 0 个，没有变']); assert.equal(await door(), `再配一次「${a}」`); await see(); await settle(); await fits('档案里的结果'); await shot(`${w}-again-done`);
+      await tap('#rematch'); await settle(); assert.match(await text('#status'), /第 1\/1 题/); await both(['person', 'love'], ['person', 'love']); await go('#go'); await go('#home-go'); await go('#profile-go'); await settle(); await tap('#profile .chips button:nth-child(3)'); await settle(); assert.equal(await door(), ''); assert.match((await later())[1], /^✓ 当时对上 0 个，再配对上 2 个，靠近了$/);
+    });
+    await check(`${V} 一个图标分不开全部候选时，结算里给出两个一起用的说法，放得下`, async () => {
+      const line = ['animal', 'bw', null, null], none = [null, null, null, null], hit = PANDAS.find(s => { const m = M.create({ id: 'x', mode: 'solo', seed: s }), v = M.view(m, 'author'), r = M.act(m, { id: v.id, seq: v.seq, seat: 'author', type: 'publish', groups: [line, none, none] }), g = M.view(r.state, 'author'); return g.guesses.length && g.guesses[0].word !== '熊猫' && A23.part('熊猫', g.guesses[0].word, g.words).both; });
+      await load(hit); await tap(icon('animal')); await settle(); await tap(icon('bw')); await publish(); await go('#take'); await giveUp(); assert.match(await text('#ledger .part'), /想和另外五个词都分开，把「[^」]+」「[^」]+」一起用。$/); await ev(`document.querySelector('#ledger .part').scrollIntoView({block:'center'})`); await settle(); await audit('两个一起用'); await shot(`${w}-both`);
     });
   }
   await check('少加载一个文件时提示重新加载，点了就恢复，进度还在', async () => {

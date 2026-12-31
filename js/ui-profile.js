@@ -26,11 +26,14 @@
   /* 想得最不一样的词：上一局聊过没有都行，下次见面有话说。甲乙每局可能换人坐，所以不写谁选了哪个 */
   const APART = 3;
   function apart(log) {
-    const rows = P.apart(log);
+    const rows = P.apart(log), shown = rows.slice(0, APART), redo = P.again(shown), people = [...new Set(log.filter(x => x.mode === 'pair').map(x => x.mate))];
     if (!rows.length) return [];
     const list = make('ul', { className: 'apart' }), side = ids => (ids.length ? ids.map(id => `<span>${svg(id)}${ICONS[id].name}</span>`).join('') : '<em>没有另选</em>');
-    list.append(...rows.slice(0, APART).map(({ word, a, b, clash }) => make('li', {}, `<b>${esc(word)}</b>${clash ? '<small>正好相反</small>' : ''}<div>${side(a)}<i aria-hidden="true">↔</i><span class="read">对面是</span>${side(b)}</div>`)));
-    return [make('h3', { textContent: '想得最不一样的词' }), say(`默契挑战里各选各的，下次见面可以问问为什么${rows.length > APART ? `。列出最近 ${APART} 个` : ''}。`), list];
+    list.append(...shown.map(({ word, a, b, clash, before, later }) => make('li', {}, `<b>${esc(word)}</b>${clash ? '<small>正好相反</small>' : ''}<div>${side(a)}<i aria-hidden="true">↔</i><span class="read">对面是</span>${side(b)}</div>${later === null ? '' : `<p class="later">${later > before ? '✓ ' : ''}当时对上 ${before} 个，再配对上 ${later} 个，${later > before ? '靠近了' : later < before ? '更远了' : '没有变'}</p>`}`)));
+    const go = make('button', { type: 'button', id: 'rematch', className: 'drill-go', textContent: redo.length > 1 ? `把这 ${redo.length} 个词再配一次` : `再配一次「${(redo[0] || {}).word}」`, onclick: () => { sheet.close(); app.rematch(redo, people[0]); } });
+    // 几个搭档混在一起时，不知道这次和谁配
+    const door = !redo.length ? [] : people.length > 1 ? [make('p', { className: 'fine', textContent: '想再配一次，先在最上面选好和谁玩。' })] : [go];
+    return [make('h3', { textContent: '想得最不一样的词' }), say(`默契挑战里各选各的，下次见面可以问问为什么${rows.length > APART ? `。列出最近 ${APART} 个` : ''}。`), list, ...door];
   }
   /* 容易误会的图标：说哪个词时用了它，被看成了什么，再给一个分得开的说法 */
   const TRAPS = 5, CASES = 2;

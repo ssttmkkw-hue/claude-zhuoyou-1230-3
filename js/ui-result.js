@@ -6,8 +6,8 @@
   const { $, esc, make, say, clueRow, sheet, openSheet, toast, speak, record, keep, isTwo, isCard, NAME, solo, byAi, ofAi, anyName } = app;
   // —— 解释：按公开词义资料重算某一版，逐图标对照两个词 ——
   const level0 = ranking => ranking[0].total;
-  /* 怎么把谜底和猜错的词分开，用在题目结束后的建议里 */
-  const partText = (target, wrong, words) => { const { attr, cls } = A.part(target, wrong, words), list = [attr && `用「${ICONS[attr].name}」`, cls && `加一组「${ICONS[cls].name}」`].filter(Boolean); return list.length ? `要和「${wrong}」分开，可以${list.join('，或')}。` : ''; };
+  /* 怎么把谜底和猜错的词分开，用在题目结束后的建议里。给了这一题的候选词，才说怎么和另外五个都分开 */
+  const partText = (target, wrong, words) => { const { attr, cls, both } = A.part(target, wrong, words), list = [attr && `用「${ICONS[attr].name}」`, cls && `加一组「${ICONS[cls].name}」`].filter(Boolean); return list.length ? `要和「${wrong}」分开，可以${list.join('，或')}。${both && words ? `想和另外五个词都分开，把${both.map(id => `「${ICONS[id].name}」`).join('')}一起用。` : ''}` : ''; };
   function explain(v, i, target, r) {
     const { word, ok } = v.guesses[i];
     const { ranking } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) }, ofAi(r) ? app.match.taught : {});
