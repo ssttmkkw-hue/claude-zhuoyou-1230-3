@@ -29,17 +29,20 @@
     const [mine, other] = [c.target, c.wrong].map(w => A.score(w, clue, taught).total - A.score(w, [main([])], taught).total);
     return { id, mine, other, kind: mine - other >= CLEAR ? 'right' : mine > other ? 'close' : mine < other ? 'worse' : mine > 0 ? 'both' : 'none' };
   }
-  /* 一道题：四个图标同属物类或同属属性，只有一个分得开。干扰项先用两个词都说得通的和更像另一个词的，凑不够再用都对不上的。出不成题返回 null */
+  /* 说法有多顺：常用属性和相关事物 0，词库原有的 1，后来补认、多半要绕一下的 2 */
+  const plain = (w, id) => (w.attrs.includes(id) || ICONS[id].kind === 'class' ? 0 : w.loose.includes(id) ? 2 : 1);
+  /* 一道题：四个图标同属物类或同属属性，只有一个分得开。正确的那个挑最顺口的，属性要绕着说时改考相关事物。干扰项先用两个词都说得通的和更像另一个词的，凑不够再用都对不上的。出不成题返回 null */
   function question(c, taught, random) {
     const w = BOOK[c.target], make = kind => {
       const good = kind === 'attr' ? [...w.attrs, ...w.also] : w.links.map(l => l.cls);
       const all = shuffle(Object.keys(ICONS).filter(id => ICONS[id].kind === kind && id !== c.id && id !== c.cls), random).map(id => weigh(c, id, taught));
-      const right = all.find(x => x.kind === 'right' && good.includes(x.id)), tempting = all.filter(x => x.kind === 'both' || x.kind === 'worse');
+      const right = all.filter(x => x.kind === 'right' && good.includes(x.id)).sort((a, b) => plain(w, a.id) - plain(w, b.id))[0], tempting = all.filter(x => x.kind === 'both' || x.kind === 'worse');
       const wrong = [...tempting.slice(0, CHOICES - 1), ...all.filter(x => x.kind === 'none')].slice(0, CHOICES - 1);
-      return right && wrong.length === CHOICES - 1 ? { ...c, kind, right: right.id, options: shuffle([right, ...wrong], random) } : null;
+      return right && wrong.length === CHOICES - 1 ? { ...c, kind, right: right.id, loose: plain(w, right.id) > 1, options: shuffle([right, ...wrong], random) } : null;
     };
     const kinds = shuffle(['attr', 'class'], random);
-    return make(kinds[0]) || make(kinds[1]);
+    const made = kinds.map(make).filter(Boolean);
+    return made.find(q => !q.loose) || made[0] || null;
   }
   /* 没练会的先出，一轮最多五题 */
   function create(cases, done, taught, random) {

@@ -1,7 +1,7 @@
 /* 单题结算的界面：每一版的依据、AI 怎么算分、教 AI 和 AI 笔记，几种玩法各有各的写法。换题在 app.js。app 是 app.js 交来的公用工具 */
 (function (root) {
   'use strict';
-  const T = root.TY, { icons: { ICONS, svg }, words: { BOOK }, judge: J, ai: A, match: M } = T;
+  const T = root.TY, { icons: { ICONS, svg }, words: { BOOK }, judge: J, ai: A, match: M, apart: X } = T;
   T.ui = Object.assign(T.ui || {}, { result: app => {
   const { $, esc, make, say, clueRow, sheet, openSheet, toast, speak, record, keep, isTwo, isCard, NAME, solo, byAi, ofAi, anyName } = app;
   // —— 解释：按公开词义资料重算某一版，逐图标对照两个词 ——
@@ -121,7 +121,9 @@
       out.push(box);
     });
     const odd = same && v.snapshots.map((snap, i) => snap.flatMap(c => [c.cls, ...c.attrs].filter(id => !same[i ? 'b' : 'a'].includes(`${c.no}:${id}`)))[0]);
-    if (odd && odd.some(Boolean)) out.push(make('p', { className: 'talk', textContent: '聊一聊：' + odd.map((id, i) => id && `${who[i]}为什么选「${ICONS[id].name}」？`).filter(Boolean).join('') }));
+    const foes = same && X.clash(...v.snapshots);
+    if (foes) out.push(make('p', { className: 'talk', textContent: `聊一聊：说到「${v.target}」，${who[0]}想到「${ICONS[foes[0]].name}」，${who[1]}想到「${ICONS[foes[1]].name}」，正好相反。各是怎么想的？` }));
+    else if (odd && odd.some(Boolean)) out.push(make('p', { className: 'talk', textContent: '聊一聊：' + odd.map((id, i) => id && `${who[i]}为什么选「${ICONS[id].name}」？`).filter(Boolean).join('') }));
     return out;
   }
 

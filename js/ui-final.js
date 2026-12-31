@@ -1,7 +1,7 @@
 /* 总成绩的界面：过关与名次、逐题回看、几个亮点、发给朋友的战绩。重玩和换题在 app.js。app 是 app.js 交来的公用工具 */
 (function (root) {
   'use strict';
-  const T = root.TY, { icons: { ICONS, svg }, judge: J, match: M, profile: P } = T;
+  const T = root.TY, { icons: { ICONS, svg }, judge: J, match: M, profile: P, apart: X } = T;
   T.ui = Object.assign(T.ui || {}, { final: app => {
   const { $, esc, make, say, names, openSheet, record, keep, plain, LEVEL, MODE, COUNT, deckName, deckTitle, dayName, streakText, shareText, NAME, solo, anyName } = app;
   const { ledger, relayWords, relayName, relayEnd } = app.result;
@@ -59,7 +59,7 @@
     if (app.match.mode === 'pair') {
       const { best } = M.recap(app.match), box = make('div', { id: 'recap' }), all = M.results(app.match).filter(x => x.points === 3).length;
       box.append(facts([accord(), [`${all} 题`, '三个全对上']]), say(best ? `最合拍的一题：「${best.target}」，都选了${best.icons.map(id => `「${ICONS[id].name}」`).join('')}。` : '这一局一个都没对上。点开每题，聊聊各自是怎么想的。'));
-      return [box];
+      return [box, ...apartBox()];
     }
     if (app.match.mode === 'few') {
       const tale = M.story(app.match), missed = app.match.games.reduce((n, g) => n + g.guesses.filter(x => x.word === J.NOBODY).length, 0);
@@ -77,6 +77,13 @@
     return [recapOf(out), ...oopsBox(tale)];
   }
   const recapOf = out => { const box = make('div', { id: 'recap' }); box.append(...out); return box; };
+  /* 默契挑战：想得最不一样的一题，留个话头，也放在六题下面 */
+  function apartBox() {
+    const x = X.farthest(app.match);
+    if (!x) return [];
+    const list = ids => ids.map(id => `「${ICONS[id].name}」`).join(''), side = i => (x.odd[i].length ? `${NAME[M.SEATS[i]]}选了${list(x.odd[i])}` : `${NAME[M.SEATS[i]]}没有另选`);
+    return [make('div', { id: 'oops', textContent: `想得最不一样的一题：第 ${x.round + 1} 题「${x.target}」，除了一样的，${side(0)}，${side(1)}。${x.clash ? `${list([x.clash[0]])}和${list([x.clash[1]])}正好相反，` : ''}问问对方是怎么想的。`.replace(x.points ? '' : '除了一样的，', '') })];
+  }
   /* 放在六题下面，小屏先看全六题 */
   function oopsBox({ oops }) {
     if (!oops) return [];

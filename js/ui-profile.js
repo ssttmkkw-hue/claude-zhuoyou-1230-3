@@ -23,6 +23,15 @@
     list.append(...rows.slice(0, LEX).map(({ id, words }) => make('li', {}, `${svg(id)}<b>${ICONS[id].name}</b><span>${words.slice(0, LEX_WORDS).map(esc).join('、')}${words.length > LEX_WORDS ? ` 等 ${words.length} 个` : ''}</span>`)));
     return [make('h3', { textContent: '默契词典' }), say(`你们用这些图标说通过的词${rows.length > LEX ? `，列出最常用的 ${LEX} 个图标` : ''}。`), list];
   }
+  /* 想得最不一样的词：上一局聊过没有都行，下次见面有话说。甲乙每局可能换人坐，所以不写谁选了哪个 */
+  const APART = 3;
+  function apart(log) {
+    const rows = P.apart(log);
+    if (!rows.length) return [];
+    const list = make('ul', { className: 'apart' }), side = ids => (ids.length ? ids.map(id => `<span>${svg(id)}${ICONS[id].name}</span>`).join('') : '<em>没有另选</em>');
+    list.append(...rows.slice(0, APART).map(({ word, a, b, clash }) => make('li', {}, `<b>${esc(word)}</b>${clash ? '<small>正好相反</small>' : ''}<div>${side(a)}<i aria-hidden="true">↔</i><span class="read">对面是</span>${side(b)}</div>`)));
+    return [make('h3', { textContent: '想得最不一样的词' }), say(`默契挑战里各选各的，下次见面可以问问为什么${rows.length > APART ? `。列出最近 ${APART} 个` : ''}。`), list];
+  }
   /* 容易误会的图标：说哪个词时用了它，被看成了什么，再给一个分得开的说法 */
   const TRAPS = 5, CASES = 2;
   function traps(log, title, ai, back) {
@@ -80,7 +89,7 @@
       out.push(tabs);
     }
     if (two.games) out.push(make('h3', { textContent: `两个人 · ${two.games} 局` }), statTable([['两人轮流', two.all]]));
-    if (pair.games) out.push(make('h3', { textContent: `默契挑战 · ${pair.games} 局` }), say(`平均每题对上 ${avg(pair.each)} 个图标，最好一局 ${pair.best} 分。`));
+    if (pair.games) out.push(make('h3', { textContent: `默契挑战 · ${pair.games} 局` }), say(`平均每题对上 ${avg(pair.each)} 个图标，最好一局 ${pair.best} 分。`), ...apart(some));
     out.push(...bestClues(two.top, '两人最精炼的线索'));
     out.push(...lexicon(some), ...traps(some.filter(x => x.mode === 'duo'), '你们之间容易误会的图标', false, () => profile(who)));
     if (ai.games) out.push(make('h3', { textContent: `和 AI · ${ai.games} 局` }), statTable([['你', ai.mine], ['AI', ai.theirs]]), ...bestClues(ai.top, '你给 AI 最精炼的线索'), ...traps(some.filter(x => x.mode === 'solo'), 'AI 容易误会的图标', true, () => profile(who)));

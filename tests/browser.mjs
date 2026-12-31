@@ -1251,6 +1251,25 @@ try {
       const bad = Object.keys(ICON23).find(x => ICON23[x].kind === 'attr' && tied(x).length === 1 && tied(x)[0] !== q.target); if (bad) { await load(SEED, 'few'); await pick(bad); await publish(); await go('#take'); assert.deepEqual(await marks(), []); assert.equal(await text('#hint'), `上次用「${ICON23[bad].name}」更像「${tied(bad)[0]}」，换一个`); await settle(); await audit('猜错后的提示'); }
     });
   }
+  // —— 第 24 轮：默契挑战里想得最不一样的一题 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    const V = `${w}×${h}`;
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${V} 默契挑战：相反的图标当话头，总成绩指出想得最不一样的一题，档案按搭档留着，刷新和清空都对`, async () => {
+      const words = M.pairPlan(SEED).map(q => q.target), both = async (a, b) => { await go('#take'); await lay(...a); await done3(); await go('#take'); await lay(...b); await done3(); };
+      const ids = () => ev(`[...document.querySelectorAll('#profile .apart li')].map(e=>e.textContent)`);
+      await load(SEED, null); await tap('#pair'); await both(['person', 'love'], ['tool', 'red']); assert.match(await text('#ledger .talk'), /^聊一聊：甲为什么选「人物」？乙为什么选「器具」？$/);
+      await go('#go'); await both(['feel', 'love', 'hot'], ['feel', 'love', 'cold']); assert.equal(await text('#ledger .talk'), `聊一聊：说到「${words[1]}」，乙想到「火热」，甲想到「寒冷」，正好相反。各是怎么想的？`); await settle(); await audit('相反的话头'); await shot(`${w}-apart-talk`);
+      for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
+      await go('#go'); assert.equal(await text('#oops'), `想得最不一样的一题：第 2 题「${words[1]}」，除了一样的，甲选了「寒冷」，乙选了「火热」。「寒冷」和「火热」正好相反，问问对方是怎么想的。`); await ev(`document.getElementById('oops').scrollIntoView({block:'center'})`); await settle(); await audit('总成绩里的话头'); await shot(`${w}-apart-final`);
+      assert.deepEqual((await saved('record')).log[0].apart, [words[1], ['cold'], ['hot']]); await go('#home-go'); await open(); await go('#profile-go'); assert.deepEqual(await ids(), [`${words[1]}正好相反寒冷↔对面是火热`]); await settle(); await audit('档案里的话头');
+      // 再多几条：最多列三个，长词和三个图标也放得下
+      const base = (await saved('record')).log[0], more = [['卖火柴的小女孩', ['person', 'colorful', 'electric'], ['feel', 'bw', 'surface']], ['冬天', ['hot'], []], [words[1], ['red'], ['big']], ['迟到', ['fast'], ['slow']]].map((apart, i) => ({ ...base, id: 'm' + i, mate: i ? '小林' : '', apart }));
+      await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ log: [base, ...more] }))})`); await open(); await go('#profile-go'); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['迟到', words[1].slice(0, 2), '冬天']); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await settle(); await audit('档案三条'); await shot(`${w}-apart-profile`);
+      await tap('#profile .chips button:last-child'); await settle(); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['卖火', words[1].slice(0, 2)]); assert.equal(await ev(`[...document.querySelectorAll('.apart *')].every(e=>{const r=e.getBoundingClientRect();return e.classList.contains('read')||r.left>=0&&r.right<=innerWidth})`), true, '不出屏'); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await shot(`${w}-apart-mate`);
+      await settle(); await tap('#sheet-actions button:first-child'); await tap('#sheet-actions button:last-child'); await go('#profile-go'); assert.deepEqual(await ids(), []);
+    });
+  }
   await check('少加载一个文件时提示重新加载，点了就恢复，进度还在', async () => {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true }); await load(); await tap(icon('animal')); const was = problems.length, before = await saved('match');
     await cdp('Network.setBypassServiceWorker', { bypass: true }); await cdp('Network.setCacheDisabled', { cacheDisabled: true });

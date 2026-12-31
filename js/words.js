@@ -2,6 +2,7 @@
    cls    主类
    attrs  常用属性，机器出题只用这些。每个都至少和同组另一词共有，所以第一版不会一眼看穿
    also   机器猜词时也认、但出题时不用的属性
+   loose  also 里后来补认的那些，说得通但多半要绕一下，例如用「爱意」说熊猫。只在挑示范说法时排到后面，算分不看
    far    说得通但不典型的属性，机器猜词时只加 1 分，见下方 FAR
    links  最多两组主要的相关事物，同一词的物类不重复；note 只在结算后显示
    rel    谜底和这组相关事物的关系，见下方 REL
@@ -660,6 +661,9 @@
     中秋节: 'joy', 端午节: 'joy colorful', 万圣节: 'glow', 灰姑娘: 'vanish glow', 警察: 'red', 尴尬: 'sad', 犹豫: 'hard',
     象棋: 'indoor watch', 灯笼: 'watch colorful', 笛子: 'yellow', 铃铛: 'joy', 草帽: 'hot', 领带: 'red'
   };
+  /* 第 24 轮：六个节日都热闹、惊喜、要庆祝，共有的属性太多，各补一个别的节日没有的，同样记进 sure。
+     春节贴春联，中秋思乡，端午粽子有尖角，万圣节南瓜掏空，圣诞节袜子装礼物，生日吹灭蜡烛 */
+  Object.entries({ 春节: 'read', 中秋节: 'sad', 端午节: 'sharp', 万圣节: 'hollow', 圣诞节: 'store', 生日: 'vanish' }).forEach(([w, ids]) => { SURE[w] = SURE[w] ? `${SURE[w]} ${ids}` : ids; });
   Object.keys(FAR).forEach(id => { FAR[id] = L(FAR[id]).filter(w => !L(SURE[w] || '').includes(id)).join(' '); });
   /* 第 11 轮：谜底和两组主要相关事物的关系，按 links 的顺序写，几种都说得通时用 / 隔开，- 是没有合适的。
      第一种供机器出题时写上，全部供机器猜词时承认 */
@@ -684,6 +688,7 @@
   const weakRel = (main, cls) => (['place', 'time', 'sky'].includes(cls) ? ['at'] : main === 'animal' && cls === 'food' ? ['need'] : ['tool', 'wear', 'food', 'vehicle'].includes(main) && cls === 'person' ? ['use'] : []);
   const mix = (list, extra, but = []) => { extra.forEach(a => { if (!list.includes(a) && !but.includes(a)) list.push(a); }); };
   GROUPS.forEach(g => g.items.forEach(w => {
+    const plain = w.also.slice();
     w.weak = [];
     [MORE, MORE_NEW, MORE_LINK, EDGE].forEach(book => {
       const [own, ...rest] = (book[w.name] || '').split('|');
@@ -695,6 +700,7 @@
     });
     w.sure = L(SURE[w.name] || '');
     mix(w.also, w.sure, w.attrs);
+    w.loose = w.also.filter(id => !plain.includes(id) && !w.sure.includes(id));
     w.links.forEach((l, i) => { l.rel = REL[w.name][i]; });
     w.far = Object.keys(FAR).filter(id => L(FAR[id]).includes(w.name) && !w.attrs.includes(id) && !w.also.includes(id));
   }));

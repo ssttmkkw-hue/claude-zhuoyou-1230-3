@@ -216,7 +216,7 @@
     return copy(v);
   }
 
-  const api = { POINTS, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, card, party, relay, salvage, mark, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
+  const api = { POINTS, TWIN_CAP, MAX_GUESSES, MAX_WORD, NOBODY, create, compose, card, party, relay, salvage, mark, wordError, letters, twin, overlap, act, view, settle, result, publishErrors };
   root.TY = Object.assign(root.TY || {}, { judge: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

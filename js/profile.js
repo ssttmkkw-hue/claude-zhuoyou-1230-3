@@ -1,8 +1,9 @@
 /* 战绩档案：每局结束留一条，只存在本机。纯函数，不碰页面和存储。
-   一条 = { id, mode, level, day, sum, mine, theirs, same, best, mate, said, traps }
+   一条 = { id, mode, level, day, sum, mine, theirs, same, best, mate, said, traps, apart }
    mine 是真人出的题，theirs 是 AI 出的题（只有一人局有），各为 [题数, 猜中, 第一次就中, 猜中时的图标总数]。
    same 只有默契挑战有，为 [题数, 对上的图标总数]。mate 是两人局搭档的名字，没记名或其他模式为空串。
    said 只有两人局有，是说通了的线索 [[词, [图标]]]：猜中那一版的图标，默契挑战则是两人选得一样的。供默契词典用。
+   apart 只有默契挑战有，是想得最不一样的一题 [词, 甲的图标, 乙的图标]，见 apart.js，没有就是 null。
    traps 是真人出题时惹出误会的图标 [[谜底, 猜成, 图标, 所在相关事物的物类，谜底那组为空串]]，自由出题和默契挑战没有词库可查，为空。
    best 是本局最精炼的线索 { target, icons, snapshot }，可为 null。
    聚会每次人不同，不记；重玩的题已经知道答案，也不记，由界面把关。 */
@@ -13,6 +14,7 @@
   const E = T.editor || require('./editor.js');
   const M = T.match || require('./match.js');
   const { BOOK } = T.words || require('./words.js');
+  const X = T.apart || require('./apart.js');
   const MODES = ['solo', 'duo', 'free', 'pair'], KEEP = 60, TOP = 3, MOST = 18; // MOST：一局最多猜错几次
 
   const uniq = list => [...new Set(list)];
@@ -32,7 +34,7 @@
     const out = { id: m.id, mode: m.mode, level: m.level, day, sum: M.total(m), mine: null, theirs: null, same: null, best: null, mate: m.mode === 'solo' ? '' : M.tidyName(mate) }, list = M.results(m);
     out.said = m.mode === 'solo' ? [] : said(m, list);
     out.traps = trapsOf(m);
-    if (m.mode === 'pair') { out.same = [list.length, out.sum]; return out; }
+    if (m.mode === 'pair') { out.same = [list.length, out.sum]; out.apart = X.brief(X.farthest(m)); return out; }
     const row = ai => {
       const t = [0, 0, 0, 0];
       list.forEach((x, r) => {
@@ -63,7 +65,7 @@
   function clean(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !MODES.includes(x.mode) || !M.isLevel(x.level) || !M.isDay(x.day) || !int(x.sum, M.MAX)) return null;
     const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate), said: mode !== 'solo' && Array.isArray(x.said) ? x.said.filter(isSaid).slice(0, M.SIZE) : [], traps: ['solo', 'duo'].includes(mode) && Array.isArray(x.traps) ? x.traps.filter(isTrap).slice(0, MOST) : [] }; // 第 15 轮及以前的记录没有 said，第 21 轮及以前没有 traps
-    if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null } : null;
+    if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null, apart: X.isBrief(x.apart) ? x.apart : null } : null; // 第 23 轮及以前没有 apart
     if (!isRow(x.mine) || (mode === 'solo' && !isRow(x.theirs))) return null;
     return { ...out, mine: x.mine, theirs: mode === 'solo' ? x.theirs : null };
   }
@@ -103,6 +105,12 @@
       book.set(id, row);
     })));
     return [...book.values()].sort((a, b) => b.words.length - a.words.length || b.last - a.last).map(({ id, words }) => ({ id, words }));
+  }
+
+  /* 默契挑战里想得最不一样的词，最近的在前，同一个词只列最近一次 */
+  function apart(log) {
+    const all = log.map(x => x.apart).filter(Boolean).reverse();
+    return all.filter((x, i) => all.findIndex(y => y[0] === x[0]) === i).map(([word, a, b]) => ({ word, a, b, clash: a.length > 0 && b.length > 0 && X.isFoe(a[0], b[0]) }));
   }
 
   /* 常被误会的图标：惹出误会次数多的在前，同数取最近的。cases 里最近的在前，同样的误会只列一次；known 判断哪些已经教过 AI，不再列 */
@@ -150,7 +158,7 @@
       weeks: all.filter((d, i) => i % 7 === 0 && (d.slice(0, 7) === month || M.shift(d, 6).slice(0, 7) === month)).map(d => read(weekly, d)).filter(x => x.score !== undefined) };
   }
 
-  const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, traps, mates, withMate };
+  const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, apart, traps, mates, withMate };
   root.TY = Object.assign(root.TY || {}, { profile: api });
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

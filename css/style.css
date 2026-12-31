@@ -422,6 +422,14 @@ body { background-image: radial-gradient(rgba(120, 104, 64, .07) 1px, transparen
 .lex b { color: var(--teal); }
 .lex span { overflow-wrap: anywhere; }
 /* 常被误会的图标 */
+.apart { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
+.apart li { padding: 6px 0; border-top: 1px solid var(--line); }
+.apart b { color: var(--teal); overflow-wrap: anywhere; }
+.apart small { margin-left: 8px; }
+.apart div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 2px; }
+.apart div span:not(.read) { display: inline-flex; align-items: center; gap: 4px; }
+.apart svg { width: 26px; height: 26px; }
+.apart i { font-style: normal; font-weight: 700; }
 .traps { list-style: none; margin: 4px 0 10px !important; padding: 0 !important; }
 .traps li { display: grid; grid-template-columns: 32px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
 .traps svg { width: 32px; height: 32px; }

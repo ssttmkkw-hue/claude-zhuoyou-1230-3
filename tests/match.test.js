@@ -875,3 +875,38 @@ test('误会练习：每道题只有一个分得开，按 AI 的计分判；最�
   // 教过 AI 的联想会改变对错，仍然只有一个分得开
   const taught = { 老虎: { attrs: ['bw', 'slow', 'soft'], links: {} } }; for (let i = 1; i < 200; i++) { const q = D.question(list[1], taught, rng(i)); assert.equal(q.options.filter(x => x.mine > x.other).length, 1); assert.ok(!['bw', 'slow'].includes(q.right)); }
 });
+
+// —— 第 24 轮：想得最不一样的一题、练习的示范说法、节日的区分点 ——
+test('想得最不一样：先挑正好相反的，再看对上几个；放弃的不算；按座位排，不管谁先配', () => {
+  const X = require('../js/apart.js'), { ICONS } = require('../js/icons.js'), P = require('../js/profile.js'), n = null, none = [n, n, n, n], line = (...ids) => [[...ids, n, n, n, n].slice(0, 4), none, none];
+  assert.ok(X.FOES.flat().every(id => ICONS[id] && ICONS[id].kind === 'attr')); assert.ok(X.isFoe('hot', 'cold') && X.isFoe('cold', 'hot') && !X.isFoe('hot', 'hot') && !X.isFoe('hot', 'fast'));
+  const s = (...g) => g.map(([no, cls, ...attrs]) => ({ no, cls, attrs }));
+  assert.deepEqual(X.clash(s([1, 'feel', 'love', 'hot']), s([1, 'time', 'cold'])), ['hot', 'cold']); assert.equal(X.clash(s([1, 'feel', 'hot']), s([1, 'feel'], [2, 'place', 'cold'])), null, '说的不是同一样东西');
+  assert.deepEqual(X.clash(s([1, 'feel'], [2, 'place', 'hot']), s([1, 'feel'], [3, 'place', 'cold'])), ['hot', 'cold']); assert.equal(X.clash(s([1, 'feel'], [2, 'sky', 'hot']), s([1, 'feel'], [2, 'place', 'cold'])), null);
+  const play = rounds => { let m = M.create({ id: 'x', mode: 'pair', seed: 7 }); rounds.forEach((r, i) => { if (!r) m = ok(freeSend(m, 'author', { type: 'giveup' })); else { m = ok(freeSend(m, 'author', { type: 'publish', groups: r[0] })); m = ok(freeSend(m, 'guesser', { type: 'publish', groups: r[1] })); } if (i < 5) m = ok(M.next(m, i)); }); return m; };
+  const same = [line('person', 'love'), line('person', 'love')], far = [line('person', 'love'), line('tool', 'red', 'big')], foe = [line('person', 'love', 'hot'), line('person', 'love', 'cold')];
+  const words = M.pairPlan(7).map(q => q.target);
+  let m = play([same, far, same, foe, null, same]); assert.deepEqual(X.farthest(m), { round: 3, target: words[3], points: 2, odd: [['cold'], ['hot']], clash: ['cold', 'hot'] }, '第 4 题由乙先配，甲的仍排在前面');
+  m = play([same, far, same, null, far, same]); const x = X.farthest(m); assert.deepEqual([x.round, x.clash, x.odd], [1, null, [['tool', 'red', 'big'], ['person', 'love']]]);
+  assert.equal(X.farthest(play([same, same, same, same, same, [line('person', 'love', 'red'), line('person', 'love', 'secret')]])), null, '对上两个又不相反，说不上不一样'); assert.equal(X.farthest(play([null, null, null, null, null, null])), null);
+  // 进档案、读回来、坏的丢掉、同一个词只列最近一次
+  const one = P.digest(m, '2026-12-31', '小林'); assert.deepEqual(one.apart, [words[1], ['tool', 'red', 'big'], ['person', 'love']]); assert.deepEqual(P.tidy(clone([one])), [one]);
+  const bare = clone(one); delete bare.apart; assert.equal(P.tidy([bare])[0].apart, null, '旧记录没有这一项');
+  for (const bad of [3, [], ['x', [], []], ['x', ['nope'], ['red']], ['x', ['red'], ['constructor']], [1, ['red'], ['big']], ['x', ['red', 'red', 'red', 'red'], []]]) assert.equal(P.tidy([{ ...clone(one), apart: bad }])[0].apart, null, JSON.stringify(bad));
+  const log = P.tidy([one, { ...one, id: '2', apart: ['冬天', ['hot', 'food'], ['cold']] }, { ...one, id: '3', apart: [words[1], ['red'], []] }]);
+  assert.deepEqual(P.apart(log), [{ word: words[1], a: ['red'], b: [], clash: false }, { word: '冬天', a: ['hot', 'food'], b: ['cold'], clash: true }]); assert.deepEqual(P.apart([{ mode: 'solo' }]), []);
+});
+test('误会练习：示范说法先用词库里典型的，要绕着说时改考相关事物', () => {
+  const D = require('../js/drill.js'), rng = s => { const r = () => { s = (s * 48271) % 2147483647; return s / 2147483647; }; r(); r(); return r; }; let n = 0, loose = 0, attrs = 0, fit = 0;
+  Object.values(BOOK).forEach(a => Object.values(BOOK).filter(b => b !== a && b.cls === a.cls).forEach(b => {
+    const id = [...b.attrs, ...b.also].find(x => !a.attrs.includes(x) && !a.also.includes(x)); if (!id) return;
+    const c = { target: a.name, wrong: b.name, id, cls: '', at: 'g' }, q = D.question(c, {}, rng(++n)); loose += a.loose.includes(q.right);
+    if (q.kind === 'attr' && a.attrs.some(x => x !== id && D.weigh(c, x, {}).kind === 'right')) { attrs++; fit += a.attrs.includes(q.right); } // 有常用属性分得开，就不拿别的当示范
+  }));
+  assert.equal(fit, attrs); assert.ok(attrs > 1000); assert.ok(loose <= 3, `${loose} / ${n} 道的示范要绕着说`);
+});
+test('节日：每个节日都有一个别的节日没有的说法，照着说 AI 一次就中', () => {
+  const g = GROUPS.find(x => x.id === 'festival'), only = { 春节: 'read', 中秋节: 'sad', 端午节: 'sharp', 万圣节: 'hollow', 圣诞节: 'store', 生日: 'vanish' };
+  assert.deepEqual(Object.keys(only), g.words);
+  g.words.forEach(w => { assert.ok(BOOK[w].sure.includes(only[w])); const x = A.guess({ seed: 1, words: g.words, guesses: [], snapshots: [[{ no: 1, cls: 'time', attrs: [only[w]] }]] }); assert.deepEqual(x.tied, [w]); });
+});
