@@ -6,6 +6,7 @@ const E = require('../js/editor.js');
 const J = require('../js/judge.js');
 const A = require('../js/ai.js');
 const M = require('../js/match.js');
+const C = require('../js/calendar.js');
 
 const rng = s => () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
 const ATTRS = Object.keys(ICONS).filter(id => ICONS[id].kind === 'attr');
@@ -116,7 +117,7 @@ for (const heed of [false, true]) { // heed：分不清以后，避开标了 ≈
 {
   const { THEMES } = require('../js/words.js');
   console.table(THEMES.map(t => {
-    const sums = Array.from({ length: 1000 }, (_, s) => M.plan(s, t.bank, t.id).reduce((sum, q, r) => sum + single(q.words, q.target, M.DAILY, s + r, v => A.author(v, M.DAILY)).points, 0));
+    const sums = Array.from({ length: 1000 }, (_, s) => M.plan(s, t.bank, t.id).reduce((sum, q, r) => sum + single(q.words, q.target, C.DAILY, s + r, v => A.author(v, C.DAILY)).points, 0));
     return { 主题: t.name, 题组数: t.groups.length, 整局均分: mean(sums).toFixed(1), 过关率: (100 * mean(sums.map(x => +(x >= M.PASS)))).toFixed(0) + '%' };
   }));
 }

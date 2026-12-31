@@ -23,6 +23,8 @@
       $('cover-text').textContent = v.phase === 'echo' ? `${other}配好了，图标已经收起。${who}会看到同一个词，也配三个图标，配完一起揭晓。`
         : `两人会给同一个词各配三个图标，选得一样的越多越好。这一题${who}先配，请${other}先别看屏幕，也别商量。`;
       $('take').textContent = `我是${who}，开始配图`;
+      const redo = app.match.redo[M.round(app.match)];
+      if (redo && v.phase === 'edit') $('cover-text').textContent = `再配一次「${redo.word}」，上次对上 ${redo.before} 个。聊过了，看这次会不会靠近。这一题${who}先配，请${other}先别看屏幕。`;
       return;
     }
     if (v.relay) {

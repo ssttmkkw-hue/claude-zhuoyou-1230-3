@@ -1,13 +1,13 @@
 /* 界面的总管：弹层、对局流程、存档、换屏、交接、限时、菜单。各画面在 ui-*.js，从这里拿公用工具 */
 (function () {
   'use strict';
-  const { icons: { ICONS, RELS, svg }, words: { DECKS }, ideas: I, judge: J, ai: A, match: M, profile: P, quiz: Q, packs: K, riddle: R, drill: D } = globalThis.TY;
+  const { icons: { ICONS, RELS, svg }, words: { DECKS }, ideas: I, judge: J, ai: A, match: M, calendar: C, saves: S, profile: P, quiz: Q, packs: K, riddle: R, drill: D } = globalThis.TY;
   const $ = id => document.getElementById(id);
   const SWITCH_GUARD = 350, USED = 12; // USED：记住最近用过的几个图标
 
   // 首局种子：网址加 ?seed=数字 可重现；其余随机。?six=口令 是朋友发来的同一套六题
   const query = new URLSearchParams(location.search), asked = query.get('seed');
-  let invite = M.decode(query.get('six'));
+  let invite = S.decode(query.get('six'));
   let nextSeed = /^\d{1,9}$/.test(asked || '') ? +asked : null;
   const deckFor = mode => (mode === 'solo' || mode === 'duo' ? record.deck : 'all'); // 题包只管从题库选词的模式
   const PAIRS = 8 * M.SIZE, usedFor = mode => (mode === 'pair' ? record.pairs : record.recent);
@@ -133,7 +133,7 @@
     if (!match || !canSave) return;
     const now = store(s => s.getItem(KEY));
     if (now && now !== lastText && !onlyClock(now)) return show('stale'); // 别的标签页走得更新，不覆盖它
-    const text = JSON.stringify(Object.assign(M.pack(match, edit.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, daily, weekly, mate, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
+    const text = JSON.stringify(Object.assign(S.pack(match, edit.groups), { clock: clock && { key: clock.key, left: clockLeft() }, away, rerun, daily, weekly, mate, tab: TAB, ...(leaving === true ? { leaving } : {}) }));
     if (store(s => { s.setItem(KEY, text); return true; })) { lastText = text; return; }
     canSave = false;
     store(s => s.removeItem(KEY)); // 旧进度已过时，不留着误导
@@ -143,15 +143,15 @@
   /* 读出最近的存档，成功返回 true */
   function restore() {
     lastText = store(s => s.getItem(KEY)) || null;
-    const data = lastText && store(() => JSON.parse(lastText)), saved = data && M.unpack(data);
+    const data = lastText && store(() => JSON.parse(lastText)), saved = data && S.unpack(data);
     if (!saved) return false;
     match = saved.match;
     mate = isTwo(match.mode) ? M.tidyName(data.mate) : '';
     callSeats();
     away = !!data.away;
     rerun = !!data.rerun;
-    daily = M.isDay(data.daily) ? data.daily : null;
-    weekly = M.isWeek(data.weekly) ? data.weekly : null;
+    daily = C.isDay(data.daily) ? data.daily : null;
+    weekly = C.isWeek(data.weekly) ? data.weekly : null;
     pauseClock();
     const c = data.clock;
     clock = c && typeof c.key === 'string' && c.left >= 0 && c.left <= match.limit * 1000 ? { key: c.key, left: c.left, since: null } : null;
@@ -186,7 +186,7 @@
   const readLog = (x, ok, max) => Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter(([k, n]) => ok(k) && (n === null || Number.isInteger(n))).sort().slice(-max));
   const readRecord = () => {
     const r = store(s => JSON.parse(s.getItem(RECORD))) || {}, log = P.tidy(r.log);
-    return { mute: r.mute === true, quick: r.quick === true, learned: r.learned === true, last: own(MODE, r.last) ? r.last : null, used: [...new Set(words(r.used))].filter(id => own(ICONS, id)).slice(0, USED), limit: M.LIMITS.includes(r.limit) ? r.limit : 0, seen: Q.tidy(r.seen), mate: M.tidyName(r.mate), mates: [...new Set(words(r.mates).map(M.tidyName).filter(Boolean))].slice(0, MATES), deck: isDeck(r.deck) ? r.deck : 'all', names: Array.from({ length: M.SEATS.length }, (_, i) => (Array.isArray(r.names) && typeof r.names[i] === 'string' ? r.names[i].slice(0, 12) : '')), log, drilled: D.tidy(r.drilled, log), packs: K.tidy(r.packs), bundle: R.tidy(r.bundle), taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: words(r.recent), pairs: words(r.pairs), best: r.best && typeof r.best === 'object' ? r.best : {}, drawn: words(r.drawn).slice(-DRAWN), daily: readLog(r.daily, M.isDay, 400), weekly: readLog(r.weekly, M.isWeek, 60) };
+    return { mute: r.mute === true, quick: r.quick === true, learned: r.learned === true, last: own(MODE, r.last) ? r.last : null, used: [...new Set(words(r.used))].filter(id => own(ICONS, id)).slice(0, USED), limit: M.LIMITS.includes(r.limit) ? r.limit : 0, seen: Q.tidy(r.seen), mate: M.tidyName(r.mate), mates: [...new Set(words(r.mates).map(M.tidyName).filter(Boolean))].slice(0, MATES), deck: isDeck(r.deck) ? r.deck : 'all', names: Array.from({ length: M.SEATS.length }, (_, i) => (Array.isArray(r.names) && typeof r.names[i] === 'string' ? r.names[i].slice(0, 12) : '')), log, drilled: D.tidy(r.drilled, log), packs: K.tidy(r.packs), bundle: R.tidy(r.bundle), taught: A.tidy(r.taught), level: M.isLevel(r.level) ? r.level : 'normal', recent: words(r.recent), pairs: words(r.pairs), best: r.best && typeof r.best === 'object' ? r.best : {}, drawn: words(r.drawn).slice(-DRAWN), daily: readLog(r.daily, C.isDay, 400), weekly: readLog(r.weekly, C.isWeek, 60) };
   };
   const record = readRecord();
   // 别的标签页改了跨局记录，跟着更新，免得之后用旧内容盖掉
@@ -310,9 +310,9 @@
   const plain = mode => ['pair', 'relay', 'few', 'card'].includes(mode), unit = () => (match.mode === 'relay' ? '条' : '题'); // plain：不分难度的玩法
   const drawHome = () => home.draw();
   const dayName = day => `${+day.slice(5, 7)} 月 ${+day.slice(8)} 日`;
-  const streakText = day => { const n = M.streak(record.daily, day); return n > 1 ? `已经连续完成 ${n} 天。` : ''; };
-  function begin(mode, seed, { level = record.level, again = false, take = 0, bank, deck = 'all', close, deal, players, names, day = null, week = null, partner = record.mate } = {}) {
-    match = M.create({ id: Date.now().toString(36), mode, seed, take, level, bank, deck, close, deal, players, names, limit: record.limit, taught: day || week ? {} : record.taught }); // 每日、每周的题人人同一个 AI，不带教过的联想
+  const streakText = day => { const n = C.streak(record.daily, day); return n > 1 ? `已经连续完成 ${n} 天。` : ''; };
+  function begin(mode, seed, { level = record.level, again = false, take = 0, bank, deck = 'all', close, deal, players, names, day = null, week = null, partner = record.mate, redo } = {}) {
+    match = M.create({ id: Date.now().toString(36), mode, seed, take, level, bank, deck, close, deal, players, names, redo, limit: record.limit, taught: day || week ? {} : record.taught }); // 每日、每周的题人人同一个 AI，不带教过的联想
     mate = isTwo(mode) ? partner : '';
     callSeats();
     daily = day;
@@ -323,7 +323,8 @@
     write.forget();
     if (!day && !week) record.last = mode;
     // 近几局的谜底，下次选题避开。默契挑战另有词表，分开记，免得被别的模式挤掉
-    if (mode === 'pair') record.pairs = [...record.pairs, ...M.pairPlan(seed, match.deal).map(q => q.target)].slice(-PAIRS);
+    if (match.redo.length) { /* 词是刚配过的，已经记过 */ }
+    else if (mode === 'pair') record.pairs = [...record.pairs, ...M.pairPlan(seed, match.deal).map(q => q.target)].slice(-PAIRS);
     else if (!M.ownWord(match)) record.recent = [...record.recent, ...(mode === 'few' ? M.fewPlan(seed, bank) : M.plan(seed, bank, deck)).slice(0, M.sizeOf(level)).map(q => q.target)].slice(-3 * M.SIZE);
     keep();
     draft();
@@ -481,12 +482,12 @@
   canSave = !!store(s => { s.setItem(KEY + ':t', '1'); s.removeItem(KEY + ':t'); return true; });
   const saved = restore();
   if (!saved) edit.drawGrid();
-  if (invite && saved && M.code(match) === M.code(invite)) invite = null; // 这六题已经在玩或玩过
+  if (invite && saved && S.code(match) === S.code(invite)) invite = null; // 这六题已经在玩或玩过
   if (!saved || away || invite || riddles.waiting() || packs.waiting()) show('home');
   else if (M.over(match)) wrapUp();
   else enter();
   if (lastText && !saved) toast('上一局的存档已失效，请开新局');
-  else if (query.has('six') && !M.decode(query.get('six'))) toast('这条链接里的题目读不出来，可以随机开局');
+  else if (query.has('six') && !S.decode(query.get('six'))) toast('这条链接里的题目读不出来，可以随机开局');
   else if (query.has('ask') && !riddles.waiting()) toast('这道谜题的链接不完整，请朋友重新发一次');
   else if (query.has('pack') && !packs.waiting()) toast('这个词包的链接不完整，请朋友重新发一次');
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {}); // 断网也能重新打开；装不上不影响玩

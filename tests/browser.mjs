@@ -25,7 +25,7 @@ if (!process.env.SHARD && JOBS > 1) { // 父进程只管分派和汇总
   console.log(`${codes.some(Boolean) ? '有失败' : '全部通过'}，共 ${((Date.now() - t) / 60000).toFixed(1)} 分钟`);
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
-const M = createRequire(import.meta.url)('../js/match.js');
+const M = createRequire(import.meta.url)('../js/match.js'), C = createRequire(import.meta.url)('../js/calendar.js'), S = createRequire(import.meta.url)('../js/saves.js');
 // 固定种子：第 1 题熊猫、第 2 题香蕉；另备一批首题为熊猫的种子
 const target = (s, i) => M.plan(s)[i].target, range = [...Array(200000).keys()]; // 题越多，越要多翻几个种子
 const SEED = range.find(s => target(s, 0) === '熊猫' && target(s, 1) === '香蕉'), PANDAS = range.slice(0, 40000).filter(s => target(s, 0) === '熊猫');
@@ -633,7 +633,7 @@ try {
       for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
       await go('#go'); assert.match(await text('#final-title'), /各有各的想法：2 \/ 18/); await settle(); await audit('默契总成绩'); await shot(`${w}-pair-final`);
       await go('#board button'); await settle(); await audit('默契回看'); await tap('#sheet-actions button');
-      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /默契挑战\n2\/18/); assert.equal(msg.split('\n').pop(), `${BASE}?six=${M.code(M.create({ id: 'x', mode: 'pair', seed: SEED }))}`); assert.ok(!words.some(x => msg.includes(x))); await tap('#sheet-actions button');
+      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /默契挑战\n2\/18/); assert.equal(msg.split('\n').pop(), `${BASE}?six=${S.code(M.create({ id: 'x', mode: 'pair', seed: SEED }))}`); assert.ok(!words.some(x => msg.includes(x))); await tap('#sheet-actions button');
       // 朋友打开链接：只能玩默契挑战，六个词相同
       await visit(msg.split('\n').pop()); assert.equal(await screen(), 'home'); assert.deepEqual(await ev(`['solo','duo','free','party','pair','levels'].filter(i=>document.getElementById(i).offsetParent)`), ['pair']); await audit('默契受邀'); await shot(`${w}-pair-invite`);
       await tap('#pair'); await go('#take'); assert.equal(await text('#target'), words[0]);
@@ -744,7 +744,7 @@ try {
       await guess('熊猫'); assert.equal(await text('#gone'), '');
     });
     await check(`${w}×${h} 每日挑战：说明、开局、续玩、记分、再玩不计分`, async () => {
-      await load(SEED, null); const day = await ev(`TY.match.dayOf(new Date())`), six = M.plan(M.dailySeed(day), M.dailyBank(day)), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).daily`);
+      await load(SEED, null); const day = await ev(`TY.calendar.dayOf(new Date())`), six = M.plan(C.dailySeed(day), C.dailyBank(day)), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).daily`);
       await tap('#daily'); await settle(); await audit('每日说明'); await shot(`${w}-daily`); await tap('#sheet-actions button:last-child');
       assert.equal(await text('#target'), six[0].target); assert.deepEqual(await log(), { [day]: null }); await open(); assert.equal(await text('#target'), six[0].target);
       await go('#menu'); await tap('#sheet-actions button:last-child'); assert.match(await text('#resume'), /继续每日挑战，第 1 题|继续每日挑战（熟练），第 1 题/); await go('#daily'); assert.equal(await screen(), 'edit', '没玩完时直接接着玩');
@@ -814,7 +814,7 @@ try {
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
   await check('每日挑战用按日期定的题库；默契挑战记词另放一份，旧链接仍是旧词表的六个词', async () => {
-    await load(SEED, null); await tap('#daily'); await tap('#sheet-actions button:last-child'); const m = await saved('match'), day = m.daily; assert.equal(m.bank, M.dailyBank(day)); assert.equal(await text('#target'), M.plan(M.dailySeed(day), m.bank)[0].target);
+    await load(SEED, null); await tap('#daily'); await tap('#sheet-actions button:last-child'); const m = await saved('match'), day = m.daily; assert.equal(m.bank, C.dailyBank(day)); assert.equal(await text('#target'), M.plan(C.dailySeed(day), m.bank)[0].target);
     await load(SEED, 'pair'); assert.deepEqual((await saved('record')).pairs, M.pairPlan(SEED).map(q => q.target)); assert.deepEqual((await saved('record')).recent, []);
     await ev(`Storage.prototype.setItem=()=>{};localStorage.clear()`); await cdp('Page.navigate', { url: BASE + '?six=pair-727635-77' }); await sleep(800); await tap('#pair'); await go('#take');
     assert.equal(await text('#target'), M.pairPlan(77, 12)[0].target); await open(77); await go('#take'); assert.equal(await text('#target'), M.pairPlan(77, 12)[0].target, '刷新后不换词');
@@ -1124,7 +1124,7 @@ try {
     const V = `${w}×${h}`;
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await check(`${V} 每周主题：开局、刷新续玩、记分、再玩不计；补上一周的；换周后换主题`, async () => {
-      const W1 = '2027-01-11', W0 = '2027-01-04', set = M.weekly(W1), six = M.plan(set.seed, set.bank, set.deck), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).weekly`);
+      const W1 = '2027-01-11', W0 = '2027-01-04', set = C.weekly(W1), six = M.plan(set.seed, set.bank, set.deck), log = () => ev(`JSON.parse(localStorage.getItem('tubiao-fanyishe:record')).weekly`);
       await onDay('2027-01-17', async () => { // 周日，仍算前一个周一的那一周
         await load(SEED, null); assert.equal(await text('#weekly'), '每周主题' + set.theme.name); await audit('首页'); await shot(`${w}-weekly-home`);
         await tap('#weekly'); assert.equal(await title(), '本周主题：海边假日'); assert.equal(await ev(`document.querySelectorAll('[data-week]').length`), 2, '上线以前的不列'); await settle(); await audit('主题说明'); await shot(`${w}-weekly`);
@@ -1134,7 +1134,7 @@ try {
         assert.deepEqual(await log(), { [W1]: 9 }); assert.match(await text('#final-text'), /^每周主题「海边假日」。/); assert.match(await text('#board .seed'), /熟练难度 · 主题「海边假日」/); await settle(); await audit('主题成绩'); await shot(`${w}-weekly-final`);
         await go('#share'); assert.match(await ev(`document.querySelector('#sheet textarea').value`), /每周主题 · 熟练 · 主题「海边假日」[\s\S]*six=mid-28-\d+-seaside$/); await tap('#sheet-actions button'); await go('#home-go'); assert.equal(await text('#weekly-text'), '海边假日 · 9 分'); await settle(); await audit('有成绩的首页');
         await go('#weekly'); assert.match(await text('#sheet'), /得 9 分.*不计成绩/); await go(`[data-week="${W0}"]`); assert.equal(await title(), '1 月 4 日那一周：上班的日子'); await settle(); await audit('前一周'); await tap('#sheet-actions button:last-child');
-        const old = M.weekly(W0), before = M.plan(old.seed, old.bank, old.deck); assert.equal(await text('#target'), before[0].target); await playOut(before); assert.deepEqual(await log(), { [W0]: 9, [W1]: 9 });
+        const old = C.weekly(W0), before = M.plan(old.seed, old.bank, old.deck); assert.equal(await text('#target'), before[0].target); await playOut(before); assert.deepEqual(await log(), { [W0]: 9, [W1]: 9 });
         await go('#home-go'); await go('#weekly'); await go('#sheet-actions button:last-child'); await playOut(six.map(q => ({ target: q.target }))); assert.deepEqual(await log(), { [W0]: 9, [W1]: 9 });
       });
       await onDay('2027-01-18', async () => { await open(); if (await screen() !== 'home') await go('#home-go'); assert.equal(await text('#weekly-text'), '童年'); await go('#weekly'); assert.match(await text(`[data-week="${W1}"]`), /海边假日.*9 分/); });
@@ -1148,12 +1148,12 @@ try {
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
   await check('朋友发来的正好是本周主题或今天的题：算数，第二次不算；两人玩不算；教过的联想不带进去', async () => {
-    const set = M.weekly('2027-01-11'), link = `${BASE}?six=mid-${set.bank}-${set.seed}-${set.deck}`, taught = { 天鹅: { attrs: ['hot'], links: {} } };
+    const set = C.weekly('2027-01-11'), link = `${BASE}?six=mid-${set.bank}-${set.seed}-${set.deck}`, taught = { 天鹅: { attrs: ['hot'], links: {} } };
     await onDay('2027-01-13', async () => {
       await load(SEED, null); await goto20(link); assert.match(await text('#home-text'), /熟练难度，主题「海边假日」/); await audit('受邀玩主题'); await tap('#duo'); await sleep(100); let m = await saved('match'); assert.deepEqual([m.mode, m.weekly], ['duo', null]); assert.deepEqual((await saved('record')).weekly, {});
       await ev(`localStorage.clear();Storage.prototype.setItem=()=>{}`); await goto20(link); await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ taught }))})`); await goto20(link); await tap('#solo'); m = await saved('match'); assert.deepEqual([m.weekly, m.daily, m.taught], ['2027-01-11', null, {}]); assert.deepEqual((await saved('record')).weekly, { '2027-01-11': null }); assert.equal((await saved('record')).last, null);
       await go('#menu'); await tap('#sheet-actions button:last-child'); await go('#card'); await go('#sheet-actions button:last-child'); await goto20(link); await tap('#solo'); if (await isOpen()) await go('#sheet-actions button:last-child'); assert.match(await toastText(), /不计成绩/); assert.equal((await saved('match')).weekly, null);
-      await ev(`localStorage.clear();Storage.prototype.setItem=()=>{}`); await goto20(`${BASE}?six=mid-${M.dailyBank('2027-01-13')}-${M.dailySeed('2027-01-13')}`); await tap('#solo'); assert.equal((await saved('match')).daily, '2027-01-13');
+      await ev(`localStorage.clear();Storage.prototype.setItem=()=>{}`); await goto20(`${BASE}?six=mid-${C.dailyBank('2027-01-13')}-${C.dailySeed('2027-01-13')}`); await tap('#solo'); assert.equal((await saved('match')).daily, '2027-01-13');
     });
   });
   await check('抽谜底会避开近几局写过的；全写过时照样抽得出', async () => {
@@ -1176,7 +1176,7 @@ try {
       await onDay('2027-01-13', async () => { await load(SEED, null); await tap('#daily'); await go('#sheet-actions button:last-child'); await go('#help'); assert.deepEqual([await first(), await opened()], ['daily', 'daily']); });
     });
     await check(`${V} 逢节的主题：春节那一周换成过年过节，说明里写明；六题和口令一致`, async () => {
-      const set = M.weekly('2027-02-01'), six = M.plan(set.seed, set.bank, set.deck); assert.equal(set.deck, 'festive');
+      const set = C.weekly('2027-02-01'), six = M.plan(set.seed, set.bank, set.deck); assert.equal(set.deck, 'festive');
       await onDay('2027-02-07', async () => {
         await load(SEED, null); assert.equal(await text('#weekly-text'), '过年过节'); await tap('#weekly'); assert.match(await text('#sheet-content'), /^这一周有春节。六题出自/); await settle(); await audit('春节那一周'); await shot(`${w}-feast`);
         await tap('#sheet-actions button:last-child'); await sleep(100); assert.equal(await text('#target'), six[0].target); assert.equal((await saved('match')).deck, 'festive');
@@ -1193,7 +1193,7 @@ try {
         assert.deepEqual([await cells(), await weeks()], ['pass118,open2–,pass1114,pass1215', '过年过节,上班的日子']); assert.equal(await text('.cal .today small'), '13'); assert.equal(await ev(`document.querySelector('.month button:last-child').disabled`), true);
         const was = await ev(`document.querySelector('.month').getBoundingClientRect().top`); await tap(nav('first')); assert.equal(await text('.month strong'), '2026 年 12 月'); assert.deepEqual([await cells(), await weeks()], ['fail309,pass3112', '过年过节']); assert.equal(await ev(`document.querySelector('.month').getBoundingClientRect().top`), was, '翻月时按钮不跳'); assert.equal(await ev(`document.querySelector('.month button').disabled`), true); await audit('十二月'); await shot(`${w}-history-dec`);
         await tap(nav('last')); assert.equal(await text('.month strong'), '2027 年 1 月'); await tap('#sheet-actions button:first-child'); assert.equal(await title(), '战绩档案'); await tap('#sheet-actions button:last-child');
-        await go('#daily'); await go('#sheet-actions button:last-child'); await playOut(M.plan(M.dailySeed('2027-01-13'), M.dailyBank('2027-01-13'))); await go('#home-go'); await go('#profile-go'); assert.match(await text('#history'), /完成 6 天，正连续 3 天/); await go('#sheet-actions button:first-child'); await go('#sheet-actions button:last-child'); await go('#profile-go'); await go('#history'); assert.match(await cells(), /fail today139$/);
+        await go('#daily'); await go('#sheet-actions button:last-child'); await playOut(M.plan(C.dailySeed('2027-01-13'), C.dailyBank('2027-01-13'))); await go('#home-go'); await go('#profile-go'); assert.match(await text('#history'), /完成 6 天，正连续 3 天/); await go('#sheet-actions button:first-child'); await go('#sheet-actions button:last-child'); await go('#profile-go'); await go('#history'); assert.match(await cells(), /fail today139$/);
       });
     });
   }
@@ -1268,6 +1268,33 @@ try {
       await ev(`localStorage.setItem('tubiao-fanyishe:record',${J(J({ log: [base, ...more] }))})`); await open(); await go('#profile-go'); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['迟到', words[1].slice(0, 2), '冬天']); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await settle(); await audit('档案三条'); await shot(`${w}-apart-profile`);
       await tap('#profile .chips button:last-child'); await settle(); assert.deepEqual((await ids()).map(x => x.slice(0, 2)), ['卖火', words[1].slice(0, 2)]); assert.equal(await ev(`[...document.querySelectorAll('.apart *')].every(e=>{const r=e.getBoundingClientRect();return e.classList.contains('read')||r.left>=0&&r.right<=innerWidth})`), true, '不出屏'); await ev(`document.querySelector('.apart').scrollIntoView({block:'center'})`); await shot(`${w}-apart-mate`);
       await settle(); await tap('#sheet-actions button:first-child'); await tap('#sheet-actions button:last-child'); await go('#profile-go'); assert.deepEqual(await ids(), []);
+    });
+  }
+  // —— 第 25 轮：再配一次、传得最离谱的一条 ——
+  for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    const V = `${w}×${h}`;
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await check(`${V} 再配一次：总成绩里点进去，只配想得不一样的词，说明靠近没有；刷新不丢，不进档案，还能接着配`, async () => {
+      const words = M.pairPlan(SEED).map(q => q.target), both = async (a, b) => { await go('#take'); await lay(...a); await done3(); await go('#take'); await lay(...b); await done3(); };
+      await load(SEED, null); await tap('#pair'); await both(['person', 'love'], ['tool', 'red']); await go('#go'); await both(['feel', 'love', 'hot'], ['feel', 'love', 'cold']);
+      for (let i = 2; i < 6; i++) { await go('#go'); await go('#take'); await giveUp(); }
+      await go('#go'); assert.equal(await text('#rematch'), '聊过了，把这 2 个词再配一次'); await ev(`document.getElementById('rematch').scrollIntoView({block:'end'})`); await settle(); await audit('再配入口'); await shot(`${w}-redo-door`); const log = (await saved('record')).log, best = (await saved('record')).best, pairs = (await saved('record')).pairs;
+      await tap('#rematch'); assert.equal(await screen(), 'cover'); assert.match(await text('#status'), /第 1\/2 题/); assert.match(await text('#cover-text'), new RegExp(`再配一次「${words[1]}」，上次对上 2 个`)); await settle(); await audit('再配交接'); await shot(`${w}-redo-cover`);
+      await go('#take'); assert.equal(await text('#target'), words[1]); await lay('feel', 'love', 'hot'); await done3(); assert.doesNotMatch(await text('#cover-text'), /再配一次/); await open(); await go('#take'); await lay('feel', 'love', 'hot'); await done3();
+      assert.equal(await text('#ledger .closer'), '上次对上 2 个，这次 3 个，靠近了。'); await settle(); await audit('再配揭晓'); await shot(`${w}-redo-done`); await open(); assert.equal(await screen(), 'done');
+      await go('#go'); await both(['person'], ['tool']); assert.equal(await text('#ledger .closer'), '上次对上 0 个，这次 0 个，没有变。'); await go('#go');
+      assert.equal(await text('#final-title'), '2 个词，靠近了 1 个'); assert.deepEqual(await ev(`[...document.querySelectorAll('#board .chain small')].map(e=>e.textContent)`), ['上次对上 2 个，这次 3 个，靠近了', '上次对上 0 个，这次 0 个，没有变']); await settle(); await audit('再配结果'); await shot(`${w}-redo-final`);
+      const now = await saved('record'); assert.deepEqual([now.log, now.best, now.pairs], [log, best, pairs], '不进档案、不改最好成绩'); await go('#board .chain'); assert.equal(await title(), `「${words[1]}」：靠近了`); assert.match(await text('#sheet .closer'), /靠近了/); await settle(); await audit('再配回看'); await tap('#sheet-actions button');
+      await go('#share'); const msg = await ev(`document.querySelector('#sheet textarea').value`); assert.match(msg, /再配一次：2 个词，靠近了 1 个/); assert.ok(!msg.includes('six=') && !words.some(x => msg.includes(x))); await tap('#sheet-actions button');
+      await open(); if (await screen() === 'done') await go('#go'); assert.equal(await text('#rematch'), '聊过了，把这 1 个词再配一次'); await go('#rematch'); assert.match(await text('#cover-text'), /上次对上 0 个/); await go('#take'); await giveUp(); await go('#go'); assert.equal(await text('#final-title'), '还是各想各的'); assert.equal(await ev(`!!document.getElementById('rematch')`), false);
+      await go('#fresh'); assert.match(await text('#status'), /第 1\/6 题/);
+    });
+    await check(`${V} 接力翻译：指出传得最离谱的一条，回看里标成意思一样后跟着换`, async () => {
+      await load(SEED, null); await tap('#relay'); await go('#sheet-actions button:nth-child(2)');
+      const leg = async (word, a, b) => { await go('#take'); await type('#pen', word); await go('#written'); for (const x of [a, b]) { await lay('tool', 'red'); await publish(); await go('#take'); await type('#answer', x); await tap('#confirm'); if (await screen() === 'cover') await go('#take'); } };
+      await leg('脚踏车', '自行车', '自行车'); await go('#go'); await leg('卖火柴的小女孩', '生日蛋糕', '热带雨林里的瀑布'); await go('#go'); await leg('月亮', '灯泡', '月亮'); await go('#go');
+      assert.equal(await text('#oops'), '传得最离谱的一条：第 2 条，「卖火柴的小女孩」变了 2 次，成了「热带雨林里的瀑布」。头一次变样时，乙想说「卖火柴的小女孩」，丙看成「生日蛋糕」，问问是哪个图标惹的。'); await ev(`document.getElementById('oops').scrollIntoView({block:'end'})`); await settle(); await audit('最离谱的一条'); await shot(`${w}-wild`);
+      await tap('#board .chain:nth-of-type(2)'); await go('#sheet .same-btn[data-leg="0"]'); await go('#sheet .same-btn[data-leg="1"]'); await tap('#sheet-actions button'); assert.match(await text('#oops'), /第 1 条，「脚踏车」变了 1 次，成了「自行车」。变样时，甲/);
     });
   }
   await check('少加载一个文件时提示重新加载，点了就恢复，进度还在', async () => {

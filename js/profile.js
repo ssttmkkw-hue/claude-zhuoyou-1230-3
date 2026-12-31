@@ -13,6 +13,7 @@
   const { ICONS, RELS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
   const M = T.match || require('./match.js');
+  const C = T.calendar || require('./calendar.js');
   const { BOOK } = T.words || require('./words.js');
   const X = T.apart || require('./apart.js');
   const MODES = ['solo', 'duo', 'free', 'pair'], KEEP = 60, TOP = 3, MOST = 18; // MOST：一局最多猜错几次
@@ -63,7 +64,7 @@
   const isSaid = s => Array.isArray(s) && typeof s[0] === 'string' && s[0].length > 0 && s[0].length <= 20 && Array.isArray(s[1]) && s[1].length > 0 && s[1].length <= E.MAX_ICONS && s[1].every(id => has(ICONS, id));
   const isTrap = t => Array.isArray(t) && t.length === 4 && has(BOOK, t[0]) && has(BOOK, t[1]) && t[0] !== t[1] && has(ICONS, t[2]) && (t[3] === '' || has(ICONS, t[3], 'class'));
   function clean(x) {
-    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !MODES.includes(x.mode) || !M.isLevel(x.level) || !M.isDay(x.day) || !int(x.sum, M.MAX)) return null;
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !MODES.includes(x.mode) || !M.isLevel(x.level) || !C.isDay(x.day) || !int(x.sum, M.MAX)) return null;
     const { id, mode, level, day, sum } = x, out = { id, mode, level, day, sum, mine: null, theirs: null, same: null, best: isBest(x.best) ? x.best : null, mate: mode === 'solo' ? '' : M.tidyName(x.mate), said: mode !== 'solo' && Array.isArray(x.said) ? x.said.filter(isSaid).slice(0, M.SIZE) : [], traps: ['solo', 'duo'].includes(mode) && Array.isArray(x.traps) ? x.traps.filter(isTrap).slice(0, MOST) : [] }; // 第 15 轮及以前的记录没有 said，第 21 轮及以前没有 traps
     if (mode === 'pair') return Array.isArray(x.same) && x.same.length === 2 && int(x.same[0], 6) && x.same[0] && int(x.same[1], x.same[0] * 3) ? { ...out, same: x.same, best: null, apart: X.isBrief(x.apart) ? x.apart : null } : null; // 第 23 轮及以前没有 apart
     if (!isRow(x.mine) || (mode === 'solo' && !isRow(x.theirs))) return null;
@@ -140,7 +141,7 @@
   /* 最长连续完成几天 */
   function longest(log) {
     let best = 0, run = 0, prev = '';
-    Object.keys(log).filter(d => Number.isInteger(log[d])).sort().forEach(d => { run = prev && M.shift(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
+    Object.keys(log).filter(d => Number.isInteger(log[d])).sort().forEach(d => { run = prev && C.shift(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
     return best;
   }
   /* 有成绩的头一个月到这个月，形如 2026-12。跨月的一周，两头的月份都算 */
@@ -152,10 +153,10 @@
   }
   /* 一个月的日历，周一开头，固定六行，不在这个月的格子为 null；weeks 是和这个月有重叠、又有成绩的周 */
   function calendar(month, daily, weekly) {
-    const first = month + '-01', from = M.shift(first, -M.weekday(first)), all = Array.from({ length: 42 }, (_, i) => M.shift(from, i));
+    const first = month + '-01', from = C.shift(first, -C.weekday(first)), all = Array.from({ length: 42 }, (_, i) => C.shift(from, i));
     const read = (log, day) => ({ day, score: Object.prototype.hasOwnProperty.call(log, day) ? log[day] : undefined });
     return { cells: all.map(d => (d.slice(0, 7) === month ? read(daily, d) : null)),
-      weeks: all.filter((d, i) => i % 7 === 0 && (d.slice(0, 7) === month || M.shift(d, 6).slice(0, 7) === month)).map(d => read(weekly, d)).filter(x => x.score !== undefined) };
+      weeks: all.filter((d, i) => i % 7 === 0 && (d.slice(0, 7) === month || C.shift(d, 6).slice(0, 7) === month)).map(d => read(weekly, d)).filter(x => x.score !== undefined) };
   }
 
   const api = { tally, longest, months, calendar, KEEP, digest, tidy, add, summary, lexicon, apart, traps, mates, withMate };

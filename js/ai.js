@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const T = root.TY || {};
-  const { BOOK } = T.words || require('./words.js');
+  const { BOOK, GROUPS } = T.words || require('./words.js');
   const { ICONS } = T.icons || require('./icons.js');
   const E = T.editor || require('./editor.js');
   const P = { cls: 4, link: 2, noLink: -2, hit: 2, miss: -1, weak: 1, weakHit: 1, rel: 1, not: -2 };
@@ -123,10 +123,16 @@
     return lead(worst) > 0 ? worst : null;
   }
 
-  /* 怎么把谜底和猜错的词分开：各挑分差最大的一个属性、一样相关事物，同分取更典型的。只比这两个词，返回 { attr, cls }，没有就是 null */
-  function part(target, wrong) {
-    const w = BOOK[target], lead = clue => score(target, clue).total - score(wrong, clue).total, main = attrs => ({ no: 1, cls: w.cls, attrs }), none = lead([main([])]);
-    const best = (ids, clue) => { const top = ids.map(id => ({ id, n: lead(clue(id)) - none })).filter(x => x.n > 0).reduce((a, b) => (a && a.n >= b.n ? a : b), null); return top && top.id; };
+  /* 怎么把谜底和猜错的词分开：各挑一个属性、一样相关事物，返回 { attr, cls }，没有就是 null。
+     先要和猜错的词分得够开（多两分以上），再依次看：不绕弯、同时分得开的其余候选多、分差大、更典型。words 是这一题的候选词，不给就用同组的 */
+  const APART = 2;
+  function part(target, wrong, words = GROUPS.find(g => g.words.includes(target)).words) {
+    const w = BOOK[target], over = (word, clue) => score(target, clue).total - score(word, clue).total, others = words.filter(x => x !== target && x !== wrong), base = word => over(word, [main([])]), main = attrs => ({ no: 1, cls: w.cls, attrs });
+    const best = (ids, clue) => {
+      const gain = (word, id) => over(word, clue(id)) - base(word), all = ids.map(id => ({ id, n: gain(wrong, id), plain: !w.loose.includes(id), wide: others.filter(x => gain(x, id) >= APART).length })).filter(x => x.n > 0);
+      const top = all.sort((a, b) => (b.n >= APART) - (a.n >= APART) || b.plain - a.plain || b.wide - a.wide || b.n - a.n)[0];
+      return top ? top.id : null;
+    };
     return { attr: best([...w.attrs, ...w.also], id => [main([id])]), cls: best(w.links.map(l => l.cls), id => [main([]), { no: 2, cls: id, attrs: [] }]) };
   }
 
@@ -201,7 +207,9 @@
     }
     return E.validate(next).length ? null : next;
   }
+  /* 几个节日共有的属性太多，补线索时还可以用它独有的一个（w.sign），见 words.js */
   const options = (w, groups) => [
+    ...w.sign.map(attr => add(w, groups, { attr })),
     ...w.attrs.map(attr => add(w, groups, { attr })),
     ...w.links.filter(l => !groups.some((r, i) => i > 0 && r[0] === l.cls)).map(link => add(w, groups, { link }))
   ].filter(Boolean);
@@ -213,10 +221,12 @@
   /* 和标准走法 usual 一样窄、也走得到第三版唯一领先的全部走法。重玩时已经知道谜底，首版可以多并列一个 */
   function peers(w, usual, last, made, rest, take) {
     const most = rivals(w.name, usual, rest) + (take && !made ? 1 : 0), least = Math.min(gap(w.name, usual, rest), FLOOR);
-    return (made ? options(w, last) : w.attrs.map(a => base(w, a))).filter(g => {
+    const list = (made ? options(w, last) : w.attrs.map(a => base(w, a))).filter(g => {
       const n = rivals(w.name, g, rest);
       return n <= most && (n || gap(w.name, g, rest) >= least) && greedy(w, g, made + 1, rest);
     });
+    const own = take ? [] : list.filter(g => w.sign.some(id => g[0].includes(id))); // 独有的说法一样清楚时，第一次玩先用它
+    return own.length ? own : list;
   }
 
   /* 第一版：选同分或更高的候选最少的属性 */

@@ -7,6 +7,9 @@ const E = require('../js/editor.js');
 const J = require('../js/judge.js');
 const A = require('../js/ai.js');
 const M = require('../js/match.js');
+const C = require('../js/calendar.js');
+const S = require('../js/saves.js');
+const X25 = require('../js/apart.js');
 const P = require('../js/profile.js');
 
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -75,7 +78,7 @@ test('每一步存取后局面完全相同，续玩结果也相同', () => {
     for (let seed = 0; seed < 20; seed++) {
       let m = M.create({ id: 'x', mode, seed });
       for (;;) {
-        const back = M.unpack(clone(M.pack(m, null)));
+        const back = S.unpack(clone(S.pack(m, null)));
         assert.deepEqual(back.match, m);
         assert.equal(M.total(back.match), M.total(m));
         if (M.over(m)) break;
@@ -95,14 +98,14 @@ test('进阶局：上限由裁判把关，存取保留难度，旧存档按标�
   assert.equal(M.view(m, 'author').cap, 5);
   const wide = [[cls, 'bw', 'red', 'big'], ['plant', 'slim', n, n], none];
   assert.match(send(m, { type: 'publish', groups: wide }).error, /最多 5 个/);
-  assert.equal(M.unpack(clone(M.pack(m, wide))).draft, null, '超限草稿不恢复');
+  assert.equal(S.unpack(clone(S.pack(m, wide))).draft, null, '超限草稿不恢复');
   for (let seed = 0; seed < 20; seed++) {
     let s = M.create({ id: 'x', mode: 'solo', seed, level: 'hard' });
-    for (;;) { assert.deepEqual(M.unpack(clone(M.pack(s, null))).match, s); if (M.over(s)) break; s = M.actor(s) ? step(s) : ok(M.next(s, M.round(s))); }
+    for (;;) { assert.deepEqual(S.unpack(clone(S.pack(s, null))).match, s); if (M.over(s)) break; s = M.actor(s) ? step(s) : ok(M.next(s, M.round(s))); }
   }
-  const old = clone(M.pack(M.create({ id: 'x', mode: 'solo', seed: 3 }))); delete old.level;
-  assert.equal(M.unpack(old).match.level, 'normal');
-  assert.equal(M.unpack({ ...old, level: 'toString' }), null);
+  const old = clone(S.pack(M.create({ id: 'x', mode: 'solo', seed: 3 }))); delete old.level;
+  assert.equal(S.unpack(old).match.level, 'normal');
+  assert.equal(S.unpack({ ...old, level: 'toString' }), null);
 });
 
 test('选新种子：避开近三局的谜底', () => {
@@ -119,25 +122,25 @@ test('选新种子：避开近三局的谜底', () => {
 test('放弃的题也能恢复', () => {
   let m = giveUp(M.create({ id: 'x', mode: 'duo', seed: 3 }));
   m = giveUp(step(ok(M.next(m, 0)))); // 第二题发布后由猜者放弃
-  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
 });
 
 test('损坏、改动或不合法的存档一律作废，不抛错', () => {
-  const m = step(M.create({ id: 'x', mode: 'duo', seed: 3 })), good = clone(M.pack(m));
-  assert.ok(M.unpack(good));
+  const m = step(M.create({ id: 'x', mode: 'duo', seed: 3 })), good = clone(S.pack(m));
+  assert.ok(S.unpack(good));
   const edits = [
     d => { d.v = 99; }, d => { d.mode = 'x'; }, d => { d.seed = -1; }, d => { d.games = []; }, d => { delete d.games; },
     d => { d.games[0].target = '不存在'; }, d => { d.games[0].versions = [[['bw', null, null, null]]]; },
     d => { d.games[0].guesses = ['不存在']; }, d => { d.games[0].versions = []; d.games[0].guesses = [M.plan(3)[0].target]; },
     d => { d.games.push(clone(d.games[0])); }, d => { d.games[0].gaveUp = 'author'; }
   ];
-  edits.forEach((f, i) => { const d = clone(good); f(d); assert.equal(M.unpack(d), null, '第 ' + i + ' 种'); });
-  [null, 1, 'x', [], {}].forEach(x => assert.equal(M.unpack(x), null));
+  edits.forEach((f, i) => { const d = clone(good); f(d); assert.equal(S.unpack(d), null, '第 ' + i + ' 种'); });
+  [null, 1, 'x', [], {}].forEach(x => assert.equal(S.unpack(x), null));
 });
 
 test('草稿随存档恢复；不合法的草稿丢弃但保留对局', () => {
   const m = M.create({ id: 'x', mode: 'solo', seed: 3 }), n = null, none = [n, n, n, n];
-  const back = d => M.unpack(clone(M.pack(m, d))).draft;
+  const back = d => S.unpack(clone(S.pack(m, d))).draft;
   const half = [['animal', n, 'bw', n], [n, 'slim', n, n], none];
   assert.deepEqual(back(half), half);
   [[['bw', n, n, n], none, none], [['animal', 'bw', 'bw', n], none, none], [['animal', 'toString', n, n], none, none], [none], 'x'].forEach(d => assert.equal(back(d), null));
@@ -155,13 +158,13 @@ test('单人局：猜题者看不到谜底，AI 猜题不受谜底影响', () =>
 test('扩充题库后，旧存档仍按当时的八组题续玩', () => {
   assert.ok(GROUPS.length >= 12);
   for (let seed = 0; seed < 30; seed++) {
-    const m = step(M.create({ id: 'x', mode: 'solo', seed, bank: 8 })), old = clone(M.pack(m)); delete old.bank; delete old.taught;
-    const back = M.unpack(old).match;
+    const m = step(M.create({ id: 'x', mode: 'solo', seed, bank: 8 })), old = clone(S.pack(m)); delete old.bank; delete old.taught;
+    const back = S.unpack(old).match;
     assert.deepEqual(back, m);
     assert.deepEqual(finishAll(back).games.map(g => g.target), M.plan(seed, 8).map(q => q.target));
   }
-  const now = clone(M.pack(M.create({ id: 'x', mode: 'solo', seed: 1 })));
-  [5, 99, 8.5, '8', null].forEach(bank => assert.equal(M.unpack({ ...now, bank }), null));
+  const now = clone(S.pack(M.create({ id: 'x', mode: 'solo', seed: 1 })));
+  [5, 99, 8.5, '8', null].forEach(bank => assert.equal(S.unpack({ ...now, bank }), null));
 });
 function finishAll(m) { for (;;) { m = finish(m); if (M.over(m)) return m; m = ok(M.next(m, M.round(m))); } }
 
@@ -171,7 +174,7 @@ test('教过的联想随整局保存、中途不变，AI 猜题用得上且仍�
   const play = t => { const m = M.create({ id: 'x', mode: 'solo', seed, taught: t }); return [m, ok(send(m, { type: 'publish', groups }))]; };
   const [m, done] = play(taught);
   assert.equal(M.total(done), 3);
-  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
   taught.蜗牛.attrs.push('red'); assert.deepEqual(m.taught.蜗牛.attrs, ['fast']);
   const first = new Set(GROUPS[0].words.map(w => A.guess(J.view(J.act(J.create('g', GROUPS[0].words, w, 77), { id: 'g', seq: 0, seat: 'author', type: 'publish', groups }).state, 'guesser'), m.taught).word));
   assert.deepEqual([...first], ['蜗牛']);
@@ -202,10 +205,10 @@ test('本局回顾：只评真人出的题，取图标最少的猜中版；总�
 });
 
 test('同题口令：往返一致，读出同一套六题；写错的口令不认', () => {
-  const m = M.create({ id: 'x', mode: 'solo', seed: 123456789, level: 'mid', bank: 8 }), x = M.decode(M.code(m));
+  const m = M.create({ id: 'x', mode: 'solo', seed: 123456789, level: 'mid', bank: 8 }), x = S.decode(S.code(m));
   assert.deepEqual(x, { level: 'mid', bank: 8, seed: 123456789, deck: 'all' });
   assert.deepEqual(M.plan(x.seed, x.bank), M.plan(123456789, 8));
-  [null, '', 'mid-8', 'toString-8-1', 'mid-5-1', 'mid-99-1', 'mid-8--1', 'mid-8-9999999999', 'mid-8-1x'].forEach(t => assert.equal(M.decode(t), null, String(t)));
+  [null, '', 'mid-8', 'toString-8-1', 'mid-5-1', 'mid-99-1', 'mid-8--1', 'mid-8-9999999999', 'mid-8-1x'].forEach(t => assert.equal(S.decode(t), null, String(t)));
 });
 
 // —— 第 8 轮：极简与自由出题 ——
@@ -231,7 +234,7 @@ test('极简：四题、满分 12、8 分过关；72 词任意错猜顺序，AI 
   console.log('极简终版最小分差', least);
   for (let seed = 0; seed < 30; seed++) {
     let m = M.create({ id: 'x', mode: 'solo', seed, level: 'mini' });
-    for (;;) { assert.deepEqual(M.unpack(clone(M.pack(m, null))).match, m); if (M.over(m)) break; m = M.actor(m) ? ok(send(m, seatOf(m) === 'author' ? { type: 'publish', groups: A.author(M.view(m, 'author'), 'mini').groups } : { type: 'guess', word: A.guess(M.view(m, 'guesser')).word })) : ok(M.next(m, M.round(m))); }
+    for (;;) { assert.deepEqual(S.unpack(clone(S.pack(m, null))).match, m); if (M.over(m)) break; m = M.actor(m) ? ok(send(m, seatOf(m) === 'author' ? { type: 'publish', groups: A.author(M.view(m, 'author'), 'mini').groups } : { type: 'guess', word: A.guess(M.view(m, 'guesser')).word })) : ok(M.next(m, M.round(m))); }
     assert.equal(m.games.length, 4);
   }
 });
@@ -256,7 +259,7 @@ test('自由出题：写谜底、发布、判错、改线索、判对得 2 分�
   m = ok(freeSend(m, 'guesser', { type: 'guess', word: '麻辣火锅店' })); // 猜者自己的答案可以含谜底
   m = ok(freeSend(m, 'author', { type: 'judge', ok: true }));
   assert.equal(M.total(m), 2); assert.equal(M.view(m, 'guesser').target, '火锅');
-  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
   assert.deepEqual(M.recap(m).best.icons, 3);
 });
 
@@ -273,8 +276,8 @@ test('自由出题：字面相同直接算对；空格、标点、大小写不�
 });
 
 test('自由出题：第三次等待判定时不提前结算；三次判错为 0 分；每一步都能存取', () => {
-  let m = freeGame(); const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
-  assert.deepEqual(M.unpack(clone(M.pack(M.create({ id: 'x', mode: 'free', seed: 1 })))).match.games[0].phase, 'write'); same();
+  let m = freeGame(); const same = () => assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
+  assert.deepEqual(S.unpack(clone(S.pack(M.create({ id: 'x', mode: 'free', seed: 1 })))).match.games[0].phase, 'write'); same();
   [[CLUE, '烤肉'], [CLUE2, '辣条'], [CLUE3, '番茄']].forEach(([groups, word], i) => {
     m = ok(freeSend(m, 'author', { type: 'publish', groups })); same();
     m = ok(freeSend(m, 'guesser', { type: 'guess', word })); same();
@@ -284,7 +287,7 @@ test('自由出题：第三次等待判定时不提前结算；三次判错为 0
   });
   assert.equal(M.results(m)[0].reason, 'miss');
   m = ok(M.next(m, 0)); assert.equal(M.roles(m).author, 'b'); same();
-  const bad = clone(M.pack(m)); bad.games[0].topic = 'x'; assert.equal(M.unpack(bad), null);
+  const bad = clone(S.pack(m)); bad.games[0].topic = 'x'; assert.equal(S.unpack(bad), null);
 });
 
 test('灵感词：长度合格、互不重复，尽量不重复抽', () => {
@@ -298,21 +301,21 @@ test('灵感词：长度合格、互不重复，尽量不重复抽', () => {
 test('关系图标：除默契挑战外都能发布，算一个图标，改关系算改动，存取不变，猜者看得到', () => {
   const E = require('../js/editor.js'), n = null, plain = [['food', 'red', n, n], ['tool', 'hot', n, n], [n, n, n, n]];
   const rel = id => [plain[0], [...plain[1], id], plain[2]];
-  let m = freeGame(); const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  let m = freeGame(); const same = () => assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
   assert.ok(freeSend(m, 'author', { type: 'publish', groups: [[...plain[0], 'use'], plain[1], plain[2]] }).error, '第 1 组不能写');
   assert.ok(freeSend(m, 'author', { type: 'publish', groups: rel('x') }).error);
-  assert.deepEqual(M.unpack(clone(M.pack(m, rel('not')))).draft, rel('not')); assert.equal(M.unpack(clone(M.pack(m, rel('x')))).draft, null);
+  assert.deepEqual(S.unpack(clone(S.pack(m, rel('not')))).draft, rel('not')); assert.equal(S.unpack(clone(S.pack(m, rel('x')))).draft, null);
   m = ok(freeSend(m, 'author', { type: 'publish', groups: rel('use') })); same();
   assert.equal(M.view(m, 'guesser').snapshots[0][1].rel, 'use');
   m = ok(freeSend(ok(freeSend(m, 'guesser', { type: 'guess', word: '烤肉' })), 'author', { type: 'judge', ok: false }));
   assert.ok(freeSend(m, 'author', { type: 'publish', groups: rel('use') }).error); m = ok(freeSend(m, 'author', { type: 'publish', groups: rel('from') })); same();
   const twin = M.create({ id: 'x', mode: 'pair', seed: 1 });
-  assert.ok(freeSend(twin, 'author', { type: 'publish', groups: rel('use') }).error, '默契挑战不写关系'); assert.equal(M.unpack(clone(M.pack(twin, rel('use')))).draft, null);
+  assert.ok(freeSend(twin, 'author', { type: 'publish', groups: rel('use') }).error, '默契挑战不写关系'); assert.equal(S.unpack(clone(S.pack(twin, rel('use')))).draft, null);
   const alone = ok(freeSend(M.create({ id: 'x', mode: 'solo', seed: 1 }), 'author', { type: 'publish', groups: rel('use') })); // 一人局：AI 看到关系并猜一次
-  assert.equal(M.view(alone, 'guesser').guesses.length, 1); assert.deepEqual(M.unpack(clone(M.pack(alone))).match, alone);
-  let duo = M.create({ id: 'x', mode: 'duo', seed: 1 }); assert.deepEqual(M.unpack(clone(M.pack(duo, rel('use')))).draft, rel('use'));
+  assert.equal(M.view(alone, 'guesser').guesses.length, 1); assert.deepEqual(S.unpack(clone(S.pack(alone))).match, alone);
+  let duo = M.create({ id: 'x', mode: 'duo', seed: 1 }); assert.deepEqual(S.unpack(clone(S.pack(duo, rel('use')))).draft, rel('use'));
   duo = ok(freeSend(duo, 'author', { type: 'publish', groups: rel('use') })); duo = ok(freeSend(duo, 'guesser', { type: 'guess', word: M.view(duo, 'author').target }));
-  assert.deepEqual(M.unpack(clone(M.pack(duo))).match, duo); assert.deepEqual([M.recap(duo).best.icons, M.recap(duo).best.rivals], [5, 0]);
+  assert.deepEqual(S.unpack(clone(S.pack(duo))).match, duo); assert.deepEqual([M.recap(duo).best.icons, M.recap(duo).best.rivals], [5, 0]);
   let st = E.from(plain, 5);
   assert.ok(E.relate(st, 0, 'use').error); st = ok(E.relate(st, 1, 'use')); assert.equal(E.count(st), 5); assert.ok(E.relate(st, 2, 'not').error, '超出上限');
   st = ok(E.relate(st, 1, 'not')); st = ok(E.relate(st, 1, null)); assert.deepEqual(st.groups, plain); assert.deepEqual(ok(E.undo(st)).groups, rel('not'));
@@ -331,13 +334,13 @@ test('默契挑战：按相同图标计分，相关事物不分先后，对换�
 test('默契挑战：先配的图标揭晓前谁也看不到；完整一局，每步可存取', () => {
   const n = null, none = [n, n, n, n], A1 = [['person', 'love', 'secret', n], none, none], B1 = [['person', 'love', 'red', n], none, none];
   let m = M.create({ id: 'x', mode: 'pair', seed: 7, level: 'hard' }); assert.equal(m.level, 'normal');
-  const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m), send = (seat, a) => freeSend(m, seat, a);
+  const same = () => assert.deepEqual(S.unpack(clone(S.pack(m))).match, m), send = (seat, a) => freeSend(m, seat, a);
   assert.ok(send('guesser', { type: 'publish', groups: A1 }).error); assert.ok(send('author', { type: 'publish', groups: [['person', 'love', 'red', 'hot'], none, none] }).error, '最多三个');
   for (let r = 0; r < 6; r++) {
     assert.equal(M.roles(m).author, r % 2 ? 'b' : 'a');
     m = ok(send('author', { type: 'publish', groups: A1 })); same(); assert.equal(M.seat(m), 'guesser');
     for (const seat of ['author', 'guesser']) assert.ok(!JSON.stringify(M.view(m, seat)).includes('secret'), '提前露出对方的图标');
-    assert.deepEqual(M.unpack(clone(M.pack(m, B1))).draft, B1);
+    assert.deepEqual(S.unpack(clone(S.pack(m, B1))).draft, B1);
     if (r === 5) m = ok(send('guesser', { type: 'giveup' })); else m = ok(send('guesser', { type: 'publish', groups: r ? B1 : A1 }));
     same(); if (r < 5) m = ok(M.next(m, r));
   }
@@ -349,8 +352,8 @@ test('默契挑战：先配的图标揭晓前谁也看不到；完整一局，�
 // —— 第 10 轮：聚会模式、限时、默契同题口令 ——
 test('聚会模式：3 到 6 人出题次数相同；猜中者与出题者同分；谜底不外露；每步可存取', () => {
   for (const players of M.PLAYERS) {
-    let m = M.create({ id: 'x', mode: 'party', seed: 3, players }); const authors = {}, same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
-    const send = (seat, a) => freeSend(m, seat, a), total = M.size(m); assert.equal(M.code(m), null);
+    let m = M.create({ id: 'x', mode: 'party', seed: 3, players }); const authors = {}, same = () => assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
+    const send = (seat, a) => freeSend(m, seat, a), total = M.size(m); assert.equal(S.code(m), null);
     for (let r = 0; r < total; r++) {
       const me = M.roles(m).author, others = M.SEATS.slice(0, players).filter(k => k !== me); authors[me] = (authors[me] || 0) + 1; same();
       m = ok(send('author', { type: 'write', word: '火锅', topic: '吃喝' })); m = ok(send('author', { type: 'publish', groups: CLUE })); same();
@@ -364,7 +367,7 @@ test('聚会模式：3 到 6 人出题次数相同；猜中者与出题者同分
       same(); assert.equal(M.over(m), r === total - 1); if (r < total - 1) m = ok(M.next(m, r));
     }
     assert.deepEqual(Object.values(authors), Array(players).fill(total / players)); assert.equal(Object.values(M.scores(m)).reduce((a, b) => a + b), 10); assert.equal(M.recap(m).best.round, 0);
-    assert.equal(M.unpack({ ...clone(M.pack(m)), players: 7 }), null);
+    assert.equal(S.unpack({ ...clone(S.pack(m)), players: 7 }), null);
   }
   for (const x of [{ mode: 'party' }, { mode: 'party', players: 2 }, { mode: 'duo', players: 3 }, { mode: 'solo', limit: 5 }]) assert.throws(() => M.create({ id: 'x', seed: 1, ...x }));
 });
@@ -374,27 +377,27 @@ test('限时：到点时去掉没放完的相关事物；发布不了返回空�
   assert.deepEqual(J.salvage(half, null, 8, false), CLUE); assert.equal(J.salvage(half, CLUE, 8, false), null, '和上一版相同');
   assert.equal(J.salvage([[N, 'hot', N, N], NONE, NONE], null, 8, false), null); assert.deepEqual(J.salvage([CLUE[0], [N, N, N, N, 'use'], NONE], null, 8, true), CLUE);
   let m = M.create({ id: 'x', mode: 'duo', seed: 1, limit: 30 }); assert.equal(m.limit, 30);
-  const out = ok(freeSend(m, 'author', { type: 'giveup', late: true })); assert.equal(M.results(out)[0].late, true); assert.deepEqual(M.unpack(clone(M.pack(out))).match, out);
+  const out = ok(freeSend(m, 'author', { type: 'giveup', late: true })); assert.equal(M.results(out)[0].late, true); assert.deepEqual(S.unpack(clone(S.pack(out))).match, out);
   assert.equal('late' in M.results(ok(freeSend(m, 'author', { type: 'giveup' })))[0], false);
   m = ok(freeSend(m, 'author', { type: 'publish', groups: CLUE })); assert.equal('late' in M.results(ok(freeSend(m, 'guesser', { type: 'giveup', late: true })))[0], false, '猜题不限时');
-  const old = clone(M.pack(m)); delete old.limit; delete old.players; assert.equal(M.unpack(old).match.limit, 0);
+  const old = clone(S.pack(m)); delete old.limit; delete old.players; assert.equal(S.unpack(old).match.limit, 0);
 });
 
 test('默契挑战的同题口令：还原同样六个词；词表指纹不符时拒绝', () => {
-  const m = M.create({ id: 'x', mode: 'pair', seed: 77 }), x = M.decode(M.code(m)); assert.deepEqual(x, { mode: 'pair', level: 'normal', seed: 77, deal: 24 }); assert.equal(M.code(x), M.code(m));
-  for (const t of ['pair-1-77', 'pair-7', M.code(m) + '9999999999', 'pair--1']) assert.equal(M.decode(t), null);
+  const m = M.create({ id: 'x', mode: 'pair', seed: 77 }), x = S.decode(S.code(m)); assert.deepEqual(x, { mode: 'pair', level: 'normal', seed: 77, deal: 24 }); assert.equal(S.code(x), S.code(m));
+  for (const t of ['pair-1-77', 'pair-7', S.code(m) + '9999999999', 'pair--1']) assert.equal(S.decode(t), null);
 });
 
 // —— 第 11 轮：每日挑战 ——
 test('每日挑战：同一天同题，相邻几天不同；连续天数跨月跨年都数得对', () => {
-  const day = (y, m, d) => M.dayOf(new Date(y, m - 1, d));
-  assert.equal(day(2026, 1, 5), '2026-01-05'); assert.ok(M.isDay('2026-01-05')); assert.ok(!M.isDay('2026-1-5') && !M.isDay(null));
-  const seeds = Array.from({ length: 400 }, (_, i) => M.dailySeed(day(2026, 12, 1 + i)));
+  const day = (y, m, d) => C.dayOf(new Date(y, m - 1, d));
+  assert.equal(day(2026, 1, 5), '2026-01-05'); assert.ok(C.isDay('2026-01-05')); assert.ok(!C.isDay('2026-1-5') && !C.isDay(null));
+  const seeds = Array.from({ length: 400 }, (_, i) => C.dailySeed(day(2026, 12, 1 + i)));
   assert.equal(new Set(seeds).size, seeds.length); assert.ok(seeds.every(s => s === s >>> 0));
-  assert.ok(M.decode(M.code(M.create({ id: 'x', mode: 'solo', seed: seeds[0], level: M.DAILY }))), '能做成同题链接');
+  assert.ok(S.decode(S.code(M.create({ id: 'x', mode: 'solo', seed: seeds[0], level: C.DAILY }))), '能做成同题链接');
   const log = { '2026-12-29': 9, '2026-12-30': 0, '2026-12-31': 14 };
-  assert.equal(M.streak(log, '2026-12-31'), 3); assert.equal(M.streak(log, '2027-01-01'), 3, '今天还没玩不算断'); assert.equal(M.streak(log, '2027-01-02'), 0);
-  assert.equal(M.streak({ ...log, '2027-01-01': null }, '2027-01-01'), 3, '没玩完不算'); assert.equal(M.streak({ ...log, '2027-01-01': 6 }, '2027-01-01'), 4); assert.equal(M.streak({}, '2027-01-01'), 0);
+  assert.equal(C.streak(log, '2026-12-31'), 3); assert.equal(C.streak(log, '2027-01-01'), 3, '今天还没玩不算断'); assert.equal(C.streak(log, '2027-01-02'), 0);
+  assert.equal(C.streak({ ...log, '2027-01-01': null }, '2027-01-01'), 3, '没玩完不算'); assert.equal(C.streak({ ...log, '2027-01-01': 6 }, '2027-01-01'), 4); assert.equal(C.streak({}, '2027-01-01'), 0);
 });
 
 /* —— 第 12 轮：题包、名字、战绩档案 —— */
@@ -407,12 +410,12 @@ test('题包：每包至少六组不重叠，六题都出自所选题包；口�
     for (let s = 0; s < 500; s++) { const p = M.plan(s, undefined, d.id); assert.equal(new Set(p.map(q => q.words)).size, 6); p.forEach(q => { assert.ok(pool.includes(q.target)); seen.add(q.target); }); }
     assert.equal(seen.size, d.groups.length * 6);
     let m = M.create({ id: 'x', mode: 'solo', seed: 77, level: 'mini', deck: d.id });
-    assert.deepEqual(M.decode(M.code(m)), { level: 'mini', bank: GROUPS.length, seed: 77, deck: d.id });
+    assert.deepEqual(S.decode(S.code(m)), { level: 'mini', bank: GROUPS.length, seed: 77, deck: d.id });
     m = giveUp(m); m = ok(M.next(m, 0));
-    const back = M.unpack(clone(M.pack(m))).match; assert.deepEqual(back, m); assert.equal(back.games[1].target, M.plan(77, undefined, d.id)[1].target);
+    const back = S.unpack(clone(S.pack(m))).match; assert.deepEqual(back, m); assert.equal(back.games[1].target, M.plan(77, undefined, d.id)[1].target);
   });
-  ['mid-15-3-nature', 'mid-18-3-all', 'mid-18-3-none', 'mid-18-3-', 'mid-18-3-toString'].forEach(x => assert.equal(M.decode(x), null, x));
-  assert.equal(M.decode('mid-15-3').deck, 'all');
+  ['mid-15-3-nature', 'mid-18-3-all', 'mid-18-3-none', 'mid-18-3-', 'mid-18-3-toString'].forEach(x => assert.equal(S.decode(x), null, x));
+  assert.equal(S.decode('mid-15-3').deck, 'all');
   ['free', 'pair', 'party'].forEach(mode => assert.throws(() => M.create({ id: 'x', mode, seed: 1, deck: 'life', players: mode === 'party' ? 3 : 0 })));
   assert.throws(() => M.create({ id: 'x', mode: 'solo', seed: 1, deck: 'life', bank: 15 }));
   const recent = []; let k = 1; const random = () => (k = (k * 48271) % 2147483647) / 2147483647;
@@ -423,9 +426,9 @@ test('聚会名字：没填的用座位称呼，太长截短，重名分得开�
   assert.deepEqual(M.callNames(['小明', ' ', '小明', '一二三四五'], 5), ['小明', '乙', '小明丙', '一二三四', '戊']);
   assert.deepEqual(M.callNames(['乙', '', '乙'], 3), ['乙', '乙乙', '乙丙']);
   assert.deepEqual(M.callNames([null, 3, {}], 3), ['甲', '乙', '丙']);
-  const m = M.create({ id: 'x', mode: 'party', seed: 1, players: 3, names: ['阿花', '', '小明'] }), data = clone(M.pack(m));
-  assert.deepEqual(m.names, ['阿花', '乙', '小明']); assert.deepEqual(M.unpack(data).match, m);
-  delete data.names; assert.deepEqual(M.unpack(data).match.names, ['甲', '乙', '丙']);
+  const m = M.create({ id: 'x', mode: 'party', seed: 1, players: 3, names: ['阿花', '', '小明'] }), data = clone(S.pack(m));
+  assert.deepEqual(m.names, ['阿花', '乙', '小明']); assert.deepEqual(S.unpack(data).match, m);
+  delete data.names; assert.deepEqual(S.unpack(data).match.names, ['甲', '乙', '丙']);
   assert.deepEqual(M.create({ id: 'x', mode: 'solo', seed: 1, names: ['阿花'] }).names, []);
 });
 
@@ -454,24 +457,24 @@ test('战绩档案：逐题数得对，同一局只记一次，坏记录丢掉�
 
 /* —— 第 13 轮：每日题库按日期固定、默契挑战词表分版 —— */
 test('每日挑战：题库版本按日期取，以后加题不影响加题前的日子', () => {
-  M.DAILY_BANKS.forEach(([from, bank], i) => { assert.ok(M.isDay(from) && bank >= M.SIZE && bank <= GROUPS.length); if (i) assert.ok(from > M.DAILY_BANKS[i - 1][0]); });
+  C.DAILY_BANKS.forEach(([from, bank], i) => { assert.ok(C.isDay(from) && bank >= M.SIZE && bank <= GROUPS.length); if (i) assert.ok(from > C.DAILY_BANKS[i - 1][0]); });
   const table = [['2026-12-30', 18], ['2027-02-01', 21]];
-  assert.deepEqual(['2020-01-01', '2026-12-30', '2027-01-31', '2027-02-01', '2027-12-31'].map(d => M.dailyBank(d, table)), [18, 18, 18, 21, 21]);
-  assert.equal(M.dailyBank('2026-12-31'), 18);
+  assert.deepEqual(['2020-01-01', '2026-12-30', '2027-01-31', '2027-02-01', '2027-12-31'].map(d => C.dailyBank(d, table)), [18, 18, 18, 21, 21]);
+  assert.equal(C.dailyBank('2026-12-31'), 18);
   // 写死一天的题目：谁改动了抽题或前 18 组，这里会报错
-  assert.deepEqual(M.plan(M.dailySeed('2026-12-31'), M.dailyBank('2026-12-31')).map(q => q.target), ['洗衣机', '圣诞节', '瀑布', '想家', '笛子', '高跟鞋']);
+  assert.deepEqual(M.plan(C.dailySeed('2026-12-31'), C.dailyBank('2026-12-31')).map(q => q.target), ['洗衣机', '圣诞节', '瀑布', '想家', '笛子', '高跟鞋']);
 });
 
 test('默契挑战词表：旧链接和没记版本的旧存档仍是原来的词，新局用新词表', () => {
   const I = require('../js/ideas.js');
   assert.equal(I.PRINTS[12], 727635, '第 9 到 12 轮发出的链接用的指纹');
   I.TOPICS.forEach(t => assert.equal(t.words.length, I.DEAL, t.name));
-  const old = M.decode('pair-727635-77'); assert.equal(old.deal, 12);
+  const old = S.decode('pair-727635-77'); assert.equal(old.deal, 12);
   const first = I.TOPICS.flatMap(t => t.words.slice(0, 12)), seen = new Set();
   for (let s = 0; s < 1500; s++) { M.pairPlan(s, 12).forEach(q => assert.ok(first.includes(q.target))); M.pairPlan(s).forEach(q => seen.add(q.target)); }
   assert.equal(seen.size, I.TOPICS.length * I.DEAL, '每个词都抽得到');
-  const m = M.create({ id: 'x', mode: 'pair', seed: 77, deal: 12 }), saved = clone(M.pack(m)); assert.equal(M.code(m), 'pair-727635-77'); delete saved.deal;
-  assert.deepEqual(M.unpack(saved).match, m); assert.equal(M.unpack({ ...saved, deal: 13 }), null);
+  const m = M.create({ id: 'x', mode: 'pair', seed: 77, deal: 12 }), saved = clone(S.pack(m)); assert.equal(S.code(m), 'pair-727635-77'); delete saved.deal;
+  assert.deepEqual(S.unpack(saved).match, m); assert.equal(S.unpack({ ...saved, deal: 13 }), null);
   assert.throws(() => M.create({ id: 'x', mode: 'pair', seed: 1, deal: 5 })); assert.throws(() => M.create({ id: 'x', mode: 'solo', seed: 1, deal: 12 }));
 });
 
@@ -483,7 +486,7 @@ test('默契挑战：记着近八局的词，连玩二十局，新局与近八�
 
 /* —— 第 14 轮：加题不改旧题、按搭档分开的档案、认图标 —— */
 test('加了三组题：当天和旧链接的六题不变，新题库从第二天起用，新词都抽得到', () => {
-  assert.equal(M.dailyBank('2027-01-01'), 21);
+  assert.equal(C.dailyBank('2027-01-01'), 21);
 // 加题前就记下的两套题
   assert.deepEqual(M.plan(3, 18, 'nature').map(q => q.target), ['台风', '草原', '螃蟹', '长颈鹿', '蝴蝶', '玫瑰']);
   assert.deepEqual(M.plan(9, 18).map(q => q.target), ['生日', '花瓶', '面条', '自行车', '警察', '松树']);
@@ -525,10 +528,10 @@ test('重玩次数：进存档、只影响 AI 出题；旧存档按第一次算�
   const next = m => { const v = M.view(m, 'author'), r = M.act(m, { id: v.id, seq: v.seq, seat: 'author', type: 'giveup' }); assert.ok(!r.error, r.error); return M.next(r.state, 0).state; };
   const a = next(first(0)), b = next(first(1));
   assert.deepEqual(a.games.map(g => [g.target, g.words]), b.games.map(g => [g.target, g.words]));
-  assert.equal(M.code(a), M.code(b));
-  const p = JSON.parse(JSON.stringify(M.pack(b))); assert.deepEqual(M.unpack(p).match, b);
-  delete p.take; assert.equal(M.unpack(p).match.take, 0, '旧存档');
-  [-1, 1.5, '1', 1000].forEach(take => assert.equal(M.unpack({ ...p, take }), null));
+  assert.equal(S.code(a), S.code(b));
+  const p = JSON.parse(JSON.stringify(S.pack(b))); assert.deepEqual(S.unpack(p).match, b);
+  delete p.take; assert.equal(S.unpack(p).match.take, 0, '旧存档');
+  [-1, 1.5, '1', 1000].forEach(take => assert.equal(S.unpack({ ...p, take }), null));
   assert.throws(() => first(-1));
 });
 
@@ -544,10 +547,10 @@ test('进阶换相像候选词：开局、存取、口令一致；旧存档、�
   const m = M.create({ id: 'x', mode: 'solo', seed: 41, level: 'hard' }), old = M.create({ id: 'x', mode: 'solo', seed: 41, level: 'hard', close: false });
   assert.equal(m.close, true); assert.equal(m.games[0].target, old.games[0].target); assert.deepEqual(old.games[0].words, M.plan(41)[0].words);
   assert.deepEqual(m.games[0].words, M.plan(41, undefined, 'all', true)[0].words);
-  assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
-  const p = clone(M.pack(old)); delete p.close; assert.deepEqual(M.unpack(p).match, old); assert.equal(M.unpack({ ...p, close: 1 }), null); assert.equal(M.unpack({ ...p, close: true, level: 'mid' }), null);
-  const bank = GROUPS.length; assert.deepEqual([M.code(m), M.code(old)], [`close-${bank}-41`, `hard-${bank}-41`]);
-  assert.deepEqual(M.decode(M.code(m)), { level: 'hard', bank, seed: 41, deck: 'all', close: true }); assert.deepEqual(M.decode('hard-18-41-nature'), { level: 'hard', bank: 18, seed: 41, deck: 'nature' });
+  assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
+  const p = clone(S.pack(old)); delete p.close; assert.deepEqual(S.unpack(p).match, old); assert.equal(S.unpack({ ...p, close: 1 }), null); assert.equal(S.unpack({ ...p, close: true, level: 'mid' }), null);
+  const bank = GROUPS.length; assert.deepEqual([S.code(m), S.code(old)], [`close-${bank}-41`, `hard-${bank}-41`]);
+  assert.deepEqual(S.decode(S.code(m)), { level: 'hard', bank, seed: 41, deck: 'all', close: true }); assert.deepEqual(S.decode('hard-18-41-nature'), { level: 'hard', bank: 18, seed: 41, deck: 'nature' });
   ['normal', 'mid', 'mini'].forEach(level => assert.equal(M.create({ id: 'x', mode: 'duo', seed: 1, level }).close, false)); ['free', 'pair', 'party'].forEach(mode => assert.equal(M.create({ id: 'x', mode, seed: 1, level: 'hard', players: mode === 'party' ? 3 : 0 }).close, false));
   assert.throws(() => M.create({ id: 'x', mode: 'solo', seed: 1, level: 'mid', close: true }));
   const pool18 = GROUPS.slice(0, 18).flatMap(g => g.words); for (let s = 0; s < 300; s++) M.plan(s, 18, 'all', true).forEach(q => q.words.forEach(w => assert.ok(pool18.includes(w), '旧题库的口令混进了新词')));
@@ -577,7 +580,7 @@ test('全模式随机整局：四种难度，猜对、猜错、超时、放弃�
   for (const mode of ['solo', 'duo', 'free', 'pair', 'party', 'relay', 'few', 'card']) for (const level of Object.keys(M.LEVELS)) for (let k = 0; k < 25; k++) {
     let m = M.create({ id: 'f', mode, level, seed: rand(1e6), take: rand(3), limit: pick(M.LIMITS), players: M.isCrowd(mode) ? pick(M.PLAYERS) : 0 }), last = null;
     for (;;) {
-      steps++; assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+      steps++; assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
       if (last) assert.ok(M.act(m, last).error, '旧动作不能再生效');
       if (!M.actor(m)) {
         const res = M.results(m).pop(); ends[res.late ? 'late' : res.reason] = (ends[res.late ? 'late' : res.reason] || 0) + 1; assert.ok(res.points >= 0 && res.points <= 3);
@@ -602,8 +605,8 @@ test('接力翻译：每人起头一条，写词收尾；每一棒只看得到�
   const { ANY } = require('../js/ideas.js');
   for (const players of M.PLAYERS) {
     let m = M.create({ id: 'x', mode: 'relay', seed: 3, players, level: 'hard' }); const n = players + players % 2;
-    assert.equal(m.level, 'normal'); assert.equal(M.size(m), players); assert.equal(M.code(m), null);
-    const same = () => assert.deepEqual(M.unpack(clone(M.pack(m))).match, m), go = (seat, a) => freeSend(m, seat, a);
+    assert.equal(m.level, 'normal'); assert.equal(M.size(m), players); assert.equal(S.code(m), null);
+    const same = () => assert.deepEqual(S.unpack(clone(S.pack(m))).match, m), go = (seat, a) => freeSend(m, seat, a);
     for (let r = 0; r < players; r++) {
       const order = M.relayOrder(players, r); assert.equal(order.length, n); assert.equal(order[0], M.SEATS[r]); assert.equal(new Set(order.slice(0, players)).size, players);
       order.forEach((k, i) => assert.notEqual(k, order[i + 1], '不会自己传给自己'));
@@ -659,14 +662,14 @@ test('接力：揭晓后可把字面不同的词标成意思一样，能取消�
     words.slice(1).forEach((w, i) => { if (!i) assert.ok(M.mark(m, 0, 0).error, '没揭晓不能标'); m = ok(go('author', { type: 'publish', groups: CLUE })); m = ok(go('guesser', { type: 'guess', word: w })); });
     return m;
   };
-  const res = m => { const x = M.results(m)[0]; assert.deepEqual(M.unpack(clone(M.pack(m))).match, m); return [x.drift, x.points]; };
+  const res = m => { const x = M.results(m)[0]; assert.deepEqual(S.unpack(clone(S.pack(m))).match, m); return [x.drift, x.points]; };
   let m = play(['脚踏车', '自行车', '单车', '摩托车']); assert.deepEqual(res(m), [[0, 1, 2], 0]);
   m = ok(M.mark(m, 0, 1)); m = ok(M.mark(m, 0, 0)); assert.deepEqual(res(m), [[2], 0]); assert.deepEqual(M.view(m, 'guesser').same, [0, 1]);
   m = ok(M.mark(m, 0, 2)); assert.deepEqual(res(m), [[], 1]); m = ok(M.mark(m, 0, 2)); assert.deepEqual(res(m), [[2], 0]);
   m = play(['自行车', '汽车', '马路', '脚踏车']); assert.deepEqual(res(m), [[0, 1, 2], 0]);
   m = play(['脚踏车', '马路', '自行车', '脚踏车']); assert.deepEqual(res(m), [[0, 1, 2], 1]); m = ok(M.mark(m, 0, 2)); assert.deepEqual(res(m), [[0, 1], 1], '变走又变回来');
   m = play(['猫', '猫', '狗', '狗']); [0, 2, 3, -1, 1.5, '1', undefined].forEach(i => assert.ok(M.mark(m, 0, i).error, String(i))); assert.ok(M.mark(m, 1, 0).error); assert.deepEqual(res(ok(M.mark(m, 0, 1))), [[], 1]);
-  const bad = clone(M.pack(m)); for (const same of [[0], [9], 'x', [null], {}]) { bad.games[0].same = same; assert.equal(M.unpack(bad), null, JSON.stringify(same)); }
+  const bad = clone(S.pack(m)); for (const same of [[0], [9], 'x', [null], {}]) { bad.games[0].same = same; assert.equal(S.unpack(bad), null, JSON.stringify(same)); }
   assert.ok(M.mark(M.create({ id: 'x', mode: 'solo', seed: 1 }), 0, 0).error, '别的模式不能标');
 });
 test('最少图标：谜底都有两个图标的说法，说得清 AI 就一次猜中，并列就不猜；口令和存取带得上', () => {
@@ -675,14 +678,14 @@ test('最少图标：谜底都有两个图标的说法，说得清 AI 就一次�
   for (let seed = 0; seed < 400; seed++) { const p = M.fewPlan(seed); assert.equal(new Set(p.map(q => q.words[0])).size, 6); p.forEach(q => { seen.add(q.target); assert.ok(A.duets(q.target, q.words).length); }); }
   assert.ok(seen.size > GROUPS.length * 6 * 0.85, `能出的词只有 ${seen.size} 个`);
   let m = M.create({ id: 'x', mode: 'few', seed: 9, level: 'hard', taught: { 熊猫: { attrs: ['red'], links: {} } } }); assert.deepEqual([m.level, m.taught, M.size(m)], ['normal', {}, 6]);
-  assert.equal(M.code(m), `few-${GROUPS.length}-9`); const x = M.decode(M.code(m)); assert.deepEqual(x, { mode: 'few', level: 'normal', bank: GROUPS.length, seed: 9 }); assert.equal(M.code(x), M.code(m)); for (const s of ['few-3-9', 'few-99-9', 'few-24-99999999999', 'few-24']) assert.equal(M.decode(s), null);
+  assert.equal(S.code(m), `few-${GROUPS.length}-9`); const x = S.decode(S.code(m)); assert.deepEqual(x, { mode: 'few', level: 'normal', bank: GROUPS.length, seed: 9 }); assert.equal(S.code(x), S.code(m)); for (const s of ['few-3-9', 'few-99-9', 'few-24-99999999999', 'few-24']) assert.equal(S.decode(s), null);
   assert.deepEqual(M.fewPlan(9, 24).map(q => q.words.join()).filter(w => !GROUPS.slice(0, 24).some(g => g.words.join() === w)), [], '旧口令不混进新题');
   for (let r = 0; r < 6; r++) {
     const v = M.view(m, 'author'); assert.deepEqual([M.roles(m).author, M.roles(m).guesser, v.cap, v.rel], ['a', 'ai', 2, undefined]); assert.equal(v.phase, 'edit');
     const { cls } = require('../js/words.js').BOOK[v.target];
     assert.ok(M.act(m, { id: v.id, seq: v.seq, seat: 'author', type: 'publish', groups: [[cls, 'bw', 'red', N], none, none] }).error, '三个图标');
     if (r === 0) { // 只放物类，六个词并列，AI 不猜
-      m = ok(send(m, { type: 'publish', groups: [[cls, N, N, N], none, none] })); assert.deepEqual(M.view(m, 'author').guesses, [{ word: J.NOBODY, ok: false }]); assert.equal(M.view(m, 'author').left, 2); assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+      m = ok(send(m, { type: 'publish', groups: [[cls, N, N, N], none, none] })); assert.deepEqual(M.view(m, 'author').guesses, [{ word: J.NOBODY, ok: false }]); assert.equal(M.view(m, 'author').left, 2); assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
     }
     m = ok(send(m, { type: 'publish', groups: rows(A.duets(v.target, v.words)[0]) })); assert.equal(M.results(m)[r].points, r ? 3 : 2);
     if (r < 5) m = ok(M.next(m, r));
@@ -691,7 +694,7 @@ test('最少图标：谜底都有两个图标的说法，说得清 AI 就一次�
   const duo = M.create({ id: 'd', mode: 'duo', seed: 9 }), v = M.view(duo, 'author'), g = ok(send(duo, { type: 'publish', groups: [[require('../js/words.js').BOOK[v.target].cls, 'bw', N, N], none, none] })); assert.ok(send(g, { type: 'guess', word: J.NOBODY }).error, '别的模式不能不猜');
 });
 test('加了四组题：明天为止的每日题和旧链接不变，新词都抽得到，天象、衣物、时间、心情的进阶候选词换得开', () => {
-  assert.deepEqual(['2027-01-02', '2027-01-03'].map(d => M.dailyBank(d)), [24, 28]);
+  assert.deepEqual(['2027-01-02', '2027-01-03'].map(d => C.dailyBank(d)), [24, 28]);
   assert.deepEqual(M.plan(3, 24).map(q => q.target), ['高跟鞋', '草原', '汉堡', '台灯', '西瓜', '公鸡']); const pool = GROUPS.flatMap(g => g.words), seen = new Set(); for (let s = 0; s < 1500; s++) M.plan(s).forEach(q => seen.add(q.target)); assert.equal(seen.size, pool.length);
   for (const id of ['sky', 'wear', 'festival', 'mood', 'weather', 'outfit', 'days', 'knot']) { const g = GROUPS.find(x => x.id === id); for (const t of g.words) assert.ok(A.rack(t, pool, 1).some(w => !g.words.includes(w)), t); }
 });
@@ -707,13 +710,13 @@ test('我的词：拆词、去重、太长和超量的不收；坏存档丢掉�
   assert.deepEqual(K.tidy([null, 3, { name: '空', words: [] }, { name: '坏', words: [1, '好 的'] }, { name: '坏', words: ['x'] }, { name: 'x', words: 'abc' }]), [{ name: '坏', words: ['好 的'] }]); assert.deepEqual(K.tidy('x'), []);
   const t = I.own('同事'); assert.ok(I.isTopic(t)); assert.equal(I.label(t), '同事'); for (const x of ['我的·', '我的·一二三四五', '同事', '我的· ']) assert.equal(I.isTopic(x), false, x);
   assert.deepEqual(I.pick(t, ['老王'], () => 0, ['老王', '小李']), { word: '小李', topic: t }); assert.equal(I.pick(t, ['老王'], () => 0, ['老王']).word, '老王', '用完了从头来');
-  for (const mode of ['free', 'party', 'relay', 'card']) { let m = M.create({ id: 'x', mode, seed: 1, players: M.isCrowd(mode) ? 3 : 0 }); m = ok(freeSend(m, 'author', { type: 'write', word: '小李', topic: t })); assert.deepEqual(M.unpack(clone(M.pack(m))).match, m); if (mode !== 'relay') assert.equal(M.view(m, 'guesser').topic, t); }
+  for (const mode of ['free', 'party', 'relay', 'card']) { let m = M.create({ id: 'x', mode, seed: 1, players: M.isCrowd(mode) ? 3 : 0 }); m = ok(freeSend(m, 'author', { type: 'write', word: '小李', topic: t })); assert.deepEqual(S.unpack(clone(S.pack(m))).match, m); if (mode !== 'relay') assert.equal(M.view(m, 'guesser').topic, t); }
 });
 test('谜题卡片：写词、配一版图就完成，不限时不记分；链接来回一致，看不出谜底，改坏的不认', () => {
   const R = require('../js/riddle.js'), { ANY, own } = require('../js/ideas.js');
-  let m = M.create({ id: 'x', mode: 'card', seed: 1, level: 'hard', limit: 30 }); assert.deepEqual([m.level, m.limit, M.size(m), M.code(m)], ['normal', 0, 1, null]);
+  let m = M.create({ id: 'x', mode: 'card', seed: 1, level: 'hard', limit: 30 }); assert.deepEqual([m.level, m.limit, M.size(m), S.code(m)], ['normal', 0, 1, null]);
   m = ok(freeSend(m, 'author', { type: 'write', word: '麻辣火锅', topic: '吃喝' })); assert.equal(M.view(m, 'author').cap, 8); assert.ok(!JSON.stringify(M.view(m, 'guesser')).includes('火锅'));
-  m = ok(freeSend(m, 'author', { type: 'publish', groups: CLUE })); assert.ok(M.over(m)); assert.deepEqual(M.results(m)[0], { points: 0, reason: 'card' }); assert.deepEqual(M.unpack(clone(M.pack(m))).match, m);
+  m = ok(freeSend(m, 'author', { type: 'publish', groups: CLUE })); assert.ok(M.over(m)); assert.deepEqual(M.results(m)[0], { points: 0, reason: 'card' }); assert.deepEqual(S.unpack(clone(S.pack(m))).match, m);
   const v = M.view(m, 'guesser'), q = { target: v.target, topic: v.topic, words: [], snapshot: v.snapshots[0] }, code = R.encode(q);
   assert.deepEqual(R.decode(code), q); assert.match(code, /^[\w-]+$/); assert.ok(!Buffer.from(code, 'base64url').toString().includes('火锅'));
   for (let i = 0; i < code.length; i++) { const bad = code.slice(0, i) + (code[i] === 'A' ? 'B' : 'A') + code.slice(i + 1), x = R.decode(bad); assert.ok(x === null || JSON.stringify(x) === JSON.stringify(q), `第 ${i} 位改了还认`); }
@@ -775,20 +778,20 @@ test('词包链接：来回一致，带空格的词不拆开，最长也读得�
 
 // —— 第 20 轮：每周主题、调换谜题次序、抽词避开近几局写过的 ——
 test('每周主题：周一到周日同一套，跨月跨年和夏令时都数得对；主题轮着来，加主题不影响已经开始的周', () => {
-  const at = (y, m, d, h = 12) => M.weekOf(new Date(y, m - 1, d, h)); assert.deepEqual([at(2026, 12, 28, 0), at(2027, 1, 3, 23), at(2027, 1, 4, 0), at(2027, 3, 29)], ['2026-12-28', '2026-12-28', '2027-01-04', '2027-03-29']);
-  assert.ok(M.isWeek('2026-12-28') && !M.isWeek('2026-12-29') && !M.isWeek('x') && !M.isWeek(null));
-  let day = new Date(2026, 11, 28), prev = null; for (let i = 0; i < 7 * 60; i++, day.setDate(day.getDate() + 1)) { const w = M.weekOf(day); assert.ok(M.isWeek(w), w); if (i % 7 === 0) { assert.notEqual(w, prev); assert.equal(M.weekly(w, undefined, {}).theme, THEMES[i / 7 % 8]); } else assert.equal(w, prev); prev = w; }
-  const table = [['2026-12-28', 2], ['2027-01-25', 3]]; assert.deepEqual(['2026-12-28', '2027-01-04', '2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08'].map(w => THEMES.indexOf(M.weekly(w, table, {}).theme)), [0, 1, 1, 0, 1, 2]);
-  assert.deepEqual(M.pastWeeks('2026-12-28', 3), []); assert.deepEqual(M.pastWeeks('2027-01-11', 3), ['2027-01-04', '2026-12-28']); assert.equal(M.pastWeeks('2027-06-07', 3).length, 3);
+  const at = (y, m, d, h = 12) => C.weekOf(new Date(y, m - 1, d, h)); assert.deepEqual([at(2026, 12, 28, 0), at(2027, 1, 3, 23), at(2027, 1, 4, 0), at(2027, 3, 29)], ['2026-12-28', '2026-12-28', '2027-01-04', '2027-03-29']);
+  assert.ok(C.isWeek('2026-12-28') && !C.isWeek('2026-12-29') && !C.isWeek('x') && !C.isWeek(null));
+  let day = new Date(2026, 11, 28), prev = null; for (let i = 0; i < 7 * 60; i++, day.setDate(day.getDate() + 1)) { const w = C.weekOf(day); assert.ok(C.isWeek(w), w); if (i % 7 === 0) { assert.notEqual(w, prev); assert.equal(C.weekly(w, undefined, {}).theme, THEMES[i / 7 % 8]); } else assert.equal(w, prev); prev = w; }
+  const table = [['2026-12-28', 2], ['2027-01-25', 3]]; assert.deepEqual(['2026-12-28', '2027-01-04', '2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08'].map(w => THEMES.indexOf(C.weekly(w, table, {}).theme)), [0, 1, 1, 0, 1, 2]);
+  assert.deepEqual(C.pastWeeks('2026-12-28', 3), []); assert.deepEqual(C.pastWeeks('2027-01-11', 3), ['2027-01-04', '2026-12-28']); assert.equal(C.pastWeeks('2027-06-07', 3).length, 3);
   // 写死第一周的题：改动了主题的题组或抽题，这里会报错
-  const w = M.weekly('2026-12-28'); assert.deepEqual(M.plan(w.seed, w.bank, w.deck).map(q => q.target), ['围巾', '春节', '折扇', '遥控车', '清明节', '睡衣']);
+  const w = C.weekly('2026-12-28'); assert.deepEqual(M.plan(w.seed, w.bank, w.deck).map(q => q.target), ['围巾', '春节', '折扇', '遥控车', '清明节', '睡衣']);
 });
 test('主题：每个至少六组，名字和代号不重复；六题都出自它，口令和存档带得上；旧题库和别的模式不能选', () => {
   const ids = [...THEMES, ...DECKS].map(t => t.id); assert.equal(new Set(ids).size, ids.length); assert.ok(ids.every(id => /^[a-z]+$/.test(id))); assert.equal(new Set(THEMES.map(t => [...t.groups].sort().join())).size, THEMES.length);
   for (const t of THEMES) {
     assert.ok(t.groups.length >= M.SIZE && new Set(t.groups).size === t.groups.length); for (const id of t.groups) assert.ok(GROUPS.findIndex(g => g.id === id) >= 0 && GROUPS.findIndex(g => g.id === id) < t.bank, id);
     for (let s = 0; s < 40; s++) { const from = M.plan(s, t.bank, t.id).map(q => GROUPS.find(g => g.words === q.words).id); assert.equal(new Set(from).size, 6); assert.ok(from.every(id => t.groups.includes(id))); }
-    const m = M.create({ id: 'w', mode: 'solo', seed: 5, level: 'mid', bank: t.bank, deck: t.id }), x = M.decode(M.code(m)); assert.deepEqual([x.deck, x.bank, x.seed], [t.id, 28, 5]); assert.deepEqual(M.unpack(clone(M.pack(m))).match, m); assert.equal(M.decode(`mid-27-5-${t.id}`), null); assert.throws(() => M.create({ id: 'w', mode: 'few', seed: 5, deck: t.id }));
+    const m = M.create({ id: 'w', mode: 'solo', seed: 5, level: 'mid', bank: t.bank, deck: t.id }), x = S.decode(S.code(m)); assert.deepEqual([x.deck, x.bank, x.seed], [t.id, 28, 5]); assert.deepEqual(S.unpack(clone(S.pack(m))).match, m); assert.equal(S.decode(`mid-27-5-${t.id}`), null); assert.throws(() => M.create({ id: 'w', mode: 'few', seed: 5, deck: t.id }));
   }
 });
 test('调换谜题次序：只往前挪一位，第一道和越界的不动；抽词先避开近几局写过的，避不开再放宽', () => {
@@ -798,12 +801,12 @@ test('调换谜题次序：只往前挪一位，第一道和越界的不动；�
 
 test('每周主题逢节：节日落在那一周里，指定的主题都在，前后两周不重样，没写到的周照旧', () => {
   const real = { '2026-12-28': '2027-01-01', '2027-02-01': '2027-02-06', '2027-04-26': '2027-05-01', '2027-05-31': '2027-06-01', '2027-06-07': '2027-06-09', '2027-09-13': '2027-09-15', '2027-09-27': '2027-10-01', '2028-01-24': '2028-01-26' }; // 春节、端午、中秋按农历查的
-  const at = day => M.weekOf(new Date(...day.split('-').map((n, i) => n - (i === 1))));
-  Object.entries(M.FEASTS).forEach(([w, [feast, id]]) => { assert.ok(M.isWeek(w), w); if (feast) assert.equal(at(real[w]), w, feast); if (id) assert.ok(THEMES.some(t => t.id === id), id); assert.ok(feast || id); });
-  const weeks = Array.from({ length: 110 }, (_, i) => M.shift('2026-12-28', 7 * i)), ids = weeks.map(w => M.weekly(w).deck);
+  const at = day => C.weekOf(new Date(...day.split('-').map((n, i) => n - (i === 1))));
+  Object.entries(C.FEASTS).forEach(([w, [feast, id]]) => { assert.ok(C.isWeek(w), w); if (feast) assert.equal(at(real[w]), w, feast); if (id) assert.ok(THEMES.some(t => t.id === id), id); assert.ok(feast || id); });
+  const weeks = Array.from({ length: 110 }, (_, i) => C.shift('2026-12-28', 7 * i)), ids = weeks.map(w => C.weekly(w).deck);
   ids.forEach((id, i) => assert.ok(id !== ids[i + 1] && id !== ids[i + 2], `${weeks[i]} 附近重样`));
-  weeks.filter(w => !(M.FEASTS[w] || [])[1]).forEach(w => assert.deepEqual({ ...M.weekly(w), feast: '' }, M.weekly(w, undefined, {})));
-  const w = M.weekly('2027-02-01'); assert.deepEqual([w.theme.name, w.feast, w.seed], ['过年过节', '春节', M.weekly('2027-02-01', undefined, {}).seed]);
+  weeks.filter(w => !(C.FEASTS[w] || [])[1]).forEach(w => assert.deepEqual({ ...C.weekly(w), feast: '' }, C.weekly(w, undefined, {})));
+  const w = C.weekly('2027-02-01'); assert.deepEqual([w.theme.name, w.feast, w.seed], ['过年过节', '春节', C.weekly('2027-02-01', undefined, {}).seed]);
   assert.equal(new Set(M.plan(w.seed, w.bank, w.deck).map(q => q.target)).size, M.SIZE);
 });
 
@@ -909,4 +912,41 @@ test('节日：每个节日都有一个别的节日没有的说法，照着说 A
   const g = GROUPS.find(x => x.id === 'festival'), only = { 春节: 'read', 中秋节: 'sad', 端午节: 'sharp', 万圣节: 'hollow', 圣诞节: 'store', 生日: 'vanish' };
   assert.deepEqual(Object.keys(only), g.words);
   g.words.forEach(w => { assert.ok(BOOK[w].sure.includes(only[w])); const x = A.guess({ seed: 1, words: g.words, guesses: [], snapshots: [[{ no: 1, cls: 'time', attrs: [only[w]] }]] }); assert.deepEqual(x.tied, [w]); });
+});
+
+// —— 第 25 轮：再配一次、传得最离谱的一条、节日先用独有的说法 ——
+const lay25 = (...rows) => [0, 1, 2].map(i => Array.from({ length: 4 }, (_, k) => (rows[i] || [])[k] || null));
+/* 默契挑战走完一局；moves 逐题写 [先配的, 后配的]，没写的题放弃 */
+const twins = (m, moves) => { for (let i = 0; i < M.size(m); i++) { if (moves[i]) for (const g of moves[i]) m = ok(send25(m, { type: 'publish', groups: g })); else m = ok(send25(m, { type: 'giveup' })); if (!M.over(m)) m = ok(M.next(m, i)); } return m; };
+const send25 = (m, a) => { const v = M.view(m, 'guesser'); return M.act(m, { id: v.id, seq: v.seq, seat: M.seat(m), ...a }); };
+test('再配一次：挑出想得不一样的词，最多三个，最不一样的在前；只配这几个，每步可存取，没有口令', () => {
+  const g = (...a) => lay25(a), far = [g('person', 'red'), g('tool', 'cold')], near = [g('person', 'love'), g('person', 'love')], foe = [g('feel', 'love', 'hot'), g('feel', 'love', 'cold')];
+  const m = twins(M.create({ id: 'x', mode: 'pair', seed: 5 }), [far, foe, near, far, far]), list = X25.again(m), word = i => m.games[i].target;
+  assert.deepEqual(list, [{ word: word(1), before: 2 }, { word: word(0), before: 0 }, { word: word(3), before: 0 }]);
+  assert.deepEqual(X25.again(twins(M.create({ id: 'x', mode: 'pair', seed: 5 }), [near, near, near, near, near, near])), [], '都合拍就没有');
+  let r = M.create({ id: 'y', mode: 'pair', seed: 5, redo: list }); assert.equal(M.size(r), 3); assert.equal(S.code(r), null);
+  const check = () => assert.deepEqual(S.unpack(clone(S.pack(r))).match, r);
+  [near, far].forEach((pair, i) => { assert.equal(M.view(r, 'author').target, list[i].word); pair.forEach(x => { check(); r = ok(send25(r, { type: 'publish', groups: x })); }); check(); r = ok(M.next(r, i)); });
+  r = ok(send25(r, { type: 'giveup' })); check(); assert.ok(M.over(r));
+  assert.deepEqual(X25.closer(r), [{ ...list[0], now: 2 }, { ...list[1], now: 0 }, { ...list[2], now: null }]); assert.deepEqual(X25.again(r).map(x => x.word), [list[1].word], '还不一样的能接着再配');
+});
+test('再配一次：词不对、重样、太多、上次的数不对、别的玩法，都开不了局也读不回', () => {
+  const [a, b, c, d] = M.pairPlan(5).map(q => ({ word: q.target, before: 1 })), bad = [[{ word: '没有这个词', before: 1 }], [a, a], [a, b, c, d], [{ ...a, before: 4 }], [{ word: a.word }], [null], 'x'];
+  const saved = clone(S.pack(M.create({ id: 'y', mode: 'pair', seed: 5, redo: [a] }))); assert.ok(S.unpack(saved));
+  bad.forEach(redo => { assert.throws(() => M.create({ id: 'y', mode: 'pair', seed: 5, redo })); assert.equal(S.unpack({ ...saved, redo }), null); });
+  assert.throws(() => M.create({ id: 'y', mode: 'duo', seed: 5, redo: [a] })); assert.equal('redo' in S.pack(M.create({ id: 'y', mode: 'pair', seed: 5 })), false, '平常的存档不变');
+});
+test('传得最离谱的一条：变得多的在前，其次看头尾共有的字；传回原词、一字没变的不算，标成意思一样后重算', () => {
+  const play = lists => { let m = M.create({ id: 'x', mode: 'relay', seed: 3, players: 4 }); lists.forEach((w, i) => { m = ok(send25(m, { type: 'write', word: w[0], topic: '不限' })); w.slice(1).forEach(x => { m = ok(send25(m, { type: 'publish', groups: lay25(['tool', 'red']) })); m = ok(send25(m, { type: 'guess', word: x })); }); if (!M.over(m)) m = ok(M.next(m, i)); }); return m; };
+  const m = play([['火锅', '火炉', '火炉'], ['雨伞', '太阳', '太阳'], ['月亮', '灯泡', '月亮'], ['苹果', '苹果', '苹果']]), x = X25.wildest(m);
+  assert.deepEqual([x.round, x.target, x.last, x.n, x.at, x.from, x.to], [1, '雨伞', '太阳', 1, 0, '雨伞', '太阳']);
+  assert.equal(X25.wildest(ok(M.mark(m, 1, 0))).round, 0);
+  assert.equal(X25.wildest(play([['火锅', '火锅', '火炉'], ['雨伞', '太阳', '帽子'], ['月亮', '灯泡', '月亮'], ['苹果', '苹果', '苹果']])).round, 1, '变两次的在前');
+  const late = X25.wildest(play([['火锅', '火锅', '火炉'], ['苹果', '苹果', '苹果'], ['月亮', '月亮', '月亮'], ['风', '风', '风']])); assert.deepEqual([late.at, late.from], [1, '火锅']);
+  assert.equal(X25.wildest(play([['风', '风', '风'], ['苹果', '苹果', '苹果'], ['月亮', '灯泡', '月亮'], ['雨', '雨', '雨']])), null);
+});
+test('节日：补线索时先用独有的说法，重玩才换别的；其余的词没有这一项', () => {
+  const g = GROUPS.find(x => x.id === 'festival'); assert.deepEqual(Object.values(BOOK).filter(w => w.sign.length).map(w => w.name).sort(), [...g.words].sort());
+  const second = (seed, take) => { const groups = A.author(J.view(J.create(1, g.words, '春节', seed, M.LEVELS.normal, true), 'author'), 'normal', take).groups; let st = J.create(1, g.words, '春节', seed, M.LEVELS.normal, true); const act = (seat, a) => { st = ok(J.act(st, { id: 1, seq: st.seq, seat, ...a })); }; act('author', { type: 'publish', groups }); act('guesser', { type: 'guess', word: '生日' }); return A.author(J.view(st, 'author'), 'normal', take).groups[0].includes('read'); };
+  const seeds = [...Array(40).keys()]; assert.ok(seeds.every(s => second(s, 0))); assert.ok(seeds.some(s => !second(s, 1)));
 });

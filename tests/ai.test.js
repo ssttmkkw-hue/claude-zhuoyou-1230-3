@@ -378,3 +378,15 @@ test('补成典型的属性：加满 2 分，不再让同组的词抢走；进�
   Object.values(BOOK).forEach(w => w.sure.forEach(id => assert.ok(w.also.includes(id) && !w.far.includes(id), `${w.name} ${id}`)));
   assert.deepEqual(['熊猫', '灰姑娘', '闪电', '老虎', '象棋'].map(w => A.rack(w, GROUPS.flatMap(g => g.words), 7).join(' ')), ['鲸鱼 企鹅 海龟 天鹅 熊猫 金鱼', '老师 嫦娥 美人鱼 医生 灰姑娘 画家', '乌云 流星 月亮 龙卷风 闪电 台风', '鲨鱼 斑马 长颈鹿 公鸡 老虎 蜜蜂', '剪刀 毛笔 沙发 钢琴 象棋 魔方'], '改之前算出来的，发出去的 close- 链接要靠它');
 });
+
+/* —— 第 25 轮：分开的说法兼顾其余候选 —— */
+test('分开两个词：同组里大多一个属性就压过全部候选，不用绕弯的说法', () => {
+  let n = 0, clear = 0;
+  GROUPS.forEach(g => g.words.forEach(a => g.words.filter(b => b !== a).forEach(b => {
+    const { attr } = A.part(a, b, g.words); if (!attr) return;
+    const of = w => A.score(w, snap([BOOK[a].cls, attr, null, null])).total; n++; assert.ok(!BOOK[a].loose.includes(attr), `${a} ${b} ${attr}`);
+    if (g.words.every(w => w === a || of(w) < of(a))) clear++;
+  })));
+  assert.ok(clear / n > 0.7, `${clear}/${n}`);
+  assert.equal(A.part('春节', '生日').attr, 'read');
+});

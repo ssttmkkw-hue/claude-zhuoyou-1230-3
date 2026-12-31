@@ -1,7 +1,7 @@
 /* 首页的界面：两层入口、难度和各项设置、每日挑战、每周主题、聚会选人数。开局和存档在 app.js。app 是 app.js 交来的公用工具 */
 (function (root) {
   'use strict';
-  const T = root.TY, { words: { GROUPS, DECKS }, match: M, quiz: Q } = T;
+  const T = root.TY, { words: { GROUPS, DECKS }, match: M, calendar: C, quiz: Q } = T;
   T.ui = Object.assign(T.ui || {}, { home: app => {
   const { $, make, say, openSheet, sheet, record, keep, begin, start, ask, replay, quickButton, QUICK, MATES, LEVEL, MODE, COUNT, isTwo, plain, unit, deckName, deckTitle, deckFor, bestOf, levelNow, isCard, dayName, streakText } = app;
   const homeText = level => `${COUNT[M.sizeOf(level)]}题合作，满分 ${M.maxOf(level)}，拿到 ${M.passOf(level)} 分过关。`;
@@ -47,10 +47,10 @@
     $('mate').textContent = record.mate ? `和${record.mate}` : '和谁玩';
     $('mate').setAttribute('aria-label', `两人局的搭档：${record.mate || '没记名'}`);
     $('notes').hidden = !!app.invite || lobby !== '1';
-    const day = M.dayOf(new Date()), got = record.daily[day];
+    const day = C.dayOf(new Date()), got = record.daily[day];
     $('daily-text').textContent = Number.isInteger(got) ? `今天 ${got} 分` : '人人同样六题';
-    const week = M.weekOf(new Date()), score = record.weekly[week];
-    $('weekly-text').textContent = M.weekly(week).theme.name + (Number.isInteger(score) ? ` · ${score} 分` : '');
+    const week = C.weekOf(new Date()), score = record.weekly[week];
+    $('weekly-text').textContent = C.weekly(week).theme.name + (Number.isInteger(score) ? ` · ${score} 分` : '');
     $('deck').hidden = !!app.invite || lobby === '3';
     $('deck').textContent = `题包：${deckName(record.deck)}`;
     $('packs').hidden = !!app.invite || !['2', '3'].includes(lobby);
@@ -80,26 +80,26 @@
   const losing = () => (app.match && !M.over(app.match) ? `上一局停在第 ${M.round(app.match) + 1} ${unit()}，开新局后不能再继续。` : '');
   /* 朋友发来的正好是今天或这一周的题时，也算数 */
   function official({ mode, level, bank, seed, deck, close }) {
-    if (mode || close || level !== M.DAILY) return null;
-    const day = M.dayOf(new Date()), week = M.weekOf(new Date()), w = M.weekly(week);
-    if (deck === 'all' && seed === M.dailySeed(day) && bank === M.dailyBank(day)) return { day, known: has(record.daily, day) };
+    if (mode || close || level !== C.DAILY) return null;
+    const day = C.dayOf(new Date()), week = C.weekOf(new Date()), w = C.weekly(week);
+    if (deck === 'all' && seed === C.dailySeed(day) && bank === C.dailyBank(day)) return { day, known: has(record.daily, day) };
     return deck === w.deck && seed === w.seed && bank === w.bank ? { week, known: has(record.weekly, week) } : null;
   }
   function playDay(day) {
-    const set = { level: M.DAILY, bank: M.dailyBank(day) };
-    if (has(record.daily, day)) return replay('solo', M.dailySeed(day), set);
+    const set = { level: C.DAILY, bank: C.dailyBank(day) };
+    if (has(record.daily, day)) return replay('solo', C.dailySeed(day), set);
     record.daily[day] = null;
-    begin('solo', M.dailySeed(day), { ...set, day });
+    begin('solo', C.dailySeed(day), { ...set, day });
   }
   function playWeek(week) {
-    const { seed, level, bank, deck } = M.weekly(week), set = { level, bank, deck };
+    const { seed, level, bank, deck } = C.weekly(week), set = { level, bank, deck };
     if (has(record.weekly, week)) return replay('solo', seed, set);
     record.weekly[week] = null;
     begin('solo', seed, { ...set, week });
   }
   const RULE = 'AI 也不带你教过的联想。成绩只记第一次。';
   $('daily').onclick = () => {
-    const day = M.dayOf(new Date()), known = has(record.daily, day), got = record.daily[day];
+    const day = C.dayOf(new Date()), known = has(record.daily, day), got = record.daily[day];
     if (losing() && app.daily === day) return $('resume').onclick();
     openSheet(`${dayName(day)}的每日挑战`, [
       !known ? `和 AI 搭档玩六题，熟练难度。今天谁打开都是同样的六题，${RULE}`
@@ -109,13 +109,13 @@
   };
   /* 每周主题。错过的还能补，最多往回三周 */
   const PAST = 3, weekScore = week => (Number.isInteger(record.weekly[week]) ? `${record.weekly[week]} 分` : has(record.weekly, week) ? '没玩完' : '没玩过');
-  $('weekly').onclick = () => weekSheet(M.weekOf(new Date()));
+  $('weekly').onclick = () => weekSheet(C.weekOf(new Date()));
   function weekSheet(week) {
-    const now = M.weekOf(new Date()), { theme, feast } = M.weekly(week), known = has(record.weekly, week), got = record.weekly[week], past = M.pastWeeks(now, PAST);
+    const now = C.weekOf(new Date()), { theme, feast } = C.weekly(week), known = has(record.weekly, week), got = record.weekly[week], past = C.pastWeeks(now, PAST);
     if (losing() && app.weekly === week) { if (sheet.open) sheet.close(); return $('resume').onclick(); } // 从前几周的列表点进来时，说明还开着
     const old = make('div', { className: 'decks' });
     old.append(...past.map(x => {
-      const b = make('button', { type: 'button', onclick: () => weekSheet(x) }, `<strong>${M.weekly(x).theme.name}</strong><small>${dayName(x)}那一周 · ${weekScore(x)}</small>`);
+      const b = make('button', { type: 'button', onclick: () => weekSheet(x) }, `<strong>${C.weekly(x).theme.name}</strong><small>${dayName(x)}那一周 · ${weekScore(x)}</small>`);
       b.dataset.week = x;
       return b;
     }));

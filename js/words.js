@@ -663,7 +663,8 @@
   };
   /* 第 24 轮：六个节日都热闹、惊喜、要庆祝，共有的属性太多，各补一个别的节日没有的，同样记进 sure。
      春节贴春联，中秋思乡，端午粽子有尖角，万圣节南瓜掏空，圣诞节袜子装礼物，生日吹灭蜡烛 */
-  Object.entries({ 春节: 'read', 中秋节: 'sad', 端午节: 'sharp', 万圣节: 'hollow', 圣诞节: 'store', 生日: 'vanish' }).forEach(([w, ids]) => { SURE[w] = SURE[w] ? `${SURE[w]} ${ids}` : ids; });
+  const SIGN = { 春节: 'read', 中秋节: 'sad', 端午节: 'sharp', 万圣节: 'hollow', 圣诞节: 'store', 生日: 'vanish' };
+  Object.entries(SIGN).forEach(([w, ids]) => { SURE[w] = SURE[w] ? `${SURE[w]} ${ids}` : ids; });
   Object.keys(FAR).forEach(id => { FAR[id] = L(FAR[id]).filter(w => !L(SURE[w] || '').includes(id)).join(' '); });
   /* 第 11 轮：谜底和两组主要相关事物的关系，按 links 的顺序写，几种都说得通时用 / 隔开，- 是没有合适的。
      第一种供机器出题时写上，全部供机器猜词时承认 */
@@ -699,6 +700,7 @@
       });
     });
     w.sure = L(SURE[w.name] || '');
+    w.sign = L(SIGN[w.name] || '');
     mix(w.also, w.sure, w.attrs);
     w.loose = w.also.filter(id => !plain.includes(id) && !w.sure.includes(id));
     w.links.forEach((l, i) => { l.rel = REL[w.name][i]; });
@@ -712,7 +714,7 @@
   ];
   const DECK_BANK = 18;
   /* 每周主题：写法和题包一样，只是范围按场景凑，一个题组可以属于几个主题。bank 是用得到的题组数。
-     已经发布的主题不能改题组，改了旧链接、旧存档和正在进行的那一周都会换题；新主题接在末尾，再到 match.js 的 WEEKS 添一行 */
+     已经发布的主题不能改题组，改了旧链接、旧存档和正在进行的那一周都会换题；新主题接在末尾，再到 calendar.js 的 WEEKS 添一行 */
   const THEMES = [
     { id: 'festive', name: '过年过节', groups: L('festival days meal craft toy wear outfit') },
     { id: 'office', name: '上班的日子', groups: L('job person ride outfit mood knot') },

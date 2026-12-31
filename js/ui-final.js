@@ -1,7 +1,7 @@
 /* 总成绩的界面：过关与名次、逐题回看、几个亮点、发给朋友的战绩。重玩和换题在 app.js。app 是 app.js 交来的公用工具 */
 (function (root) {
   'use strict';
-  const T = root.TY, { icons: { ICONS, svg }, judge: J, match: M, profile: P, apart: X } = T;
+  const T = root.TY, { icons: { ICONS, svg }, judge: J, match: M, calendar: C, saves: S, profile: P, apart: X } = T;
   T.ui = Object.assign(T.ui || {}, { final: app => {
   const { $, esc, make, say, names, openSheet, record, keep, plain, LEVEL, MODE, COUNT, deckName, deckTitle, dayName, streakText, shareText, NAME, solo, anyName } = app;
   const { ledger, relayWords, relayName, relayEnd } = app.result;
@@ -16,6 +16,7 @@
     if (app.match.mode === 'relay') return drawRelayFinal();
     const party = app.match.mode === 'party';
     const sum = M.total(app.match), line = M.passOf(app.match.level), pass = sum >= line;
+    if (app.match.redo.length) return drawRedoFinal();
     const twin = app.match.mode === 'pair', few = app.match.mode === 'few';
     $('final-title').textContent = party ? winners() : twin ? `${bond(sum)}：${sum} / ${M.MAX} 分` : `${pass ? '过关' : '没过关'}：${sum} / ${M.maxOf(app.match.level)} 分`;
     $('again').hidden = M.ownWord(app.match) || twin; // 谜底是现写的，或已经看过对方怎么配，没有重玩的意义
@@ -23,7 +24,7 @@
     if (!party && !app.rerun && !(record.best[key] >= sum)) { record.best[key] = sum; keep(); }
     if (app.daily && record.daily[app.daily] === null) { record.daily[app.daily] = sum; keep(); }
     if (app.weekly && record.weekly[app.weekly] === null) { record.weekly[app.weekly] = sum; keep(); }
-    if (!party && app.match.mode !== 'few' && !app.rerun && !record.log.some(x => x.id === app.match.id)) { record.log = P.add(record.log, P.digest(app.match, M.dayOf(new Date()), app.mate)); keep(); }
+    if (!party && app.match.mode !== 'few' && !app.rerun && !record.log.some(x => x.id === app.match.id)) { record.log = P.add(record.log, P.digest(app.match, C.dayOf(new Date()), app.mate)); keep(); }
     $('final-text').textContent = (app.daily ? `${dayName(app.daily)}的每日挑战。${streakText(app.daily)}` : app.weekly ? `每周主题「${deckName(app.match.deck)}」。` : '') + (party ? '猜中的人和出题的人都得分。点一题可看线索。' : twin ? '每个一样的图标得 1 分。点一题可看两人的配图。' : (pass ? `过关线是 ${line} 分。` : `离过关还差 ${line - sum} 分。`) + '点一题可看依据。');
     const [recap, ...more] = recapBox();
     const mine = record.log.filter(x => x.id === app.match.id); // 重玩的不记档案，也就没有可练的
@@ -38,18 +39,44 @@
     }), ...more, ...app.drill.door(mine, solo()), make('p', { className: 'seed', textContent: twin ? (app.mate ? `和${app.mate} · ` : '') + `本局种子 ${app.match.seed}` : (few ? '最少图标' : `${LEVEL[app.match.level][0]}难度`) + (app.match.deck === 'all' ? '' : ` · ${deckTitle(app.match.deck)}`) + (app.mate ? ` · 和${app.mate}` : '') + (M.ownWord(app.match) ? '' : ` · 本局种子 ${app.match.seed}`) }));
     $('board').scrollTop = 0;
   }
+  /* 再配一次的结果：不记成绩，只看靠近了没有 */
+  const moved = x => (x.now === null ? '放弃' : x.now > x.before ? '靠近了' : x.now < x.before ? '更远了' : '没有变');
+  const redoTitle = () => { const list = X.closer(app.match), n = list.filter(x => x.now > x.before).length; return n ? `${list.length} 个词，靠近了 ${n} 个` : '还是各想各的'; };
+  function drawRedoFinal() {
+    $('final-title').textContent = redoTitle();
+    $('final-text').textContent = '再配一次不计成绩。点一个词可看两人这次的配图。';
+    $('again').hidden = true;
+    $('board').replaceChildren(...X.closer(app.match).map((x, r) => {
+      const v = M.view(app.match, 'guesser', r);
+      return make('button', { type: 'button', className: 'chain', onclick: () => {
+        const box = make('div', { className: 'ledger' });
+        box.append(...ledger(v, r));
+        openSheet(`「${x.word}」：${moved(x)}`, [box], [['关闭', null, true]]);
+      } }, `<b>${r + 1}</b><span>${x.word}</span><small>上次对上 ${x.before} 个${x.now === null ? '' : `，这次 ${x.now} 个`}，${moved(x)}</small>`);
+    }), ...redoDoor());
+    $('board').scrollTop = 0;
+  }
+  /* 默契挑战里有想得不一样的词，就给一个再配一次的按钮 */
+  function redoDoor() {
+    const redo = X.again(app.match);
+    if (!redo.length) return [];
+    const b = make('button', { type: 'button', id: 'rematch', className: 'drill-go', textContent: `聊过了，把这 ${redo.length} 个词再配一次`, onclick: () => app.begin('pair', app.match.seed, { redo, deal: app.match.deal, partner: app.mate, again: true }) });
+    b.setAttribute('aria-label', `再配一次：${redo.map(x => x.word).join('、')}`);
+    return [b];
+  }
   function drawRelayFinal() {
     const list = M.results(app.match).map((x, r) => ({ x, r, v: M.view(app.match, 'guesser', r) })).filter(o => o.x), intact = M.total(app.match), turns = list.reduce((n, o) => n + o.x.drift.length, 0);
     $('final-title').textContent = !turns ? intact ? '一个词都没走样' : '这一局没有传完的' : intact === list.length ? '绕来绕去，都回来了' : '看看这些词变成了什么';
     $('final-text').textContent = '点一条，看它是在谁手里变的。';
     $('again').hidden = true;
+    const wild = X.wildest(app.match), of = wild && M.view(app.match, 'guesser', wild.round).relay;
     const box = make('div', { id: 'recap' });
     box.append(facts([[`${intact}/${list.length}`, '条传回原词'], [`${turns} 次`, '中途变样']]));
     $('board').replaceChildren(box, ...list.map(({ x, r, v }) => make('button', { type: 'button', className: 'chain', onclick: () => {
       const all = make('div', { className: 'ledger' });
       all.append(...ledger(M.view(app.match, 'guesser', r), r));
       openSheet(relayName(M.view(app.match, 'guesser', r), r), [all], [['关闭', null, true]]);
-    } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : relayWords(v).map(esc).join(' → ')}</span><small>${esc(NAME[v.relay[0]])}起头，${relayEnd(x, v)}</small>`)));
+    } }, `<b>${r + 1}</b><span>${v.target === null ? '（没写）' : relayWords(v).map(esc).join(' → ')}</span><small>${esc(NAME[v.relay[0]])}起头，${relayEnd(x, v)}</small>`)), ...(wild ? [make('div', { id: 'oops', textContent: `传得最离谱的一条：第 ${wild.round + 1} 条，「${wild.target}」变了 ${wild.n} 次，成了「${wild.last}」。${wild.n > 1 ? '头一次' : ''}变样时，${NAME[of[2 * wild.at]]}想说「${wild.from}」，${NAME[of[2 * wild.at + 1]]}看成「${wild.to}」，问问是哪个图标惹的。` })] : []));
     $('board').scrollTop = 0;
   }
   /* 几个一眼能看懂的数 */
@@ -59,7 +86,7 @@
     if (app.match.mode === 'pair') {
       const { best } = M.recap(app.match), box = make('div', { id: 'recap' }), all = M.results(app.match).filter(x => x.points === 3).length;
       box.append(facts([accord(), [`${all} 题`, '三个全对上']]), say(best ? `最合拍的一题：「${best.target}」，都选了${best.icons.map(id => `「${ICONS[id].name}」`).join('')}。` : '这一局一个都没对上。点开每题，聊聊各自是怎么想的。'));
-      return [box, ...apartBox()];
+      return [box, ...apartBox(), ...redoDoor()];
     }
     if (app.match.mode === 'few') {
       const tale = M.story(app.match), missed = app.match.games.reduce((n, g) => n + g.guesses.filter(x => x.word === J.NOBODY).length, 0);
@@ -93,9 +120,10 @@
   /* 战绩只有分数和口令，不含谜底 */
   $('share').onclick = () => {
     if (app.match.mode === 'relay') return shareText(['图标翻译社 · 接力翻译', ...M.results(app.match).map((x, r) => x && relayWords(M.view(app.match, 'guesser', r))).filter(w => w && w[0] !== null).map(w => w.join(' → '))], '你也来传一条：', location.origin + location.pathname, '这里有你们写过的词，不想发的可以先删掉。', true);
+    if (app.match.redo.length) return shareText(['图标翻译社 · 默契挑战', `想得不一样的词再配一次：${redoTitle()}`], '你们俩也来试试：', location.origin + location.pathname, '不含题目里的词。');
     const sum = M.total(app.match), twin = app.match.mode === 'pair', party = app.match.mode === 'party', own = M.ownWord(app.match), page = location.origin + location.pathname;
     shareText([`图标翻译社 · ${app.daily ? `${dayName(app.daily)}每日挑战` : app.weekly ? '每周主题' : MODE[app.match.mode]}${plain(app.match.mode) ? '' : ` · ${LEVEL[app.match.level][0]}`}${app.match.deck === 'all' ? '' : ` · ${deckTitle(app.match.deck)}`}`,
-      party ? `${winners()}（${ranking().map(([k, n]) => `${NAME[k]} ${n}`).join('，')}）` : `${sum}/${M.maxOf(app.match.level)} 分，${twin ? bond(sum) : sum >= M.passOf(app.match.level) ? '过关' : '没过关'}（${M.results(app.match).map(x => x.points).join(' ')}）`], own ? '你也来出题：' : twin ? '同样六个词，你们俩能对上几个：' : `同样${COUNT[M.sizeOf(app.match.level)]}题，换你来：`, own ? page : `${page}?six=${M.code(app.match)}`,
+      party ? `${winners()}（${ranking().map(([k, n]) => `${NAME[k]} ${n}`).join('，')}）` : `${sum}/${M.maxOf(app.match.level)} 分，${twin ? bond(sum) : sum >= M.passOf(app.match.level) ? '过关' : '没过关'}（${M.results(app.match).map(x => x.points).join(' ')}）`], own ? '你也来出题：' : twin ? '同样六个词，你们俩能对上几个：' : `同样${COUNT[M.sizeOf(app.match.level)]}题，换你来：`, own ? page : `${page}?six=${S.code(app.match)}`,
       twin ? '不含题目里的词。朋友两人打开链接，会给同样的六个词配图。' : own ? '不含谜底。谜底是你们自己写的，朋友打开链接后要另写。' : '不含谜底。朋友打开链接会玩到同样的题。');
   };
 

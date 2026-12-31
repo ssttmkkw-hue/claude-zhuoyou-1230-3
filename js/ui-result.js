@@ -7,7 +7,7 @@
   // —— 解释：按公开词义资料重算某一版，逐图标对照两个词 ——
   const level0 = ranking => ranking[0].total;
   /* 怎么把谜底和猜错的词分开，用在题目结束后的建议里 */
-  const partText = (target, wrong) => { const { attr, cls } = A.part(target, wrong), list = [attr && `用「${ICONS[attr].name}」`, cls && `加一组「${ICONS[cls].name}」`].filter(Boolean); return list.length ? `要和「${wrong}」分开，可以${list.join('，或')}。` : ''; };
+  const partText = (target, wrong, words) => { const { attr, cls } = A.part(target, wrong, words), list = [attr && `用「${ICONS[attr].name}」`, cls && `加一组「${ICONS[cls].name}」`].filter(Boolean); return list.length ? `要和「${wrong}」分开，可以${list.join('，或')}。` : ''; };
   function explain(v, i, target, r) {
     const { word, ok } = v.guesses[i];
     const { ranking } = A.guess({ seed: v.seed, words: v.words, guesses: v.guesses.slice(0, i), snapshots: v.snapshots.slice(0, i + 1) }, ofAi(r) ? app.match.taught : {});
@@ -21,7 +21,7 @@
     else if (ofAi(r)) say = `在 AI 看来，「${word}」${mine.total} 分领先，「${other.word}」只有 ${other.total} 分。`;
     else say = `按词库资料，「${other.word}」有 ${other.total} 分，「${word}」是 ${mine.total} 分。`;
     const wrong = !ok && !unsure && A.trip(target, word, v.snapshots[i], ofAi(r) ? app.match.taught : {});
-    const tip = v.result && ofAi(r) && !v.few && !ok ? partText(target, word) : ''; // 还没猜完时不给答案
+    const tip = v.result && ofAi(r) && !v.few && !ok ? partText(target, word, v.words) : ''; // 还没猜完时不给答案
     const near = mine.parts.some((p, k) => p.near || other.parts[k].near); // 只是意思相近的，说明为什么是 0
     const cell = d => (d === null ? '不计' : d > 0 ? '+' + d : d < 0 ? '−' + -d : '0');
     const table = make('table', { className: 'why' }, `<thead><tr><th scope="col">图标</th><th scope="col">${mine.word}</th><th scope="col">${other.word}</th></tr></thead><tbody>` +
@@ -120,6 +120,8 @@
       box.append(...snap.map(c => clueRow(c, same && same[i ? 'b' : 'a'])));
       out.push(box);
     });
+    const redo = same && app.match.redo[r === undefined ? M.round(app.match) : r];
+    if (redo) out.splice(2, 0, make('p', { className: 'closer', textContent: `上次对上 ${redo.before} 个，这次 ${points} 个，${points > redo.before ? '靠近了' : points < redo.before ? '更远了' : '没有变'}。` }));
     const odd = same && v.snapshots.map((snap, i) => snap.flatMap(c => [c.cls, ...c.attrs].filter(id => !same[i ? 'b' : 'a'].includes(`${c.no}:${id}`)))[0]);
     const foes = same && X.clash(...v.snapshots);
     if (foes) out.push(make('p', { className: 'talk', textContent: `聊一聊：说到「${v.target}」，${who[0]}想到「${ICONS[foes[0]].name}」，${who[1]}想到「${ICONS[foes[1]].name}」，正好相反。各是怎么想的？` }));
